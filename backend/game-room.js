@@ -44,13 +44,13 @@ const record=(id,amount,kind,reason,levelDelta=0)=>{
 const recordMatch=(T,G,team,kot)=>{
  if(G.matchRecorded||G.matchRecordPending)return;
  G.matchRecordPending=true;
- G.matchEvent ||= {matchId:'hokm_'+clean(T.code,8).toUpperCase()+'_'+hexBytes(16),roomCode:T.code,winnerTeam:team,result:{score:G.score,rounds:G.no,kot},players:T.seats.map((s,seat)=>({user_id:s&&!s.bot?s.id:null,seat,team:seat%2,score:G.score[seat%2],is_bot:!s||!!s.bot})),ts:Date.now()};
+ G.matchEvent ||= {matchId:'hokm_'+clean(T.code,8).toUpperCase()+'_'+hexBytes(16),roomCode:T.code,winnerTeam:team,result:{score:G.score,rounds:G.no,kot},players:T.seats.map((s,seat)=>({user_id:s&&!s.bot?s.id:null,seat,team:seat%2,score:G.score[seat%2],is_bot:!s||!!s.bot})};
  void(async()=>{
   if(!env.HOKM_INTERNAL_KEY)throw Error('match_server_not_configured');
   let lastError;
   for(let attempt=0;attempt<5;attempt++){
    try{
-    const body=JSON.stringify(G.matchEvent);
+    const body=JSON.stringify({...G.matchEvent,ts:Date.now()});
     const key=await globalThis.crypto.subtle.importKey('raw',new TextEncoder().encode(env.HOKM_INTERNAL_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign']);
     const sig=[...new Uint8Array(await globalThis.crypto.subtle.sign('HMAC',key,new TextEncoder().encode(body)))].map(x=>x.toString(16).padStart(2,'0')).join('');
     const r=await fetch('https://cfycepzmzvhytplqrnkn.supabase.co/functions/v1/hokm-api/internal/match-record',{method:'POST',headers:{'Content-Type':'application/json','X-Game-Signature':sig},body,signal:AbortSignal.timeout(10000)});
