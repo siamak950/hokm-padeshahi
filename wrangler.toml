@@ -1,0 +1,8 @@
+name = "hokm-padeshahi-api"
+main = "backend/worker.js"
+compatibility_date = "2026-12-25"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hokm_padeshahi_prod"
+database_id = "e5fe9ab0-0c60-4167-815d-990d89ddd016"
