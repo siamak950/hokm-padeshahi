@@ -37,7 +37,7 @@ button{background:#b58b45;color:#111827;font-weight:bold;cursor:pointer;margin:4
 </div></section>
 </main>
 <script>
-const API=location.origin;let token=localStorage.getItem('hkToken')||'',me=null,ws=null,mode='login',state=null,room='1',seats=[];
+const API='https://hokm-padeshahi-api.afshino950.workers.dev';let token=localStorage.getItem('hkToken')||'',me=null,ws=null,mode='login',state=null,room='1',seats=[],pendingJoin=false;
 const $=id=>document.getElementById(id),fa=n=>Number(n||0).toLocaleString('fa-IR');
 function msg(t){$('authMsg').textContent=t}
 async function request(path,body){const r=await fetch(API+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||'خطای سرور');return d}
@@ -47,7 +47,7 @@ $('toggleAuth').onclick=()=>{mode=mode==='login'?'register':'login';$('authTitle
 $('submitAuth').onclick=async()=>{const username=$('username').value.trim(),password=$('password').value;if(!username||!password)return msg('نام کاربری و رمز را وارد کن.');try{if(mode==='register'){await request('/api/register',{username,password,displayName:username});mode='login';$('authTitle').textContent='ورود به حساب';$('submitAuth').textContent='ورود';msg('حساب ساخته شد؛ اکنون وارد شو.');return}const d=await request('/api/login',{username,password});token=d.token;localStorage.setItem('hkToken',token);await loadMe();showHome();connect()}catch(e){msg(e.message)}};
 async function loadMe(){me=await request('/api/me');$('balance').textContent=fa(me.balance)}
 $('logout').onclick=()=>{try{ws?.close()}catch{};ws=null;token='';me=null;localStorage.removeItem('hkToken');showAuth()};
-function connect(){if(!token)return;try{ws?.close()}catch{};const url=(location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?token='+encodeURIComponent(token);ws=new WebSocket(url);ws.onopen=()=>{ws.send(JSON.stringify({t:'hello'}));setTimeout(()=>{if(ws?.readyState===1)ws.send(JSON.stringify({t:'list',mine:[]}))},100)};ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}handle(m)};ws.onclose=()=>{if(token)setTimeout(connect,2500)};ws.onerror=()=>{}}
+function connect(){if(!token||ws?.readyState===WebSocket.OPEN||ws?.readyState===WebSocket.CONNECTING)return;const url=API.replace(/^https:/,'wss:').replace(/^http:/,'ws:')+'/ws?token='+encodeURIComponent(token);ws=new WebSocket(url);ws.onopen=()=>{ws.send(JSON.stringify({t:'hello'}));ws.send(JSON.stringify({t:'list',mine:[]}));if(pendingJoin){pendingJoin=false;ws.send(JSON.stringify({t:'join',room:'1'}))}};ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}handle(m)};ws.onclose=()=>{if(token)setTimeout(connect,2500)};ws.onerror=()=>{}}
 function send(o){if(ws?.readyState===1)ws.send(JSON.stringify(o));else alert('ارتباط با سرور برقرار نیست.')}
 function handle(m){if(m.t==='welcome'){me={...me,...m};$('balance').textContent=fa(m.coins);return}if(m.t==='rooms'){ $('rooms').textContent=(m.rooms||[]).map(r=>r.title+' — '+r.count+'/۴ — '+r.code).join(' | ')||'اتاق فعالی نیست؛ با دکمه ورود، اتاق جدید ساخته می‌شود.';return}if(m.t==='error'){alert(m.msg);return}if(m.t==='lobby'||m.t==='state'){state=m;$('home').classList.add('hidden');$('table').classList.remove('hidden');$('roomCode').textContent=m.code||'—';$('phase').textContent=m.phase||'اتاق انتظار';$('tableBalance').textContent=fa((m.coins||[])[m.seat]??me.balance);renderSeats(m);$('status').textContent=m.t==='lobby'?'منتظر آماده شدن بازیکنان…':('امتیاز: '+(m.score||[0,0]).join(' - ')+' | دور: '+(m.hand_no||0)+' | نوبت: '+(m.turn===m.seat?'شما':'بازیکن دیگر'));$('trick').innerHTML=(m.trick||[]).map(x=>'<span class="pill">'+(m.players?.[x.seat]?.name||'بازیکن')+': '+card(x.card)+'</span>').join('');$('trumpControls').classList.toggle('hidden',!(m.phase==='trump'&&m.hakem===m.seat));$('ready').classList.toggle('hidden',!!m.phase);$('start').classList.toggle('hidden',!!m.phase||!m.host);renderHand(m);return}}
 function renderSeats(m){const arr=m.seats||m.players||[];$('seats').innerHTML=arr.map((p,i)=>'<div class="seat '+(m.turn===i?'active':'')+'">'+(p?.name||'جای خالی')+(p?.ready?' ✓':'')+'</div>').join('')}
@@ -56,7 +56,7 @@ function renderHand(m){const hand=m.hand||[];$('hand').innerHTML=hand.map(c=>'<b
 $('hand').onclick=e=>{const b=e.target.closest('[data-card]');if(!b||!state)return;send({t:'play',card:b.dataset.card})};
 $('trumpControls').onclick=e=>{const b=e.target.closest('[data-suit]');if(b)send({t:'trump',suit:b.dataset.suit})};
 $('partner').onclick=()=>send({t:'trump',partner:true});
-$('join').onclick=()=>{connect();setTimeout(()=>send({t:'join',room:'1'}),250)};
+$('join').onclick=()=>{pendingJoin=true;if(ws?.readyState===WebSocket.OPEN){pendingJoin=false;send({t:'join',room:'1'})}else connect()};
 $('refresh').onclick=()=>send({t:'list',mine:[]});
 $('ready').onclick=()=>send({t:'ready'});
 $('start').onclick=()=>send({t:'start'});
