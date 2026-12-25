@@ -31,7 +31,7 @@ jobs:
           p = Path("app/index.html")
           s = p.read_text(encoding="utf-8")
           old = "let reg=false;"
-          new = "let reg=true;\\n$('go').textContent='ثبت‌نام در دربار';$('md').textContent='حساب دارم';"
+          new = "let reg=true;$('go').textContent='ثبت‌نام در دربار';$('md').textContent='حساب دارم';"
           if old not in s:
               raise SystemExit("Could not find registration-mode initializer in app/index.html")
           s = s.replace(old, new, 1)
