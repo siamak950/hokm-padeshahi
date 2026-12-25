@@ -41,7 +41,27 @@ const record=(id,amount,kind,reason,levelDelta=0)=>{
  ledgerQueue=task.catch(()=>{});
  return task;
 };
-const recordMatch=(T,G,team,kot)=>{if(G.matchRecorded)return;G.matchRecorded=true;const event={matchId:'hokm_'+clean(T.code,8).toUpperCase()+'_'+hexBytes(16),roomCode:T.code,winnerTeam:team,result:{score:G.score,rounds:G.no,kot},players:T.seats.map((s,seat)=>({user_id:s&&!s.bot?s.id:null,seat,team:seat%2,score:G.score[seat%2],is_bot:!s||!!s.bot})),ts:Date.now()};void(async()=>{if(!env.HOKM_INTERNAL_KEY)throw Error('match_server_not_configured');const body=JSON.stringify(event),key=await globalThis.crypto.subtle.importKey('raw',new TextEncoder().encode(env.HOKM_INTERNAL_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign']),sig=[...new Uint8Array(await globalThis.crypto.subtle.sign('HMAC',key,new TextEncoder().encode(body)))].map(x=>x.toString(16).padStart(2,'0')).join('');const r=await fetch('https://cfycepzmzvhytplqrnkn.supabase.co/functions/v1/hokm-api/internal/match-record',{method:'POST',headers:{'Content-Type':'application/json','X-Game-Signature':sig},body,signal:AbortSignal.timeout(10000)});const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw Error(d.error||'match_record_rejected');return d})().catch(e=>{console.error('match_record_failed',e);G.matchRecordError=true})};
+const recordMatch=(T,G,team,kot)=>{
+ if(G.matchRecorded||G.matchRecordPending)return;
+ G.matchRecordPending=true;
+ G.matchEvent ||= {matchId:'hokm_'+clean(T.code,8).toUpperCase()+'_'+hexBytes(16),roomCode:T.code,winnerTeam:team,result:{score:G.score,rounds:G.no,kot},players:T.seats.map((s,seat)=>({user_id:s&&!s.bot?s.id:null,seat,team:seat%2,score:G.score[seat%2],is_bot:!s||!!s.bot})),ts:Date.now()};
+ void(async()=>{
+  if(!env.HOKM_INTERNAL_KEY)throw Error('match_server_not_configured');
+  let lastError;
+  for(let attempt=0;attempt<5;attempt++){
+   try{
+    const body=JSON.stringify(G.matchEvent);
+    const key=await globalThis.crypto.subtle.importKey('raw',new TextEncoder().encode(env.HOKM_INTERNAL_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+    const sig=[...new Uint8Array(await globalThis.crypto.subtle.sign('HMAC',key,new TextEncoder().encode(body)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+    const r=await fetch('https://cfycepzmzvhytplqrnkn.supabase.co/functions/v1/hokm-api/internal/match-record',{method:'POST',headers:{'Content-Type':'application/json','X-Game-Signature':sig},body,signal:AbortSignal.timeout(10000)});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok)throw Error(d.error||'match_record_rejected');
+    G.matchRecorded=true;G.matchRecordPending=false;G.matchRecordError=false;keep();return d;
+   }catch(e){lastError=e;if(attempt<4)await new Promise(resolve=>setTimeout(resolve,300*(2**attempt)))}
+  }
+  throw lastError||Error('match_record_rejected');
+ })().catch(e=>{console.error('match_record_failed',e);G.matchRecordPending=false;G.matchRecordError=true;keep()});
+};
 const rulesOf=o=>({win:pick(o?.win,[1,3,5,7],7),fee:pick(o?.fee,[50,100,200,500,1000],50),turn:pick(o?.turn,[10,15,25,40],0),hot:o?.hot!==false,canEnd:o?.canEnd!==false,canFold:o?.canFold!==false,minLevel:int(o?.minLevel,0,100),minCoins:pick(o?.minCoins,[0,500,1000,5000,10000],0),speed:!!o?.speed,net:!!o?.net,free:!!o?.free,sars:!!o?.sars,hakemKot:o?.hakemKot!==false,chat:o?.chat!==false,private:!!o?.private,music:o?.music!==false,personal:!!o?.personal});
 const val=(G,c)=>{const r=rank(c);return G.mode==='nars'?12-r:G.mode==='tak'?(r===12?13:12-r):r},played=(G,i)=>G.trick.some(t=>t.seat===i);
 const FEES={1:50,2:50,3:50,4:50},RANKS=['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
