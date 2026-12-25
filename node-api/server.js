@@ -14,7 +14,7 @@ const cors={"access-control-allow-methods":"GET,POST,OPTIONS","access-control-al
 const rate=new Map();
 function send(res,status,data,origin="*"){res.writeHead(status,{...cors,"access-control-allow-origin":origin,"vary":"Origin","content-type":"application/json; charset=utf-8"});res.end(JSON.stringify(data))}
 async function read(req){let a=[],n=0;for await(const c of req){n+=c.length;if(n>1048576)throw Object.assign(Error("payload_too_large"),{status:413});a.push(c)}try{return a.length?JSON.parse(Buffer.concat(a).toString()):{}}catch{throw Object.assign(Error("invalid_json"),{status:400})}}
-function limited(req,path){const k=req.socket.remoteAddress+path,t=Date.now(),v=rate.get(k)||{t,n:0};if(t-v.t>60000){v.t=t;v.n=0}return ++v.n>(path.endsWith("login")?12:8)&&(rate.set(k,v),true)}
+function limited(req,path){const k=req.socket.remoteAddress+path,t=Date.now(),v=rate.get(k)||{t,n:0};if(t-v.t>60000){v.t=t;v.n=0}v.n++;rate.set(k,v);if(rate.size>10000){for(const [key,item] of rate)if(t-item.t>60000)rate.delete(key)}return v.n>(path.endsWith("login")?12:8)}
 const passHash=p=>{const s=randomBytes(16);return s.toString("hex")+":"+pbkdf2Sync(p,s,150000,32,"sha256").toString("hex")};
 function passOK(p,v){const [s,h]=String(v||"").split(":");if(!/^[a-f0-9]{32}$/.test(s||"")||!/^[a-f0-9]{64}$/.test(h||""))return false;return timingSafeEqual(pbkdf2Sync(p,Buffer.from(s,"hex"),150000,32,"sha256"),Buffer.from(h,"hex"))}
 async function auth(req){const token=(req.headers.authorization||"").replace(/^Bearer\s+/i,"");if(!/^[a-f0-9]{64}$/.test(token))return null;
