@@ -42,10 +42,13 @@ jobs:
           curl --retry 3 --retry-delay 2 --retry-all-errors -fsS "https://hokm-padeshahi-api.afshino950.workers.dev/api/ping" -o /tmp/hokm-ping.json
           cat /tmp/hokm-ping.json
           status=$(curl --silent --show-error --output /tmp/hokm-me.json --write-out "%{http_code}" "https://hokm-padeshahi-api.afshino950.workers.dev/api/me")
+          echo "unauthenticated me status=$status body=$(cat /tmp/hokm-me.json)"
           test "$status" = "401"
           status=$(curl --silent --show-error --output /tmp/hokm-register.json --write-out "%{http_code}" -H "Content-Type: application/json" --data '{"username":"x","password":"short"}' "https://hokm-padeshahi-api.afshino950.workers.dev/api/register")
+          echo "invalid registration status=$status body=$(cat /tmp/hokm-register.json)"
           test "$status" = "400"
           status=$(curl --silent --show-error --output /tmp/hokm-ws.txt --write-out "%{http_code}" -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" "https://hokm-padeshahi-api.afshino950.workers.dev/ws?token=invalid")
+          echo "unauthenticated websocket status=$status body=$(cat /tmp/hokm-ws.txt)"
           test "$status" = "401"
       - name: Install Chromium browser test dependencies
         run: |
