@@ -37,6 +37,7 @@ jobs:
           curl --retry 3 --retry-delay 2 --retry-all-errors -fsS "https://hokm-padeshahi-api.afshino950.workers.dev/" -o /tmp/hokm.html
           grep -q "<html" /tmp/hokm.html
           grep -q "wss://hokm-padeshahi-api.afshino950.workers.dev/ws?token=" /tmp/hokm.html
+          ! grep -q "window.hkSrv=\|module.exports=server\|window.WebSocket=class" /tmp/hokm.html
           curl --retry 3 --retry-delay 2 --retry-all-errors -fsS "https://hokm-padeshahi-api.afshino950.workers.dev/api/ping" -o /tmp/hokm-ping.json
           cat /tmp/hokm-ping.json
       - name: Run Node API tests
