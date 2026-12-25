@@ -38,6 +38,12 @@ jobs:
           s = s.replace('id=\"go\">ورود به دربار</button>', 'id=\"go\">ثبت‌نام در دربار</button>', 1)
           s = s.replace('id=\"md\">ثبت‌نام می‌کنم</button>', 'id=\"md\">حساب دارم</button>', 1)
           s = s.replace('id=\"pw\" type=\"password\" placeholder=\"رمز عبور\"', 'id=\"pw\" type=\"password\" placeholder=\"رمز عبور (حداقل ۱۰ نویسه)\"', 1)
+          # Login controls are inside the Shadow DOM, not the document DOM.
+          before = "const G=i=>document.getElementById(i);"
+          after = "const G=i=>root.getElementById(i);"
+          if before not in s:
+              raise SystemExit("Could not find shadow-DOM login helper")
+          s = s.replace(before, after, 1)
           p.write_text(s, encoding="utf-8")
           print("First-run registration screen enabled")
           PY
