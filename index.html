@@ -27,6 +27,12 @@ button{background:#b58b45;color:#111827;font-weight:bold;cursor:pointer;margin:4
 <section id="home" class="hidden">
 <div class="card row"><div><b id="who"></b><div class="muted">حساب دائمی</div></div><div>🪙 <b id="balance">۰</b> سکه</div><button id="logout" class="secondary">خروج</button></div>
 <div class="card"><h2>تالار بازی</h2><p>برای ورود به اتاق حکم، دکمه زیر را بزن. اگر بازیکن دیگری نباشد، سرور پس از ۳۰ ثانیه ربات‌ها را اضافه می‌کند.</p><button id="join">ورود به اتاق حکم</button><button id="refresh" class="secondary">تازه‌سازی فهرست اتاق‌ها</button><div id="rooms" class="muted"></div></div>
+<section id="adminTools" class="card hidden">
+<h2>پنل مدیریت سرور</h2>
+<div class="row"><input id="coinUserId" placeholder="شناسه کاربر"><input id="coinAmount" type="number" placeholder="مقدار سکه (+ یا -)"><input id="coinReason" placeholder="علت تغییر سکه"><button id="coinApply">ثبت سکه</button></div>
+<div id="adminMsg" class="muted"></div><button id="adminRefresh" class="secondary">به‌روزرسانی کاربران و تراکنش‌ها</button>
+<div id="adminUsers" class="muted"></div><h3>آخرین تراکنش‌ها</h3><div id="adminLedger" class="muted"></div>
+</section>
 </section>
 <section id="table" class="hidden">
 <div class="card"><div class="row"><div>اتاق: <b id="roomCode">—</b></div><div>مرحله: <b id="phase">—</b></div><div>موجودی: <b id="tableBalance">۰</b></div></div>
@@ -42,7 +48,7 @@ const $=id=>document.getElementById(id),fa=n=>Number(n||0).toLocaleString('fa-IR
 function msg(t){$('authMsg').textContent=t}
 async function request(path,body){const r=await fetch(API+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||'خطای سرور');return d}
 function showAuth(){ $('auth').classList.remove('hidden');$('home').classList.add('hidden');$('table').classList.add('hidden')}
-function showHome(){ $('auth').classList.add('hidden');$('home').classList.remove('hidden');$('table').classList.add('hidden');$('who').textContent=me.displayName+' (@'+me.username+')';$('balance').textContent=fa(me.balance)}
+function showHome(){ $('auth').classList.add('hidden');$('home').classList.remove('hidden');$('table').classList.add('hidden');$('who').textContent=me.displayName+' (@'+me.username+')';$('balance').textContent=fa(me.balance);$('adminTools').classList.toggle('hidden',me.role!=='admin');if(me.role==='admin')adminRefresh().catch(e=>$('adminMsg').textContent=e.message)}
 $('toggleAuth').onclick=()=>{mode=mode==='login'?'register':'login';$('authTitle').textContent=mode==='login'?'ورود به حساب':'ثبت‌نام حساب جدید';$('submitAuth').textContent=mode==='login'?'ورود':'ثبت‌نام';$('toggleAuth').textContent=mode==='login'?'ساخت حساب جدید':'قبلاً حساب دارم';msg('')};
 $('submitAuth').onclick=async()=>{const username=$('username').value.trim(),password=$('password').value;if(!username||!password)return msg('نام کاربری و رمز را وارد کن.');try{if(mode==='register'){await request('/api/register',{username,password,displayName:username});mode='login';$('authTitle').textContent='ورود به حساب';$('submitAuth').textContent='ورود';msg('حساب ساخته شد؛ اکنون وارد شو.');return}const d=await request('/api/login',{username,password});token=d.token;localStorage.setItem('hkToken',token);await loadMe();showHome();connect()}catch(e){msg(e.message)}};
 async function loadMe(){me=await request('/api/me');$('balance').textContent=fa(me.balance)}
@@ -61,5 +67,10 @@ $('refresh').onclick=()=>send({t:'list',mine:[]});
 $('ready').onclick=()=>send({t:'ready'});
 $('start').onclick=()=>send({t:'start'});
 $('leave').onclick=()=>{send({t:'leave'});$('table').classList.add('hidden');$('home').classList.remove('hidden');loadMe().catch(()=>{})};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function adminRefresh(){const d=await request('/api/admin/users');$('adminUsers').innerHTML='<table style="width:100%;border-collapse:collapse"><tr><th>کاربر</th><th>موجودی</th><th>سطح</th><th>وضعیت</th><th>عملیات</th></tr>'+d.users.map(u=>'<tr><td>'+esc(u.username)+'<br><small>'+esc(u.id)+'</small></td><td>'+fa(u.balance)+'</td><td>'+fa(u.level)+'</td><td>'+(u.banned?'مسدود':'فعال')+'</td><td><button data-user="'+esc(u.id)+'" data-ban="'+(u.banned?0:1)+'" class="secondary">'+(u.banned?'رفع مسدودی':'مسدود')+'</button></td></tr>').join('')+'</table>';const l=await request('/api/admin/ledger');$('adminLedger').innerHTML='<div style="overflow:auto"><table style="width:100%;border-collapse:collapse"><tr><th>کاربر</th><th>تغییر</th><th>مانده</th><th>نوع</th><th>توضیح</th></tr>'+l.entries.map(x=>'<tr><td>'+esc(x.username)+'</td><td>'+fa(x.amount)+'</td><td>'+fa(x.balance_after)+'</td><td>'+esc(x.kind)+'</td><td>'+esc(x.reason)+'</td></tr>').join('')+'</table></div>'}
+$('adminRefresh').onclick=()=>adminRefresh().catch(e=>$('adminMsg').textContent=e.message);
+$('adminUsers').onclick=async e=>{const b=e.target.closest('[data-user]');if(!b)return;try{await request('/api/admin/user-status',{userId:b.dataset.user,banned:b.dataset.ban==='1'});$('adminMsg').textContent='وضعیت کاربر تغییر کرد.';await adminRefresh()}catch(x){$('adminMsg').textContent=x.message}};
+$('coinApply').onclick=async()=>{try{const d=await request('/api/admin/coins',{userId:$('coinUserId').value.trim(),amount:Number($('coinAmount').value),reason:$('coinReason').value});$('adminMsg').textContent='تراکنش ثبت شد؛ موجودی جدید: '+fa(d.balance);await adminRefresh()}catch(x){$('adminMsg').textContent=x.message}};
 if(token){loadMe().then(()=>{showHome();connect()}).catch(()=>{localStorage.removeItem('hkToken');token='';showAuth()})}else showAuth();
 </script></body></html>
