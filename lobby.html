@@ -1,26 +1,48 @@
 <!doctype html>
-<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#17120d"><title>تالار اتاق‌ها | حکم پادشاهی</title>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#17120d"><title>تالار حکم پادشاهی</title>
 <style>
-:root{color-scheme:dark;--gold:#e6c47b;--cream:#fff0c9;--line:#9a7541}*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:18px;background:radial-gradient(ellipse at 50% 10%,#51402a,#21190f 48%,#090807);color:var(--cream);font:15px Tahoma,Arial,sans-serif}.wrap{max-width:760px;margin:auto}.panel{border:1px solid var(--line);border-radius:18px;background:#21190ff2;padding:20px;margin:12px 0;box-shadow:0 12px 40px #0007}h1,h2{color:var(--gold);margin:0 0 14px}h1{font-size:26px}h2{font-size:18px}p{line-height:1.9;color:#d0bd9b}.row{display:flex;gap:10px;flex-wrap:wrap}input,button{font:inherit;border-radius:10px;padding:13px;border:1px solid #806744}input{background:#100d0a;color:white;min-width:0;flex:1}button{background:linear-gradient(110deg,#b8893f,#f0d58f);color:#281b0c;font-weight:bold;cursor:pointer}button.alt{background:#403321;color:#f5dfb2}.room{border:1px solid #806744;border-radius:12px;padding:14px;margin:10px 0;background:#100d0a}.room strong{color:var(--gold)}.room .row{margin-top:10px}.muted{color:#b9a98c;font-size:12px}#status{padding:12px;background:#100d0a;border-radius:10px;min-height:42px;line-height:1.8;white-space:pre-wrap}a{color:var(--gold)}@media(max-width:480px){body{padding:10px}.panel{padding:15px}}
+:root{color-scheme:dark;--gold:#e6c47b;--cream:#fff0c9;--line:#9a7541}*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:16px;background:radial-gradient(ellipse at 50% 10%,#51402a,#21190f 48%,#090807);color:var(--cream);font:15px Tahoma,Arial,sans-serif}.wrap{max-width:780px;margin:auto}.panel{border:1px solid var(--line);border-radius:18px;background:#21190ff2;padding:18px;margin:12px 0;box-shadow:0 12px 40px #0007}h1,h2{color:var(--gold);margin:0 0 14px}h1{font-size:25px}h2{font-size:18px}p{line-height:1.9;color:#d0bd9b}.row{display:flex;gap:9px;flex-wrap:wrap}input,button{font:inherit;border-radius:10px;padding:12px;border:1px solid #806744}input{background:#100d0a;color:white;min-width:0;flex:1}button{background:linear-gradient(110deg,#b8893f,#f0d58f);color:#281b0c;font-weight:bold;cursor:pointer}button.alt{background:#403321;color:#f5dfb2}button:disabled{opacity:.5}.room{border:1px solid #806744;border-radius:12px;padding:13px;margin:9px 0;background:#100d0a}.room strong{color:var(--gold)}.muted{color:#b9a98c;font-size:12px}#status,#events{padding:12px;background:#100d0a;border-radius:10px;min-height:42px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}#events{max-height:230px;overflow:auto}#chatlog{max-height:180px;overflow:auto;line-height:1.9}.hidden{display:none}a{color:var(--gold)}@media(max-width:480px){body{padding:8px}.panel{padding:14px}}
 </style></head><body><main class="wrap">
-<div class="panel"><h1>تالار حکم پادشاهی</h1><p id="who">در حال بررسی حساب…</p><div class="row"><button id="refresh" class="alt">تازه‌سازی اتاق‌ها</button><button id="logout" class="alt">خروج</button></div><div id="status">در حال اتصال به سرور…</div></div>
-<div class="panel"><h2>ساخت اتاق جدید</h2><div class="row"><input id="title" maxlength="40" placeholder="نام اتاق (مثلاً شاه‌نشین)"><button id="create">ساخت اتاق</button></div><p class="muted">اتاق ساخته‌شده فعلاً محل انتظار بازیکنان است؛ موتور دست‌ها و نوبت‌های بازی هنوز متصل نشده است.</p></div>
-<div class="panel"><h2>اتاق‌های عمومی</h2><div id="rooms">در حال دریافت…</div></div>
-<div class="panel"><h2>پیوستن با کد اتاق</h2><div class="row"><input id="code" maxlength="16" placeholder="کد اتاق"><button id="join">ورود به‌عنوان بازیکن</button><button id="watch" class="alt">تماشا</button></div></div>
+<div class="panel"><h1>تالار حکم پادشاهی</h1><p id="who">در حال بررسی نشست…</p><div class="row"><button id="refresh" class="alt">اتاق‌های عمومی</button><button id="disconnect" class="alt">قطع اتصال</button><button id="logout" class="alt">خروج از حساب</button></div><div id="status">در حال آماده‌سازی اتصال امن…</div></div>
+<div class="panel"><h2>ساخت اتاق جدید</h2><div class="row"><input id="title" maxlength="40" placeholder="نام اتاق"><button id="create">ساخت و ورود</button></div><p class="muted">اتاق روی Cloudflare Durable Objects ساخته می‌شود. کد اتاق را برای ورود دیگران بفرست.</p></div>
+<div class="panel"><h2>اتاق عمومی</h2><div id="rooms">برای دریافت فهرست، دکمه اتاق‌های عمومی را بزن.</div></div>
+<div class="panel"><h2>ورود با کد اتاق</h2><div class="row"><input id="code" maxlength="40" placeholder="کد اتاق"><button id="join">ورود به‌عنوان بازیکن</button><button id="watch" class="alt">تماشا</button></div></div>
+<section id="live" class="hidden">
+<div class="panel"><h2 id="roomtitle">اتصال به اتاق</h2><p id="members"></p><div class="row"><button id="ready">آماده‌ام</button><button id="start" class="alt">شروع میز</button><button id="leave" class="alt">خروج از اتاق</button></div><div id="events">منتظر پیام سرور…</div></div>
+<div class="panel"><h2>گفت‌وگوی اتاق</h2><div id="chatlog"></div><div class="row"><input id="chattext" maxlength="300" placeholder="پیام…"><button id="sendchat">ارسال</button></div></div>
+</section>
 </main><script>
 (()=>{"use strict";
-const API="https://cfycepzmzvhytplqrnkn.supabase.co/functions/v1/hokm-api",token=localStorage.getItem("hkSessionToken");
-const $=id=>document.getElementById(id);let busy=false;
-function say(s){$("status").textContent=s}
-async function call(path,body,method="POST"){const h={"Content-Type":"application/json","Authorization":"Bearer "+token};const r=await fetch(API+path,{method,headers:h,...(body?{body:JSON.stringify(body)}:{})});const d=await r.json().catch(()=>({error:"پاسخ نامعتبر"}));if(!r.ok)throw Error(d.error||"خطای سرور "+r.status);return d}
-if(!token){location.replace("index.html");return}
-async function load(){try{const me=await call("/api/me",null,"GET");$("who").textContent="خوش آمدی "+me.displayName+" — موجودی: "+Number(me.balance).toLocaleString("fa-IR")+" سکه";const d=await call("/api/rooms",null,"GET");$("rooms").innerHTML="";if(!d.rooms.length){$("rooms").textContent="هنوز اتاق عمومی ساخته نشده است.";return}for(const r of d.rooms){const el=document.createElement("section");el.className="room";const title=document.createElement("strong");title.textContent=r.title+"  |  کد: "+r.code;const info=document.createElement("p");info.textContent="بازیکن: "+r.players+"/۴  •  تماشاگر: "+r.spectators;const actions=document.createElement("div");actions.className="row";const join=document.createElement("button");join.textContent="پیوستن";join.onclick=()=>enter(r.code,false);const watch=document.createElement("button");watch.className="alt";watch.textContent="تماشا";watch.onclick=()=>enter(r.code,true);actions.append(join,watch);el.append(title,info,actions);$("rooms").append(el)}}catch(e){say("خطا: "+e.message)}}
-async function enter(code,spectator){try{const d=await call("/api/rooms/join",{roomCode:code,spectator});say("به اتاق "+code+" وارد شدی. جایگاه: "+(d.seat==null?"تماشاگر":Number(d.seat)+1)+"\nاتاق انتظار آماده است؛ شروع دست بازی تا اتصال موتور بازی غیرفعال است.");$("code").value=code;await load()}catch(e){say("خطا: "+e.message)}}
-$("refresh").onclick=load;
-$("create").onclick=async()=>{if(busy)return;busy=true;try{const d=await call("/api/rooms/create",{title:$("title").value.trim()||"اتاق حکم"});$("code").value=d.room.code;say("اتاق ساخته شد. کد ورود: "+d.room.code+"\nاین کد را به بازیکنان بده.");await load()}catch(e){say("خطا: "+e.message)}finally{busy=false}};
-$("join").onclick=()=>enter($("code").value.trim().toUpperCase(),false);
-$("watch").onclick=()=>enter($("code").value.trim().toUpperCase(),true);
-$("logout").onclick=async()=>{try{await call("/api/logout",{})}catch(e){}localStorage.removeItem("hkSessionToken");localStorage.removeItem("hokmUser");location.href="index.html"};
-load();setInterval(load,10000);
+const BASE="wss://hokm-padeshahi-live.afshino950.workers.dev/ws",token=localStorage.getItem("hkSessionToken"),$=id=>document.getElementById(id);
+let ws=null,activeRoom="",spectating=false,profile=null;
+const say=s=>$("status").textContent=s,log=s=>{$("events").textContent=s+"\n"+$("events").textContent};
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function send(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o));else say("اتصال فعال نیست.")}
+function closeSocket(){if(ws){try{ws.close()}catch{}ws=null}$("live").classList.add("hidden")}
+function connect(room,watch,create,options={}){closeSocket();activeRoom=room;spectating=watch;$("code").value=room.toUpperCase();say("در حال اتصال به اتاق "+room+" …");
+const url=BASE+"?room="+encodeURIComponent(room)+"&watch="+(watch?"1":"0")+"&token="+encodeURIComponent(token);
+ws=new WebSocket(url);
+ws.onopen=()=>{say("اتصال برقرار شد؛ در حال ارسال درخواست…");if(create)send({t:"join",create:true,options});else if(room==="public")send({t:"list"});else send({t:watch?"watch":"join",room})};
+ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}
+if(m.t==="connected"){say("اتصال حساب تأیید شد.");$("live").classList.remove("hidden");$("roomtitle").textContent="اتاق "+activeRoom.toUpperCase()+(spectating?" — حالت تماشا":"");}
+if(m.t==="rooms"){const root=$("rooms");root.innerHTML="";(m.rooms||[]).forEach(r=>{const el=document.createElement("div");el.className="room";el.innerHTML="<strong>"+esc(r.title)+"</strong><p>کد: "+esc(r.code)+" | بازیکنان: "+esc(r.count)+"/۴</p>";const b=document.createElement("button");b.textContent="ورود";b.onclick=()=>connect("public",false,false);el.append(b);root.append(el)});if(!root.children.length)root.textContent="اتاق عمومی در دسترس نیست."}
+if(m.t==="lobby"){const ss=m.seats||[];$("members").textContent=ss.map((p,i)=>p?(i+1)+". "+p.name+(p.ready?" ✓":""):"جایگاه "+(i+1)+" خالی").join("  |  ");$("roomtitle").textContent="اتاق "+(m.code||activeRoom.toUpperCase());say("وارد اتاق شدی. کد: "+(m.code||activeRoom.toUpperCase()));$("live").classList.remove("hidden")}
+if(m.t==="state"){const p=m.players||[];$("members").textContent=p.map((x,i)=>(i+1)+". "+x.name+" ("+x.count+" کارت)").join(" | ");log("وضعیت بازی: "+m.phase+" | نوبت: "+(Number(m.turn)+1)+" | حکم: "+(m.trump||"تعیین نشده")+" | امتیاز: "+(m.score||[]).join("-"))}
+if(m.t==="chat"){const d=document.createElement("div");d.textContent="بازیکن "+(Number(m.seat)+1)+": "+m.text;$("chatlog").append(d);$("chatlog").scrollTop=$("chatlog").scrollHeight}
+if(m.t==="trick_end")log("پایان دستک؛ برنده جایگاه "+(Number(m.winner)+1));
+if(m.t==="error")say("خطای سرور: "+(m.msg||"درخواست نامعتبر"));
+};
+ws.onerror=()=>say("خطا در اتصال WebSocket؛ وضعیت Worker و نشست را بررسی کن.");
+ws.onclose=()=>say("اتصال اتاق بسته شد.");
+}
+async function check(){if(!token){location.replace("index.html");return}try{const r=await fetch("https://cfycepzmzvhytplqrnkn.supabase.co/functions/v1/hokm-api/api/me",{headers:{Authorization:"Bearer "+token}});const d=await r.json();if(!r.ok)throw Error(d.error||"نشست نامعتبر");profile=d;$("who").textContent="خوش آمدی "+(d.displayName||d.username)+" — موجودی: "+Number(d.balance||0).toLocaleString("fa-IR")+" سکه";connect("public",false,false)}catch(e){say("خطای حساب: "+e.message);}}
+$("refresh").onclick=()=>connect("public",false,false);
+$("create").onclick=()=>{const room="H"+Array.from(crypto.getRandomValues(new Uint8Array(5)),x=>x.toString(16).padStart(2,"0")).join("").toUpperCase();connect(room,false,true,{title:$("title").value.trim()||"اتاق حکم",win:7,turn:15,chat:true,hot:true});};
+$("join").onclick=()=>{const c=$("code").value.trim().toLowerCase();if(!/^[a-z0-9_-]{1,40}$/i.test(c)){say("کد اتاق معتبر وارد کن.");return}connect(c,false,false)};
+$("watch").onclick=()=>{const c=$("code").value.trim().toLowerCase();if(!/^[a-z0-9_-]{1,40}$/i.test(c)){say("کد اتاق معتبر وارد کن.");return}connect(c,true,false)};
+$("ready").onclick=()=>send({t:"ready"});$("start").onclick=()=>send({t:"start"});$("leave").onclick=()=>{send({t:"leave"});closeSocket()};$("disconnect").onclick=closeSocket;
+$("sendchat").onclick=()=>{const t=$("chattext").value.trim();if(t){send({t:"chat",text:t});$("chattext").value=""}};$("chattext").addEventListener("keydown",e=>{if(e.key==="Enter")$("sendchat").click()});
+$("logout").onclick=()=>{closeSocket();localStorage.removeItem("hkSessionToken");localStorage.removeItem("hokmUser");location.href="index.html"};
+check();
 })();
 </script></body></html>
