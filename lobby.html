@@ -14,13 +14,13 @@
 </main><script>
 (()=>{"use strict";
 const BASE="wss://hokm-padeshahi-live.afshino950.workers.dev/ws",token=localStorage.getItem("hkSessionToken"),$=id=>document.getElementById(id);
-let ws=null,activeRoom="",spectating=false,profile=null;
+let ws=null,activeRoom="",spectating=false,profile=null,timerTick=null,deadlineAt=0;
 const say=s=>$("status").textContent=s,log=s=>{$("events").textContent=s+"\n"+$("events").textContent};
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-function renderGame(m){const root=$("gamecontrols");root.innerHTML="";if(m.spectate){root.textContent="حالت تماشا؛ امکان بازی‌کردن وجود ندارد.";return}if(m.phase==="trump"&&m.seat===m.hakem){const h=document.createElement("h3");h.textContent="خال حکم را انتخاب کن";root.append(h);const box=document.createElement("div");box.className="suits";[["S","♠ پیک"],["H","♥ دل"],["D","♦ خشت"],["C","♣ گشنیز"]].forEach(([s,n])=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>send({t:"trump",suit:s});box.append(b)});root.append(box)}if(m.phase==="play"){const h=document.createElement("h3");h.textContent=m.seat===m.turn?"نوبت توست؛ کارت بازی کن":"منتظر نوبت بازیکن دیگر…";root.append(h);if(m.seat===m.turn){const box=document.createElement("div");box.className="cards";(m.hand||[]).forEach(card=>{const b=document.createElement("button");b.textContent=card.slice(0,-1)+({S:"♠",H:"♥",D:"♦",C:"♣"}[card.slice(-1)]||card.slice(-1));b.onclick=()=>send({t:"play",card});box.append(b)});root.append(box)}}}
+function renderGame(m){const root=$("gamecontrols");root.innerHTML="";const board=document.createElement("div");board.className="room";board.innerHTML="<strong>امتیاز تیم‌ها: "+esc((m.score||[0,0]).join(" - "))+"</strong><p>دستک‌ها: "+esc((m.tricks||[0,0]).join(" - "))+" | مرحله: "+esc(m.phase)+"</p><p id=\"turnclock\">زمان نوبت: —</p>";root.append(board);deadlineAt=Date.now()+Math.max(0,Number(m.timeLeft)||0);if(timerTick)clearInterval(timerTick);timerTick=setInterval(()=>{const el=$("turnclock");if(el)el.textContent="زمان نوبت: "+Math.max(0,Math.ceil((deadlineAt-Date.now())/1000))+" ثانیه";},250);if(m.spectate){root.textContent="حالت تماشا؛ امکان بازی‌کردن وجود ندارد.";return}if(m.phase==="trump"&&m.seat===m.hakem){const h=document.createElement("h3");h.textContent="خال حکم را انتخاب کن";root.append(h);const box=document.createElement("div");box.className="suits";[["S","♠ پیک"],["H","♥ دل"],["D","♦ خشت"],["C","♣ گشنیز"]].forEach(([s,n])=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>send({t:"trump",suit:s});box.append(b)});root.append(box)}if(m.phase==="play"){const h=document.createElement("h3");h.textContent=m.seat===m.turn?"نوبت توست؛ کارت بازی کن":"منتظر نوبت بازیکن دیگر…";root.append(h);if(m.seat===m.turn){const box=document.createElement("div");box.className="cards";(m.hand||[]).forEach(card=>{const b=document.createElement("button");b.textContent=card.slice(0,-1)+({S:"♠",H:"♥",D:"♦",C:"♣"}[card.slice(-1)]||card.slice(-1));b.onclick=()=>send({t:"play",card});box.append(b)});root.append(box)}}}
 function addChat(m){const d=document.createElement("div");const who=m.name||("بازیکن "+(Number(m.seat)+1));d.textContent=who+": "+m.text;$("chatlog").append(d)}
 function send(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o));else say("اتصال فعال نیست.")}
-function closeSocket(){if(ws){try{ws.close()}catch{}ws=null}$("live").classList.add("hidden")}
+function closeSocket(){if(timerTick)clearInterval(timerTick);timerTick=null;if(ws){try{ws.close()}catch{}ws=null}$("live").classList.add("hidden")}
 function connect(room,watch,create,options={}){closeSocket();activeRoom=room;spectating=watch;$("code").value=room.toUpperCase();say("در حال اتصال به اتاق "+room+" …");
 const url=BASE+"?room="+encodeURIComponent(room)+"&watch="+(watch?"1":"0")+"&token="+encodeURIComponent(token);
 ws=new WebSocket(url);
@@ -33,6 +33,7 @@ if(m.t==="state"){const p=m.players||[];$("members").textContent=p.map((x,i)=>(i
 if(m.t==="chat_history"){const root=$("chatlog");root.innerHTML="";(m.messages||[]).forEach(addChat);root.scrollTop=root.scrollHeight}
 if(m.t==="chat"){addChat(m);$("chatlog").scrollTop=$("chatlog").scrollHeight}
 if(m.t==="trick_end")log("پایان دستک؛ برنده جایگاه "+(Number(m.winner)+1));
+if(m.t==="match_over"){log("مسابقه تمام شد؛ برنده تیم "+(Number(m.winner)+1)+" | امتیاز نهایی: "+(m.score||[]).join("-"));$("gamecontrols").insertAdjacentHTML("afterbegin","<div class=\"room\"><strong>مسابقه پایان یافت</strong><p>تیم برنده: "+(Number(m.winner)+1)+"</p></div>");if(timerTick)clearInterval(timerTick);}
 if(m.t==="error")say("خطای سرور: "+(m.msg||"درخواست نامعتبر"));
 };
 ws.onerror=()=>say("خطا در اتصال WebSocket؛ وضعیت Worker و نشست را بررسی کن.");
