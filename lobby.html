@@ -18,6 +18,7 @@ let ws=null,activeRoom="",spectating=false,profile=null;
 const say=s=>$("status").textContent=s,log=s=>{$("events").textContent=s+"\n"+$("events").textContent};
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function renderGame(m){const root=$("gamecontrols");root.innerHTML="";if(m.spectate){root.textContent="حالت تماشا؛ امکان بازی‌کردن وجود ندارد.";return}if(m.phase==="trump"&&m.seat===m.hakem){const h=document.createElement("h3");h.textContent="خال حکم را انتخاب کن";root.append(h);const box=document.createElement("div");box.className="suits";[["S","♠ پیک"],["H","♥ دل"],["D","♦ خشت"],["C","♣ گشنیز"]].forEach(([s,n])=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>send({t:"trump",suit:s});box.append(b)});root.append(box)}if(m.phase==="play"){const h=document.createElement("h3");h.textContent=m.seat===m.turn?"نوبت توست؛ کارت بازی کن":"منتظر نوبت بازیکن دیگر…";root.append(h);if(m.seat===m.turn){const box=document.createElement("div");box.className="cards";(m.hand||[]).forEach(card=>{const b=document.createElement("button");b.textContent=card.slice(0,-1)+({S:"♠",H:"♥",D:"♦",C:"♣"}[card.slice(-1)]||card.slice(-1));b.onclick=()=>send({t:"play",card});box.append(b)});root.append(box)}}}
+function addChat(m){const d=document.createElement("div");const who=m.name||("بازیکن "+(Number(m.seat)+1));d.textContent=who+": "+m.text;$("chatlog").append(d)}
 function send(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o));else say("اتصال فعال نیست.")}
 function closeSocket(){if(ws){try{ws.close()}catch{}ws=null}$("live").classList.add("hidden")}
 function connect(room,watch,create,options={}){closeSocket();activeRoom=room;spectating=watch;$("code").value=room.toUpperCase();say("در حال اتصال به اتاق "+room+" …");
@@ -29,7 +30,8 @@ if(m.t==="connected"){say("اتصال حساب تأیید شد.");$("live").clas
 if(m.t==="rooms"){const root=$("rooms");root.innerHTML="";(m.rooms||[]).forEach(r=>{const el=document.createElement("div");el.className="room";el.innerHTML="<strong>"+esc(r.title)+"</strong><p>کد: "+esc(r.code)+" | بازیکنان: "+esc(r.count)+"/۴</p>";const b=document.createElement("button");b.textContent="ورود";b.onclick=()=>connect(String(r.code||"public").toLowerCase(),false,false);el.append(b);root.append(el)});if(!root.children.length)root.textContent="اتاق عمومی در دسترس نیست."}
 if(m.t==="lobby"){const ss=m.seats||[];$("members").textContent=ss.map((p,i)=>p?(i+1)+". "+p.name+(p.ready?" ✓":""):"جایگاه "+(i+1)+" خالی").join("  |  ");$("roomtitle").textContent="اتاق "+(m.code||activeRoom.toUpperCase());say("وارد اتاق شدی. کد: "+(m.code||activeRoom.toUpperCase()));$("live").classList.remove("hidden")}
 if(m.t==="state"){const p=m.players||[];$("members").textContent=p.map((x,i)=>(i+1)+". "+x.name+" ("+x.count+" کارت)").join(" | ");log("وضعیت بازی: "+m.phase+" | نوبت: "+(Number(m.turn)+1)+" | حکم: "+(m.trump||"تعیین نشده")+" | امتیاز: "+(m.score||[]).join("-"));renderGame(m)}
-if(m.t==="chat"){const d=document.createElement("div");d.textContent="بازیکن "+(Number(m.seat)+1)+": "+m.text;$("chatlog").append(d);$("chatlog").scrollTop=$("chatlog").scrollHeight}
+if(m.t==="chat_history"){const root=$("chatlog");root.innerHTML="";(m.messages||[]).forEach(addChat);root.scrollTop=root.scrollHeight}
+if(m.t==="chat"){addChat(m);$("chatlog").scrollTop=$("chatlog").scrollHeight}
 if(m.t==="trick_end")log("پایان دستک؛ برنده جایگاه "+(Number(m.winner)+1));
 if(m.t==="error")say("خطای سرور: "+(m.msg||"درخواست نامعتبر"));
 };
