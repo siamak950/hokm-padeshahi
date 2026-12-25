@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>پنل مدیریت حکم</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d1230;color:#eef1ff;font:15px/1.8 Vazirmatn,Tahoma,sans-serif}
+header{padding:14px 18px;background:#141b45;border-bottom:2px solid #d9b35a;display:flex;justify-content:space-between;align-items:center}header h1{font-size:19px}
+.wrap{display:flex;min-height:calc(100vh - 64px)}
+nav{width:200px;flex:none;background:#111841;padding:10px}nav button{display:block;width:100%;text-align:right;margin:3px 0;background:none}nav button.on{background:#d9b35a;color:#201600}
+main{flex:1;min-width:0;padding:18px}h2{margin-bottom:12px;font-size:20px}h3{margin:20px 0 8px;font-size:16px}
+button,input,select,textarea{font:inherit;border:0;border-radius:10px;padding:8px 14px}
+button,.file{background:#2b356b;color:#fff;cursor:pointer}button.gd{background:#d9b35a;color:#201600}button.gr{background:#1f8f55}button.rd{background:#b92d4b}
+input,select,textarea{background:#fff;color:#111;max-width:100%}input[type=number]{width:120px}input[type=color]{padding:2px;width:60px;height:38px}textarea{width:100%;min-height:90px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.card{background:#19215199;border:1px solid #3b4677;border-radius:16px;padding:14px;margin-bottom:12px;overflow-wrap:anywhere}.grid .card{margin:0}.stat b{display:block;font-size:30px;color:#ffd66b}
+.line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}label.f{display:flex;flex-direction:column;font-size:13px;gap:3px}
+.tag{font-size:12px;padding:1px 10px;border-radius:20px;background:#3b4677}.tag.rd{background:#b92d4b}.tag.gr{background:#1f8f55}
+.card img{display:block;max-width:100%;max-height:320px;border-radius:10px;margin-top:8px}
+.muted{opacity:.65;font-size:13px}.file{display:inline-block;padding:8px 14px;border-radius:10px}
+#login{max-width:360px;margin:60px auto;text-align:center}#login input{width:100%;margin:8px 0}.warn{color:#ffb4c0}
+#toast{position:fixed;bottom:18px;left:18px;right:18px;margin:auto;max-width:360px;background:#1f8f55;padding:10px;border-radius:12px;text-align:center}
+[hidden]{display:none!important}
+@media(max-width:700px){.wrap{flex-direction:column}nav{width:100%;display:flex;overflow-x:auto;gap:6px}nav button{width:auto;flex:none;white-space:nowrap}main{padding:12px}}
+
+body{background:radial-gradient(circle at 10% 0,#4527a066,transparent 40%),radial-gradient(circle at 90% 90%,#c2185b44,transparent 45%),#0b0f2a;background-attachment:fixed}
+header{background:linear-gradient(90deg,#2b1b6b,#7b2ff7,#ff3d7f);border:0;box-shadow:0 6px 24px #0007}header h1{text-shadow:0 2px 8px #0008}
+nav{background:#ffffff0a}nav button{border-radius:16px;font-weight:700}nav button.on{background:linear-gradient(135deg,#ffd45e,#ff8a3d);color:#201600;box-shadow:0 8px 20px #ff8a3d66}
+button,.file{font-weight:700;transition:transform .15s,filter .15s}button:hover{filter:brightness(1.15)}button:active{transform:scale(.94)}
+button.gd{background:linear-gradient(135deg,#ffe08a,#f0a818)}button.gr{background:linear-gradient(135deg,#34d17c,#11805a)}button.rd{background:linear-gradient(135deg,#ff6b81,#b3163c)}
+h2{font-size:26px}.card{background:linear-gradient(160deg,#232c6ccc,#151b45cc);border:1px solid #ffffff22;border-radius:22px;box-shadow:0 12px 30px #0006}.anim .card{animation:up .35s backwards}@keyframes up{from{opacity:0;transform:translateY(14px)}}
+.hero{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:22px;border-radius:26px;margin-bottom:14px;background:linear-gradient(120deg,#0f7b52,#0b4d8c)}.hero span{font-size:40px;letter-spacing:6px;color:#ffffffbb}
+.stat{display:flex;flex-direction:column;align-items:center;gap:2px;padding:16px;border-radius:24px;background:linear-gradient(145deg,var(--c),#151b45 130%);box-shadow:0 12px 28px #0007}.stat i{font-style:normal;font-size:40px}.stat b{font-size:34px;line-height:1.3}
+.charts,.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;align-items:start;margin-bottom:12px}.cols .card{margin:0}
+.bars{display:flex;justify-content:space-around;align-items:flex-end;height:180px;text-align:center}.bars i{display:block;width:34px;margin:auto;border-radius:10px 10px 0 0;background:linear-gradient(#ffd66b,#ff3d7f)}.bars em{font-style:normal}.bars small{display:block;max-width:64px;overflow:hidden;white-space:nowrap}
+.chart{text-align:center}.donut{width:150px;height:150px;border-radius:50%;margin:0 auto 8px;display:grid;place-items:center;background:radial-gradient(#1b2255 57%,transparent 58%),conic-gradient(var(--c) calc(var(--p)*1%),#ffffff1c 0)}.donut b{font-size:30px}
+.who{display:flex;gap:12px;align-items:center}.av{width:54px;height:54px;flex:none;border-radius:18px;display:grid;place-items:center;font-size:26px;font-weight:800;background:linear-gradient(135deg,hsl(var(--h,45) 85% 60%),hsl(calc(var(--h,45) + 60) 75% 40%))}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.chips span{background:#ffffff18;border-radius:20px;padding:2px 12px;font-size:13px}summary{cursor:pointer}.big{font-size:30px;font-weight:800;color:#ffd66b}
+.room{border-top:8px solid var(--c)}.room .av{background:var(--c)}
+.bank{max-width:380px;aspect-ratio:1.6;margin:0 auto 14px;padding:22px;border-radius:24px;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(130deg,#0f2027,#2c5364 55%,#b8860b);box-shadow:0 18px 40px #0008}.bank b{font-size:23px;letter-spacing:2px;text-align:center}.chipcard{width:46px;height:34px;border-radius:8px;background:linear-gradient(135deg,#ffe08a,#b8860b)}
+.now{margin:10px 0;padding:10px 14px;border-radius:14px;background:linear-gradient(90deg,#ff9f1c,#ff3d7f,#7b2ff7)}
+@media(prefers-reduced-motion:reduce){.card{animation:none}}
+</style></head><body>
+<header><h1>♛ پنل مدیریت حکم</h1><button id="out" hidden>خروج</button></header>
+<div id="login" class="card"></div>
+<div class="wrap" id="panel" hidden><nav id="nav"></nav><main id="main"></main></div>
+<div id="toast" hidden></div>
+<script>
+const HK={
+ get(k,d){try{return JSON.parse(localStorage[k])??d}catch(e){return d}},
+ put(k,v){try{localStorage[k]=JSON.stringify(v);return true}catch(e){return false}},
+ DEF:{turn:15,win:7,refill:1000,chat:true,stickers:true,hot:true,gifts:true,inGamePanel:false,levelLock:false,maint:false,maintMsg:'بازی برای به‌روزرسانی موقتاً بسته است.',words:[],
+  rooms:[['1','اتاق تازه‌کارها','♠',50,0,'#1c8fd6'],['2','اتاق دوستانه','♥',50,14,'#2fbf6b'],['3','اتاق حرفه‌ای','♣',50,38,'#d3b12e'],['4','اتاق استادان','♦',50,75,'#d8344a']].map(([id,title,icon,fee,level,color])=>({id,title,icon,fee,level,color,open:true}))},
+ cfg(){return {...this.DEF,...this.get('hkAdmin',{})}},
+ users(){const u=this.get('hkUsers',{});const me=localStorage.hkMe||localStorage.hokmUser;[me,'Noranora','behzad','Erfan kurd'].forEach(n=>{if(n&&!Object.hasOwn(u,n))u[n]={banned:false,muted:false,note:''}});return u},
+ user(n){const u=this.get('hkUsers',{});return Object.hasOwn(u,n)?u[n]:{}},
+ ledger(who,n,why){const l=this.get('hkLedger',[]);l.unshift({at:Date.now(),who,n,why});this.put('hkLedger',l.slice(0,200))}
+};
+/* نوار اطلاعیه: تا وقتی مدیر پاک نکند می‌ماند و رفت‌وبرگشتی حرکت می‌کند */
+const hkTicker=(()=>{const t=document.createElement('div'),s=document.createElement('span');t.id='hkTicker';s.dir='rtl';t.hidden=true;t.append(s);document.body.append(t);
+const css=document.createElement('style');css.textContent=`#hkTicker{position:fixed;top:0;left:0;right:0;height:34px;z-index:9999;overflow:hidden;direction:ltr;background:linear-gradient(90deg,#ff9f1c,#ff3d7f,#7b2ff7);color:#fff;font:700 15px/34px Vazirmatn,Tahoma,sans-serif;white-space:nowrap;box-shadow:0 3px 12px #0008}#hkTicker[hidden]{display:none}#hkTicker span{display:inline-block;padding:0 12px}`;document.head.append(css);
+let last='',anim;
+return function(force){
+  const n=HK.get('hkNotice',null),text=n&&n.text?'📢 '+n.text:'';if(text===last&&!force)return false;last=text;
+  t.hidden=!text;s.textContent=text;anim?.cancel();
+  if(text){const d=t.clientWidth-s.offsetWidth;anim=s.animate([{transform:'translateX(0)'},{transform:`translateX(${d}px)`}],{duration:Math.max(3000,Math.abs(d)*18),iterations:Infinity,direction:'alternate',easing:'ease-in-out'})}
+  return true};})();
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,m=>'&#'+m.charCodeAt(0)+';');
+const {get,put}=HK,when=t=>t?new Date(t).toLocaleString('fa-IR',{dateStyle:'short',timeStyle:'short'}):'';
+const BOTS=['Noranora','behzad','Erfan kurd'];
+const myName=()=>localStorage.hkMe||localStorage.hokmUser||'Afshin';
+const seatNames=()=>[myName(),...BOTS];
+const wallet=()=>get('hokmCoins',[1000,1000,1000,1000]);
+const reqs=()=>get('hkReq',[]),shop=()=>({acc:'',price:100,...get('hkShop',{})});
+let shown='',filter='wait',tab='dash',logged=false,q='',mode='in',admin='',typedUser='';
+let canStore=false;try{localStorage.hkTest='1';canStore=localStorage.hkTest==='1';localStorage.removeItem('hkTest')}catch(e){}
+let memory={};
+const admins=()=>canStore?get('hkAdmins',{}):memory;
+const saveAdmins=a=>{if(canStore&&!put('hkAdmins',a))return false;memory=a;return true};
+const hasUser=u=>Object.hasOwn(admins(),u);
+const btn=(a,t,c='')=>`<button data-a="${esc(a)}" class="${c}">${t}</button>`;
+const card=h=>`<div class="card">${h}</div>`,
+  avatar=n=>`<span class="av" style="--h:${[...n].reduce((a,c)=>a+c.charCodeAt(0)*7,0)%360}">${esc([...n][0]||'?')}</span>`,
+  donut=(v,total,label,color)=>`<div class="card chart"><div class="donut" style="--p:${total?v/total*100:0};--c:${color}"><b>${total?Math.round(v/total*100):0}٪</b></div>${label}</div>`,
+  bars=(title,list)=>{const max=Math.max(1,...list.map(x=>x[1]));return card(`<b>${title}</b><div class="bars">${list.map(([n,v])=>`<div><em>${+v}</em><i style="height:${v/max*120}px"></i><small>${esc(n)}</small></div>`).join('')}</div>`)},
+  follows=n=>{const mine=get('hkFr',[['Afshin',1],['Noranora',1],['behzad',0],['Erfan kurd',0]]).map(f=>f[0]),fans=get('hkFollowers',[]),me=myName();return n===me?[fans,mine]:[mine.includes(n)?[me]:[],fans.includes(n)?[me]:[]]},empty=t=>card(`<span class="muted">${t}</span>`);
+const inp=(id,label,v,type='text')=>`<label class="f">${label}<input id="${id}" type="${type}" value="${esc(v)}"></label>`;
+const digits=s=>String(s).replace(/[۰-۹٠-٩]/g,d=>d.charCodeAt(0)&15);
+const val=id=>$(id)?.value.trim()||'';
+const num=id=>{const n=Math.floor(+val(id));return Number.isFinite(n)&&n>=0?n:null};
+let tt;function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,2200)}
+const saveCfg=patch=>put('hkAdmin',{...HK.cfg(),...patch})||toast('حافظه پر است');
+const setUser=(n,p)=>{const u=HK.users();u[n]={banned:false,muted:false,note:'',...(Object.hasOwn(u,n)?u[n]:{}),...p};put('hkUsers',u)};
+function addCoins(seat,n,why){const w=wallet();if(w[seat]+n<0)return false;w[seat]+=n;put('hokmCoins',w);HK.ledger(seatNames()[seat],n,why);return true}
+const message=(to,text)=>{const l=get('hkInbox',[]);l.push({to,text,at:Date.now()});put('hkInbox',l.slice(-100));
+  if(to===myName()||to==='*'){const a=get('hkAdm',[]);a.push([when(Date.now()),text]);put('hkAdm',a.slice(-40))}};
+
+const PAGES={
+dash:['📊 داشبورد',()=>{const st=get('hkSt',{}),rp=get('hkReports',[]),rq=reqs(),sp=get('hkSupport',[]),w=wallet();
+ const stat=(icon,t,v,go,c)=>`<button class="stat" style="--c:${c}" data-a="tab:${go}"><i>${icon}</i><b>${v}</b>${t}</button>`;
+ const hands=(+st.hw||0)+(+st.hl||0);
+ return `<div class="hero"><div><h3>سلام ${esc(admin)} 👋</h3>وضعیت بازی در یک نگاه</div><span>♠ ♥ ♣ ♦</span></div><div class="grid">${stat('🚩','گزارش تازه',rp.filter(x=>!x.state).length,'reports','#ff4d6d')}${stat('💳','درخواست در انتظار',rq.filter(x=>x.state==='wait').length,'shop','#ff9f1c')}${stat('📨','پیام بی‌پاسخ',sp.filter(x=>!x.reply).length,'msg','#7b61ff')}${stat('👤','کاربران',Object.keys(HK.users()).length,'users','#1fb6ff')}${stat('🚪','اتاق باز',HK.cfg().rooms.filter(x=>x.open).length,'rooms','#13c27a')}${stat('🏆','مسابقه فعال',get('hkTours',[]).filter(x=>x.state!=='done').length,'tours','#e8b317')}${stat('🏦','صندوق مدیر',+get('hkBank',0),'coins','#c850c0')}${stat('🛒','سکه فروخته‌شده',+get('hkSold',0),'shop','#00a8a8')}</div>
+<h3>نمودارها</h3><div class="charts">${bars('🪙 سکه بازیکنان',seatNames().map((n,i)=>[n,+w[i]]))}${donut(+st.hw||0,hands,'برد دست‌ها','#3dff9a')}${donut(rq.filter(x=>x.state==='ok').length,rq.length,'درخواست‌های تأییدشده','#ffd66b')}</div>`}],
+reports:['🚩 گزارش‌ها',()=>get('hkReports',[]).map((r,i)=>card(`<b>${esc(r.who)}</b> <span class="tag ${r.state?'gr':'rd'}">${esc(r.state||'جدید')}</span><br>${esc(r.reason)}<br>${esc(r.note)}<div class="muted">${when(r.at)}</div><div class="line">${btn('rep:'+i+':warn','⚠️ اخطار')}${btn('rep:'+i+':mute','🔇 بستن چت')}${btn('rep:'+i+':ban','⛔ مسدود','rd')}${btn('rep:'+i+':ok','رد گزارش')}${btn('rep:'+i+':del','حذف')}</div>`)).reverse().join('')||empty('گزارشی ثبت نشده است.')],
+users:['👤 کاربران',()=>{const u=HK.users(),w=wallet(),names=seatNames();
+ return card(`<div class="line">${inp('nu','کاربر تازه','')}${btn('uadd','➕ افزودن','gd')}${inp('q','جستجو',q)}${btn('find','🔍 جستجو')}</div>`)+'<div class="cols">'+Object.entries(u).map(([n,x],i)=>[n,x,i]).filter(([n])=>n.toLowerCase().includes(q.toLowerCase())).map(([n,x,i])=>{const[fans,ing]=follows(n);return card(`<div class="who">${avatar(n)}<div><b>${esc(n)}</b><br>${n===myName()?'<span class="tag">این دستگاه</span>':BOTS.includes(n)?'<span class="tag">ربات</span>':''} ${x.banned?'<span class="tag rd">مسدود</span>':''} ${x.muted?'<span class="tag rd">چت بسته</span>':''}</div></div><div class="chips">${names.includes(n)?`<span>🪙 ${+w[names.indexOf(n)]}</span>`:''}<span>⭐ ${fans.length} دنبال‌کننده</span><span>👥 ${ing.length} دنبال‌شده</span></div><details><summary>فهرست دنبال کردن‌ها</summary>دنبال‌کننده‌ها: ${fans.map(esc).join('، ')||'—'}<br>دنبال‌شده‌ها: ${ing.map(esc).join('، ')||'—'}</details><div class="line"><input id="note${i}" placeholder="یادداشت مدیر" value="${esc(x.note)}">${btn('u:note:'+i,'💾')}</div><div class="line">${n===myName()?btn('u:ban:'+i,x.banned?'رفع مسدودی':'⛔ مسدود کردن',x.banned?'gr':'rd'):''}${btn('u:mute:'+i,x.muted?'🔊 باز کردن چت':'🔇 بستن چت')}${n===myName()?btn('u:stats:'+i,'صفر کردن آمار'):''}${names.includes(n)?'':btn('u:del:'+i,'حذف','rd')}</div>`)}).join('')+'</div>'}],
+coins:['🪙 سکه‌ها',()=>seatNames().map((n,s)=>card(`<b>${esc(n)}</b> — موجودی: <b>${+wallet()[s]}</b><div class="line"><input type="number" min="1" id="c${s}" placeholder="تعداد">${btn('coin:add:'+s,'افزودن','gr')}${btn('coin:sub:'+s,'کم کردن','rd')}${btn('coin:set:'+s,'تعیین موجودی')}</div>`)).join('')+'<h3>تاریخچه تغییرات مدیر</h3>'+(get('hkLedger',[]).map(l=>card(`${esc(l.who)}: <b dir="ltr">${l.n>0?'+':''}${+l.n}</b> — ${esc(l.why)}<div class="muted">${when(l.at)}</div>`)).join('')||empty('هنوز تغییری ثبت نشده.'))],
+shop:['💳 کارت و خرید سکه',()=>{const s=shop(),all=reqs(),list=all.filter(r=>filter==='all'||r.state===filter),group=(s.acc||'').replace(/(.{4})/g,'$1 ').trim();
+ return `<div class="bank"><small>${esc(s.bank||'نام بانک')}</small><div class="chipcard"></div><b dir="ltr">${esc(group||'•••• •••• •••• ••••')}</b><span>${esc(s.holder||'نام صاحب کارت')}</span></div>`+card(`<b>ثبت شماره کارت</b><div class="line">${inp('acc','شماره کارت (۱۶ رقم)',s.acc)}${inp('holder','نام صاحب کارت',s.holder||'')}${inp('bank','بانک',s.bank||'')}${inp('price','قیمت هر سکه (تومان)',s.price,'number')}${btn('shop','💾 ثبت کارت','gd')}</div>`)
+ +`<h3>خرید و درخواست سکه کاربران</h3><div class="line">${[['wait','⏳ در انتظار'],['ok','✅ تأیید شده'],['no','❌ رد شده'],['all','همه']].map(([k,t])=>btn('filter:'+k,`${t} (${k==='all'?all.length:all.filter(r=>r.state===k).length})`,filter===k?'gd':'')).join('')}</div><br><div class="cols">`+(list.map(r=>card(`<div class="who">${avatar(String(r.who))}<div><b>${esc(r.who)}</b><br>${({buy:'🛒 خرید سکه',ask:'🙏 درخواست سکه',give:'💝 هدیه به مدیر'})[r.type]||''}</div></div><div class="big">🪙 ${+r.n}</div>${r.type==='buy'?(r.n*s.price).toLocaleString('fa-IR')+' تومان<br>':''}<span class="tag ${r.state==='ok'?'gr':r.state==='no'?'rd':''}">${({wait:'در انتظار',ok:'تأیید شده',no:'رد شده'})[r.state]||''}</span><div class="muted">${when(r.id)}</div>${/^data:image\//.test(r.slip||'')?`<img src="${esc(r.slip)}" alt="فیش">`:''}${r.state==='wait'?`<div class="line">${btn('req:ok:'+r.id,'✅ تأیید و واریز','gr')}${btn('req:no:'+r.id,'❌ رد','rd')}</div>`:''}`)).join('')||empty('موردی نیست.'))+'</div>'}],
+rooms:['🚪 اتاق‌ها',()=>'<div class="cols">'+HK.cfg().rooms.map((r,i)=>`<div class="card room" style="--c:${esc(r.color)}"><div class="who"><span class="av">${esc(r.icon)}</span><div><b>${esc(r.title)}</b><br><span class="muted">${r.owner?'ساخته '+esc(r.owner):'اتاق رسمی'}</span></div></div><div class="line">${inp('rt'+i,'نام',r.title)}${inp('ri'+i,'نشان',r.icon)}${inp('rf'+i,'ورودی (سکه)',r.fee,'number')}${inp('rl'+i,'حداقل سطح',r.level,'number')}${inp('rw'+i,'تا چند دست',r.win||HK.cfg().win,'number')}${inp('rs'+i,'زمان نوبت',r.turn||HK.cfg().turn,'number')}${inp('rc'+i,'رنگ',r.color,'color')}</div><div class="line">${btn('room:free:'+i,r.free?'🔀 آزاد':'🔁 نوبتی')}${btn('room:save:'+i,'💾 ذخیره','gd')}${btn('room:open:'+i,r.open?'باز ✓':'بسته',r.open?'gr':'rd')}${btn('room:del:'+i,'🗑','rd')}</div></div>`).join('')+'</div>'+btn('room:new:0','➕ اتاق تازه','gd')],
+tours:['🏆 مسابقات',()=>card(`<div class="line">${inp('tn','نام مسابقه','')}${inp('td','تاریخ و ساعت','')}${inp('tf','ورودی (سکه)',100,'number')}${inp('tp','جایزه (سکه)',1000,'number')}${inp('tc','ظرفیت',16,'number')}${btn('tadd','ساخت مسابقه','gd')}</div>`)+get('hkTours',[]).map(t=>card(`<b>${esc(t.title)}</b> <span class="tag">${({open:'ثبت‌نام باز',running:'در حال برگزاری',done:'پایان‌یافته'})[t.state]}</span><br>${esc(t.date)} | ورودی ${+t.fee} | جایزه ${+t.prize} | ${t.players.length}/${+t.cap}<br>شرکت‌کنندگان: ${t.players.map(esc).join('، ')||'—'}${t.winner?`<br>برنده: ${esc(t.winner)}`:''}<div class="line">${t.state==='open'?btn('t:run:'+t.id,'شروع (بستن ثبت‌نام)'):''}${t.state!=='done'&&t.players.length?`<select id="w${+t.id}">${t.players.map(p=>`<option>${esc(p)}</option>`).join('')}</select>${btn('t:win:'+t.id,'اعلام برنده و واریز جایزه','gr')}`:''}${btn('t:del:'+t.id,t.state==='done'?'حذف':'لغو و برگشت ورودی','rd')}</div>`)).reverse().join('')],
+chats:['💬 چت‌ها',()=>{const room=get('hkChat',[]),pm=get('hkPm',{});return card(`<b>کلمات ممنوع</b> <span class="muted">(با ویرگول جدا کنید؛ در بازی *** می‌شوند)</span><textarea id="words">${esc(HK.cfg().words.join('، '))}</textarea>${btn('words','ذخیره','gd')}`)+`<h3>چت میز و اتاق</h3>${room.length?btn('chatclr','پاک کردن همه','rd'):''}`+(room.map(([w,t],i)=>card(`<b>${esc(w)}</b>: ${esc(/^::st\d+$/.test(t)?'(استیکر)':t)}<div class="line">${btn('chatdel:'+i,'حذف')}</div>`)).reverse().join('')||empty('پیامی نیست.'))+'<h3>چت‌های خصوصی</h3>'+(Object.entries(pm).map(([n,l],i)=>card(`<b>گفتگو با ${esc(n)}</b>${l.map(([mine,t],j)=>`<div class="line"><span>${mine?esc(myName()):esc(n)}: ${esc(t)}</span>${btn('pmdel:'+i+':'+j,'✖')}</div>`).join('')}`)).join('')||empty('گفتگویی نیست.'))}],
+msg:['📨 ارتباط با کاربران',()=>card(`<b>📢 اطلاعیه همگانی</b> <span class="muted">(نوار متحرک بالای همه صفحه‌ها، تا وقتی پاک یا عوضش کنید)</span>${get('hkNotice',null)?`<div class="now">در حال نمایش: ${esc(get('hkNotice',{}).text)}</div>`:'<div class="muted">الان اطلاعیه‌ای نمایش داده نمی‌شود.</div>'}<textarea id="ann" maxlength="200">${esc(get('hkNotice',null)?.text||'')}</textarea><div class="line">${btn('ann','📢 انتشار / تغییر','gd')}${get('hkNotice',null)?btn('anndel','🗑 پاک کردن اطلاعیه','rd'):''}</div>`)+card(`<b>پیام به یک کاربر</b><div class="line"><select id="to"><option value="*">همه</option>${Object.keys(HK.users()).filter(n=>!BOTS.includes(n)).map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select></div><textarea id="dm"></textarea>${btn('dm','ارسال','gd')}`)+'<h3>صندوق پشتیبانی</h3>'+(get('hkSupport',[]).map(m=>card(`<b>${esc(m.who)}</b><br>${esc(m.text)}<div class="muted">${when(m.id)}</div>${m.reply?`<div>↩ ${esc(m.reply)}</div>`:`<div class="line"><input id="re${+m.id}" placeholder="پاسخ">${btn('reply:'+m.id,'ارسال پاسخ','gr')}</div>`}`)).reverse().join('')||empty('پیامی نرسیده است.'))],
+set:['⚙️ تنظیمات بازی',()=>{const c=HK.cfg(),sw=(k,t)=>`<div class="line">${btn('sw:'+k,c[k]?'روشن':'خاموش',c[k]?'gr':'rd')}<span>${t}</span></div>`;
+ return card(`<div class="line">${inp('turn','زمان هر نوبت (ثانیه)',c.turn,'number')}${inp('win','امتیاز برد بازی',c.win,'number')}${inp('refill','شارژ سکه وقتی کم است',c.refill,'number')}${btn('rules','ذخیره','gd')}</div><div class="muted">تغییرها از دست بعدی یا بازی بعدی اعمال می‌شوند.</div>`)+card(sw('chat','چت و استیکر')+sw('stickers','استیکر')+sw('hot','کارت داغ')+sw('gifts','درخواست و هدیه سکه بین بازیکنان')+sw('levelLock','قفل اتاق‌ها بر اساس سطح')+sw('inGamePanel','نمایش «پنل مدیر» قدیمی داخل بازی'))+card(sw('maint','حالت تعمیرات (بازی بسته می‌شود)')+`<textarea id="mm">${esc(c.maintMsg)}</textarea>${btn('mm','ذخیره پیام')}`)}],
+data:['🔐 امنیت و داده',()=>card(`<b>تغییر رمز مدیر</b><div class="line">${inp('p1','رمز فعلی','','password')}${inp('p2','رمز تازه','','password')}${btn('pass','تغییر','gd')}</div>`)+card(`<b>پشتیبان‌گیری</b><div class="line">${btn('export','دریافت فایل پشتیبان','gr')}<label class="file">بازیابی از فایل<input type="file" id="imp" accept=".json" hidden></label></div>`)+card(`<b>پاک‌سازی</b><div class="line">${btn('wipe:hkReports','گزارش‌ها','rd')}${btn('wipe:hkChat','چت‌ها','rd')}${btn('wipe:hkLedger','تاریخچه سکه','rd')}${btn('wipe:hkAdmin','تنظیمات و اتاق‌ها','rd')}</div>`)]
+};
+const KEYS=['hokmCoins','hokmUser','hkMe','hkReq','hkShop','hkBank','hkSold','hkAdm','hkChat','hkPm','hkReports','hkSt','hkFr','hkAdmin','hkUsers','hkLedger','hkTours','hkNotice','hkInbox','hkSupport','hkAdmins','hkFollowers'];
+function render(){
+  $('login').hidden=logged;$('panel').hidden=$('out').hidden=!logged;
+  if(!logged){
+    if(!Object.keys(admins()).length)mode='up';
+    const up=mode==='up';
+    $('login').innerHTML=`<h2>${up?'ثبت‌نام مدیر':'ورود مدیر'}</h2>${canStore?'':'<p class="warn">⚠️ اینجا امکان ذخیره نیست. فایل را دانلود و در مرورگر Chrome باز کنید.</p>'}
+<input id="un" placeholder="نام کاربری" autocomplete="username" autocapitalize="off" value="${esc(typedUser)}">
+<input id="pw" type="password" placeholder="رمز عبور (حداقل ۴ نویسه)" autocomplete="${up?'new-password':'current-password'}">
+${up?'<input id="pw2" type="password" placeholder="تکرار رمز عبور" autocomplete="new-password">':''}
+<p id="err" class="warn"></p>${btn(up?'register':'login',up?'ثبت‌نام':'ورود','gd')}
+${Object.keys(admins()).length?'<br><br>'+btn('mode',up?'حساب دارم، ورود':'ساخت حساب تازه (ثبت‌نام)'):''}`;return}
+  $('nav').innerHTML=Object.entries(PAGES).map(([k,[t]])=>btn('tab:'+k,t,k===tab?'on':'')).join('');
+  hkTicker();document.body.style.paddingTop=$('hkTicker').hidden?'0':'34px';
+  $('main').classList.toggle('anim',shown!==tab);shown=tab;
+  $('main').innerHTML=`<h2>${PAGES[tab][0]}</h2>${PAGES[tab][1]()}`;
+}
+function act(a,x,y){
+  if(a==='mode'){typedUser=val('un');mode=mode==='up'?'in':'up';return}
+  if(a==='login'||a==='register'){
+    const u=val('un').toLowerCase(),p=digits(val('pw')),all=admins();typedUser=val('un');
+    let err='';
+    if(!u||!p)err='نام کاربری و رمز عبور را بنویسید';
+    else if(a==='register'){
+      if(u==='__proto__'||hasUser(u))err='این نام کاربری قبلاً ثبت شده است';
+      else if(p.length<4)err='رمز باید حداقل ۴ نویسه باشد';
+      else if(p!==digits(val('pw2')))err='تکرار رمز یکسان نیست';
+      else if(!saveAdmins({...all,[u]:p}))err='ذخیره نشد؛ حافظه مرورگر پر است';
+    }else if(!hasUser(u)||all[u]!==p)err='نام کاربری یا رمز اشتباه است';
+    if(err)return err;
+    logged=true;admin=u;mode='in';return}
+  if(a==='tab'){tab=x;scrollTo(0,0)}
+  if(a==='rep'){const l=get('hkReports',[]),r=l[x];if(!r)return;
+    if(y==='del')l.splice(x,1);
+    else{if(y==='ban'){if(BOTS.includes(r.who))return toast('ربات مسدود نمی‌شود؛ می‌توانید چتش را ببندید');setUser(r.who,{banned:true})}if(y==='mute')setUser(r.who,{muted:true});if(y==='warn')message(r.who,'اخطار مدیر: '+r.reason);r.state={warn:'اخطار داده شد',mute:'چت بسته شد',ban:'مسدود شد',ok:'رد شد'}[y]}
+    put('hkReports',l)}
+  if(a==='uadd'){const n=val('nu');if(n&&n!=='__proto__'){setUser(n,{});toast('افزوده شد')}}
+  if(a==='find')q=val('q');
+  if(a==='u'){const[n,u]=Object.entries(HK.users())[y];
+    if(x==='note')setUser(n,{note:val('note'+y)});
+    if(x==='ban')setUser(n,{banned:!u.banned});
+    if(x==='mute')setUser(n,{muted:!u.muted});
+    if(x==='stats'&&confirm('آمار بازی صفر شود؟'))put('hkSt',{hw:0,hl:0,gw:0,gl:0,kot:0});
+    if(x==='del'&&confirm('حذف شود؟')){const all=HK.users();delete all[n];put('hkUsers',all)}
+    toast('انجام شد')}
+  if(a==='coin'){const s=+y,n=num('c'+s);if(n===null||(x!=='set'&&!n))return toast('عدد درست وارد کنید');
+    const d=x==='add'?n:x==='sub'?-n:n-wallet()[s];toast(addCoins(s,d,'تغییر توسط مدیر')?'ثبت شد':'موجودی کافی نیست')}
+  if(a==='shop'){const price=num('price'),acc=digits(val('acc')).replace(/[\s-]/g,'');if(price===null)return toast('قیمت نادرست');if(!/^\d{16}$/.test(acc))return toast('شماره کارت باید ۱۶ رقم باشد');put('hkShop',{acc,holder:val('holder'),bank:val('bank'),price});toast('کارت ثبت شد')}
+  if(a==='filter')filter=x;
+  if(a==='anndel')localStorage.removeItem('hkNotice');
+  if(a==='req'){const all=reqs(),r=all.find(z=>z.id==y);if(!r||r.state!=='wait')return;
+    if(x==='ok'){if(r.who!==myName())return toast('این کاربر روی این دستگاه کیف سکه ندارد');addCoins(0,+r.n,r.type==='buy'?'خرید سکه':'هدیه مدیر');if(r.type==='buy')put('hkSold',get('hkSold',0)+ +r.n)}
+    r.state=x;delete r.slip;put('hkReq',all);message(r.who,x==='ok'?`${+r.n} سکه به حساب شما واریز شد`:`درخواست ${+r.n} سکه رد شد`)}
+  if(a==='room'){const l=HK.cfg().rooms,r=l[y];
+    if(x==='new')l.push({id:String(Date.now()),title:'اتاق تازه',icon:'♠',fee:50,level:0,color:'#1c8fd6',open:true});
+    if(x==='open')r.open=!r.open;
+    if(x==='free')r.free=!r.free;
+    if(x==='del'){if(!confirm('اتاق حذف شود؟'))return;l.splice(y,1)}
+    if(x==='save'){const fee=num('rf'+y),level=num('rl'+y);if(fee===null||level===null||!val('rt'+y))return toast('مقدارها را کامل کنید');const win=num('rw'+y),turn=num('rs'+y);if(!(win>=1&&win<=20)||!(turn>=5&&turn<=120))return toast('دست ۱ تا ۲۰، زمان ۵ تا ۱۲۰');Object.assign(r,{win,turn,title:val('rt'+y),icon:val('ri'+y),fee,level,color:val('rc'+y)})}
+    saveCfg({rooms:l});toast('ذخیره شد')}
+  if(a==='tadd'){const fee=num('tf'),prize=num('tp'),cap=num('tc');if(!val('tn')||fee===null||prize===null||!cap)return toast('اطلاعات مسابقه کامل نیست');
+    const l=get('hkTours',[]);l.push({id:Date.now(),title:val('tn'),date:val('td'),fee,prize,cap,players:[],state:'open',winner:''});put('hkTours',l);toast('مسابقه ساخته شد')}
+  if(a==='t'){const l=get('hkTours',[]),i=l.findIndex(t=>t.id==y),t=l[i];if(!t)return;
+    if(x==='run')t.state='running';
+    if(x==='win'){const w=val('w'+y);if(!confirm('جایزه به '+w+' واریز شود؟'))return;const s=seatNames().indexOf(w);if(s<0)return toast('این کاربر کیف سکه ندارد');addCoins(s,t.prize,'جایزه مسابقه '+t.title);t.winner=w;t.state='done';message(w,'شما برنده «'+t.title+'» شدید 🏆')}
+    if(x==='del'){if(!confirm('مطمئن هستید؟'))return;if(t.state!=='done')t.players.forEach(p=>{const s=seatNames().indexOf(p);if(s>=0)addCoins(s,t.fee,'برگشت ورودی مسابقه')});l.splice(i,1)}
+    put('hkTours',l)}
+  if(a==='words'){saveCfg({words:val('words').split(/[,،\n]/).map(w=>w.trim()).filter(Boolean)});toast('ذخیره شد')}
+  if(a==='chatclr'&&confirm('همه چت‌ها پاک شود؟'))put('hkChat',[]);
+  if(a==='chatdel'){const l=get('hkChat',[]);l.splice(x,1);put('hkChat',l)}
+  if(a==='pmdel'){const p=get('hkPm',{}),k=Object.keys(p)[x];p[k].splice(y,1);if(!p[k].length)delete p[k];put('hkPm',p)}
+  if(a==='ann'){const t=val('ann');if(t){put('hkNotice',{id:Date.now(),text:t});toast('منتشر شد')}}
+  if(a==='dm'){const t=val('dm');if(t){message($('to').value,t);toast('ارسال شد')}}
+  if(a==='reply'){const l=get('hkSupport',[]),m=l.find(z=>z.id==x),t=val('re'+x);if(m&&t){m.reply=t;put('hkSupport',l);toast('پاسخ ثبت شد')}}
+  if(a==='sw'){saveCfg({[x]:!HK.cfg()[x]})}
+  if(a==='rules'){const turn=num('turn'),win=num('win'),refill=num('refill');if(!(turn>=5&&turn<=120)||!(win>=1&&win<=20)||refill===null)return toast('نوبت ۵ تا ۱۲۰ ثانیه، امتیاز ۱ تا ۲۰');saveCfg({turn,win,refill});toast('ذخیره شد')}
+  if(a==='mm'){saveCfg({maintMsg:val('mm')});toast('ذخیره شد')}
+  if(a==='pass'){if(digits(val('p1'))!==admins()[admin])return toast('رمز فعلی اشتباه است');if(val('p2').length<4)return toast('رمز کوتاه است');saveAdmins({...admins(),[admin]:digits(val('p2'))});toast('رمز تغییر کرد')}
+  if(a==='export'){const d={};KEYS.forEach(k=>{if(localStorage[k]!==undefined)d[k]=localStorage[k]});const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));l.download='hokm_backup.json';l.click()}
+  if(a==='wipe'&&confirm('این داده‌ها پاک شود؟'))localStorage.removeItem(x);
+}
+document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const[a,x,y]=el.dataset.a.split(':');const err=act(a,x,y);if(err)$('err').textContent=err;else render()});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&['un','pw','pw2'].includes(e.target.id))document.querySelector('[data-a=login],[data-a=register]').click()});
+document.addEventListener('change',e=>{if(e.target.id!=='imp')return;const f=e.target.files[0];if(!f||!confirm('داده‌های فعلی جایگزین شود؟'))return;
+  f.text().then(t=>{const d=JSON.parse(t);KEYS.forEach(k=>{if(typeof d[k]==='string')localStorage[k]=d[k]});toast('بازیابی شد');render()}).catch(()=>toast('فایل نادرست است'))});
+$('out').onclick=()=>{logged=false;render()};
+addEventListener('storage',()=>{if(logged&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))render()});
+
+render();</script></body></html>
