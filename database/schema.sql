@@ -1,3 +1,7 @@
+-- DEPRECATED: this file is the original D1/SQLite schema.
+-- It is NOT used by the current production deployment.
+-- Production persistence is exclusively Supabase PostgreSQL in project
+-- cfycepzmzvhytplqrnkn. Do not apply this legacy schema.
 -- Hokm Padeshahi isolated database schema
 CREATE TABLE users (
  id TEXT PRIMARY KEY,
