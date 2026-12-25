@@ -1,0 +1,26 @@
+name: Node API checks
+
+on:
+  push:
+    paths:
+      - "node-api/**"
+      - ".github/workflows/node-api-check.yml"
+  pull_request:
+    paths:
+      - "node-api/**"
+      - ".github/workflows/node-api-check.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check server syntax
+        run: node --check server.js
+        working-directory: node-api
+      - name: Run API tests
+        run: npm test
+        working-directory: node-api
