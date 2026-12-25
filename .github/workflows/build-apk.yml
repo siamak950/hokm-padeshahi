@@ -6,7 +6,7 @@ on:
     branches:
       - hokm-supabase-clean
     paths:
-      - "app/**"
+      - "hokm-padeshahi-app-v2.zip"
       - ".github/workflows/build-apk.yml"
 
 permissions:
@@ -19,12 +19,13 @@ jobs:
       - name: Checkout app source
         uses: actions/checkout@v4
 
-      - name: Verify the new app source exists
+      - name: Extract the app archive
         run: |
-          if [ ! -s app/index.html ]; then
-            echo "::error::Missing app/index.html. The old repository root page will not be packaged."
-            exit 1
-          fi
+          test -s hokm-padeshahi-app-v2.zip || { echo "::error::Upload hokm-padeshahi-app-v2.zip to the repository root."; exit 1; }
+          mkdir -p app
+          unzip -q hokm-padeshahi-app-v2.zip -d extracted
+          cp -R extracted/hokm-padeshahi-app/. app/
+          test -s app/index.html
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -36,7 +37,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
-          cache: npm
 
       - name: Create Capacitor Android project
         run: |
