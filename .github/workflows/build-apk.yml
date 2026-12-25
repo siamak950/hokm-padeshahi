@@ -44,6 +44,17 @@ jobs:
           if before not in s:
               raise SystemExit("Could not find shadow-DOM login helper")
           s = s.replace(before, after, 1)
+          # Keep the existing artwork and animation; only defer video startup and fix the Shadow-DOM button target.
+          fixes = [
+              ('<video id="v"  autoplay muted playsinline preload="auto"></video>', '<video id="v" autoplay muted playsinline preload="metadata"></video>'),
+              ('G(btn).click()', 'root.getElementById(btn).click()'),
+              ('function sound(){if(done)return;v.muted=!voice;v.play().catch(()=>{v.muted=true;v.play().catch(()=>{})})}sound();', 'function sound(){if(done)return;v.muted=!voice;v.play().catch(()=>{v.muted=true;v.play().catch(()=>{})})}'),
+              ("say(line('open'),'wave');", "say(line('open'),'wave');requestAnimationFrame(()=>{if(!done)sound()});"),
+          ]
+          for before, after in fixes:
+              if before not in s:
+                  raise SystemExit("Could not find expected startup/login code: " + before[:70])
+              s = s.replace(before, after, 1)
           p.write_text(s, encoding="utf-8")
           print("First-run registration screen enabled")
           PY
