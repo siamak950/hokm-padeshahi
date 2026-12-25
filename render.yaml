@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: hokm-padeshahi-node-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: node-api
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
