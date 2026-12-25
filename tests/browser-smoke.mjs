@@ -9,8 +9,13 @@ try {
   const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60000 });
   if (!response || response.status() !== 200) throw new Error("Game page did not return HTTP 200");
   await page.waitForTimeout(1500);
-  if (!(await page.locator("#login").isVisible())) throw new Error("Login screen is not visible");
-  if (!(await page.locator("#user").count()) || !(await page.locator("#pass").count())) throw new Error("Login fields are missing");
+  const entry = await page.locator("#klogin").evaluate(el => ({
+    visible: !!el && getComputedStyle(el).visibility !== "hidden" && getComputedStyle(el).display !== "none",
+    hasForm: !!el.shadowRoot?.querySelector("#lg"),
+    hasUser: !!el.shadowRoot?.querySelector("#u"),
+    hasPassword: !!el.shadowRoot?.querySelector("#pw")
+  }));
+  if (!entry.visible || !entry.hasForm || !entry.hasUser || !entry.hasPassword) throw new Error("Persian login overlay or its fields are not visible");
   const runtime = await page.evaluate(() => ({
     mockServer: typeof window.hkSrv,
     mockSocket: String(window.WebSocket).includes("class{constructor"),
