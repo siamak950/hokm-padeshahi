@@ -44,6 +44,12 @@ jobs:
           if before not in s:
               raise SystemExit("Could not find shadow-DOM login helper")
           s = s.replace(before, after, 1)
+          # Settings actions have a second dedicated handler; prevent the legacy handler from rebuilding the drawer first.
+          old = "dr.onclick=e=>{const el=e.target.closest('[data-a]');if(!el)return;const[a,i]=el.dataset.a.split(':');note='';"
+          new = old + "if(['sub','th','face','del','reset'].includes(a))return;"
+          if old not in s:
+              raise SystemExit("Could not find settings click handler")
+          s = s.replace(old, new, 1)
           # Keep the existing artwork and animation; only defer video startup and fix the Shadow-DOM button target.
           fixes = [
               ('<video id="v"  autoplay muted playsinline preload="auto"></video>', '<video id="v" autoplay muted playsinline preload="metadata"></video>'),
