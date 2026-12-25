@@ -44,7 +44,7 @@ const record=(id,amount,kind,reason,levelDelta=0)=>{
 const recordMatch=(T,G,team,kot)=>{
  if(G.matchRecorded||G.matchRecordPending)return;
  G.matchRecordPending=true;
- G.matchEvent ||= {matchId:'hokm_'+clean(T.code,8).toUpperCase()+'_'+hexBytes(16),roomCode:T.code,winnerTeam:team,result:{score:G.score,rounds:G.no,kot},players:T.seats.map((s,seat)=>({user_id:s&&!s.bot?s.id:null,seat,team:seat%2,score:G.score[seat%2],is_bot:!s||!!s.bot})};
+ G.matchEvent ||= {matchId:'hokm_'+clean(T.code,8).toUpperCase()+'_'+hexBytes(16),roomCode:T.code,winnerTeam:team,result:{score:G.score,rounds:G.no,kot},players:T.seats.map((s,seat)=>({user_id:s&&!s.bot?s.id:null,seat,team:seat%2,score:G.score[seat%2],is_bot:!s||!!s.bot}))};
  void(async()=>{
   if(!env.HOKM_INTERNAL_KEY)throw Error('match_server_not_configured');
   let lastError;
