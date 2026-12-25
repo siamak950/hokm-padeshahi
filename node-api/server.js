@@ -1,73 +1,55 @@
 import http from "node:http";
-import { randomUUID } from "node:crypto";
-
-const PORT = Number(process.env.PORT || 3000);
-const UPSTREAM = process.env.HOKM_SUPABASE_FUNCTION_URL ||
-  "https://cfycepzmzvhytplqrnkn.supabase.co/functions/v1/hokm-api";
-const ALLOWED = new Set(["GET", "POST", "OPTIONS"]);
-const cors = {
-  "access-control-allow-origin": "*",
-  "access-control-allow-methods": "GET,POST,OPTIONS",
-  "access-control-allow-headers": "authorization,apikey,content-type,x-game-signature",
-  "cache-control": "no-store"
-};
-
-function send(res, status, data) {
-  res.writeHead(status, { ...cors, "content-type": "application/json; charset=utf-8" });
-  res.end(JSON.stringify(data));
-}
-
-const server = http.createServer(async (req, res) => {
-  const requestId = randomUUID();
-  const url = new URL(req.url || "/", "http://localhost");
-
-  if (req.method === "OPTIONS") {
-    res.writeHead(204, cors);
-    return res.end();
-  }
-  if (!ALLOWED.has(req.method || "")) return send(res, 405, { error: "method_not_allowed" });
-  if (url.pathname === "/health" || url.pathname === "/") {
-    return send(res, 200, { ok: true, service: "hokm-padeshahi-node-api", runtime: process.version });
-  }
-  if (!url.pathname.startsWith("/api/") && url.pathname !== "/ping") {
-    return send(res, 404, { error: "not_found" });
-  }
-
-  try {
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of req) {
-      size += chunk.length;
-      if (size > 1024 * 1024) return send(res, 413, { error: "payload_too_large" });
-      chunks.push(chunk);
-    }
-    const target = new URL(url.pathname.replace(/^\/+/, "") + url.search, UPSTREAM.replace(/\/$/, "") + "/");
-    const headers = new Headers();
-    for (const name of ["authorization", "apikey", "content-type", "x-game-signature"]) {
-      const value = req.headers[name];
-      if (value) headers.set(name, Array.isArray(value) ? value.join(",") : value);
-    }
-    headers.set("x-request-id", requestId);
-    const upstream = await fetch(target, {
-      method: req.method,
-      headers,
-      body: req.method === "POST" ? Buffer.concat(chunks) : undefined,
-      signal: AbortSignal.timeout(15000)
-    });
-    const body = Buffer.from(await upstream.arrayBuffer());
-    res.writeHead(upstream.status, {
-      ...cors,
-      "content-type": upstream.headers.get("content-type") || "application/json; charset=utf-8",
-      "x-request-id": requestId
-    });
-    res.end(body);
-  } catch (error) {
-    console.error({ requestId, error: String(error) });
-    if (!res.headersSent) send(res, 502, { error: "upstream_unavailable", requestId });
-    else res.destroy();
-  }
-});
-
-server.listen(PORT, "0.0.0.0", () => {
-  console.log(`Hokm Padeshahi Node API listening on ${PORT}`);
-});
+import {createHash,randomBytes,pbkdf2Sync,timingSafeEqual,createHmac} from "node:crypto";
+import {createClient} from "@supabase/supabase-js";
+const PORT=Number(process.env.PORT||3000);
+const URL=process.env.SUPABASE_URL||"https://cfycepzmzvhytplqrnkn.supabase.co";
+const KEY=process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY;
+if(!KEY) throw Error("SUPABASE_SECRET_KEY is required");
+const db=createClient(URL,KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+const INTERNAL=process.env.HOKM_INTERNAL_KEY||"";
+const origins=(process.env.ALLOWED_ORIGINS||"*").split(",").map(x=>x.trim());
+const hash=s=>createHash("sha256").update(s).digest("hex"),rand=(n=32)=>randomBytes(n).toString("hex");
+const clean=(v,n=120)=>String(v??"").replace(/[<>\u0000-\u001f]/g,"").trim().slice(0,n);
+const cors={"access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"authorization,content-type,x-game-signature","cache-control":"no-store","x-content-type-options":"nosniff"};
+const rate=new Map();
+function send(res,status,data,origin="*"){res.writeHead(status,{...cors,"access-control-allow-origin":origin,"vary":"Origin","content-type":"application/json; charset=utf-8"});res.end(JSON.stringify(data))}
+async function read(req){let a=[],n=0;for await(const c of req){n+=c.length;if(n>1048576)throw Object.assign(Error("payload_too_large"),{status:413});a.push(c)}try{return a.length?JSON.parse(Buffer.concat(a).toString()):{}}catch{throw Object.assign(Error("invalid_json"),{status:400})}}
+function limited(req,path){const k=req.socket.remoteAddress+path,t=Date.now(),v=rate.get(k)||{t,n:0};if(t-v.t>60000){v.t=t;v.n=0}return ++v.n>(path.endsWith("login")?12:8)&&(rate.set(k,v),true)}
+const passHash=p=>{const s=randomBytes(16);return s.toString("hex")+":"+pbkdf2Sync(p,s,150000,32,"sha256").toString("hex")};
+function passOK(p,v){const [s,h]=String(v||"").split(":");if(!/^[a-f0-9]{32}$/.test(s||"")||!/^[a-f0-9]{64}$/.test(h||""))return false;return timingSafeEqual(pbkdf2Sync(p,Buffer.from(s,"hex"),150000,32,"sha256"),Buffer.from(h,"hex"))}
+async function auth(req){const token=(req.headers.authorization||"").replace(/^Bearer\s+/i,"");if(!/^[a-f0-9]{64}$/.test(token))return null;
+const {data:s}=await db.from("hokm_sessions").select("user_id,expires_at").eq("token_hash",hash(token)).maybeSingle();if(!s||Number(s.expires_at)<Date.now())return null;
+const {data:u}=await db.from("hokm_users").select("id,username,display_name,role,level,banned").eq("id",s.user_id).maybeSingle();if(!u||u.banned)return null;
+const {data:w}=await db.from("hokm_wallets").select("balance").eq("user_id",u.id).maybeSingle();return {...u,balance:Number(w?.balance||0),token}}
+async function main(req,res){const origin=req.headers.origin||"*",ok=origins.includes("*")||origins.includes(origin);
+if(req.method==="OPTIONS"){res.writeHead(204,{...cors,"access-control-allow-origin":ok?origin:"null"});return res.end()}
+if(!ok)return send(res,403,{error:"origin_not_allowed"},"null");
+const path=new URL(req.url,"http://localhost").pathname.replace(/\/+$/,"")||"/";
+if(req.method==="GET"&&(path==="/"||path==="/health"))return send(res,200,{ok:true,service:"hokm-padeshahi-node-api",runtime:process.version},origin);
+if(req.method==="GET"&&path==="/ping")return send(res,200,{ok:true,service:"hokm-padeshahi-node-api"},origin);
+if(!["GET","POST"].includes(req.method))return send(res,405,{error:"method_not_allowed"},origin);
+let input={},raw="";if(req.method==="POST"){const chunks=[];let n=0;for await(const c of req){n+=c.length;if(n>1048576)return send(res,413,{error:"payload_too_large"},origin);chunks.push(c)}raw=Buffer.concat(chunks).toString();try{input=raw?JSON.parse(raw):{}}catch{return send(res,400,{error:"invalid_json"},origin)}}
+const out=(s,d)=>send(res,s,d,origin);
+try{
+if(path==="/api/register"&&req.method==="POST"){if(limited(req,path))return out(429,{error:"too_many_requests"});const username=clean(input.username,24).toLowerCase(),password=String(input.password||"");if(!/^[a-z0-9_]{3,24}$/.test(username)||password.length<10||password.length>128)return out(400,{error:"نام کاربری باید ۳ تا ۲۴ نویسه و رمز حداقل ۱۰ نویسه باشد"});const {error}=await db.rpc("hokm_register_user",{p_id:rand(16),p_username:username,p_display_name:clean(input.displayName||username,32),p_password_hash:passHash(password)});return error?out(error.code==="23505"?409:400,{error:error.code==="23505"?"این نام کاربری قبلاً ثبت شده است":"ثبت‌نام انجام نشد"}):out(201,{ok:true,initialCoins:1000})}
+if(path==="/api/login"&&req.method==="POST"){if(limited(req,path))return out(429,{error:"too_many_requests"});const username=clean(input.username,24).toLowerCase();const {data:u}=await db.from("hokm_users").select("id,password_hash,banned").eq("username",username).maybeSingle();if(!u||u.banned||!passOK(String(input.password||""),u.password_hash))return out(401,{error:"نام کاربری یا رمز عبور نادرست است"});const token=rand(),expiresAt=Date.now()+2592000000;const {error}=await db.from("hokm_sessions").insert({token_hash:hash(token),user_id:u.id,expires_at:expiresAt});return error?out(500,{error:"ساخت نشست ناموفق بود"}):out(200,{ok:true,token,expiresAt})}
+if(path==="/internal/game-event"||path==="/internal/match-record"){const sig=req.headers["x-game-signature"]||"",expected=INTERNAL?createHmac("sha256",INTERNAL).update(raw).digest("hex"):"";if(!INTERNAL||!/^[a-f0-9]{64}$/.test(sig)||!timingSafeEqual(Buffer.from(sig),Buffer.from(expected)))return out(403,{error:"unauthorized_game_server"});if(!Number.isFinite(input.ts)||Math.abs(Date.now()-input.ts)>60000)return out(401,{error:"expired_event"});
+if(path.endsWith("game-event")){const {data,error}=await db.rpc("hokm_apply_game_event",{p_event_id:input.eventId,p_user_id:input.userId,p_amount:input.amount||0,p_kind:input.kind||"game_event",p_reason:input.reason||"رویداد بازی",p_level_delta:input.levelDelta||0});return error?out(400,{error:"game_event_rejected"}):out(200,data)}
+if(typeof input.matchId!=="string"||!Array.isArray(input.players)||input.players.length!==4||![0,1].includes(input.winnerTeam))return out(400,{error:"invalid_match_event"});const seats=new Set(input.players.map(p=>p.seat));if(seats.size!==4||![0,1,2,3].every(x=>seats.has(x))||input.players.some(p=>![0,1].includes(p.team)||p.team!==p.seat%2||typeof p.is_bot!=="boolean"))return out(400,{error:"invalid_match_players"});const {data,error}=await db.rpc("hokm_record_match",{p_match_id:input.matchId,p_room_code:clean(input.roomCode,16).toUpperCase(),p_winner_team:input.winnerTeam,p_result:input.result||{},p_players:input.players.map(p=>({user_id:p.is_bot?null:clean(p.user_id,80),seat:p.seat,team:p.team,score:Number(p.score)||0,is_bot:p.is_bot}))});return error?out(400,{error:"match_record_rejected"}):out(200,data)}
+const u=await auth(req);
+if(["/api/me","/api/verify","/api/wallet"].includes(path))return u?out(200,{id:u.id,username:u.username,displayName:u.display_name,role:u.role,level:u.level,balance:u.balance}):out(401,{error:"ورود لازم است"});
+if(path==="/api/logout"&&req.method==="POST"){if(u)await db.from("hokm_sessions").delete().eq("token_hash",hash(u.token));return out(200,{ok:true})}
+if(path.startsWith("/api/admin/")){if(!u||u.role!=="admin")return out(403,{error:"دسترسی مدیر لازم است"});
+if(path==="/api/admin/users"&&req.method==="GET"){const {data,error}=await db.from("hokm_users").select("id,username,display_name,level,banned,role,created_at").order("created_at",{ascending:false}).limit(200);if(error)return out(500,{error:"دریافت کاربران ناموفق بود"});const ids=(data||[]).map(x=>x.id),{data:w}=await db.from("hokm_wallets").select("user_id,balance").in("user_id",ids.length?ids:[""]);return out(200,{users:(data||[]).map(x=>({...x,balance:Number(w?.find(y=>y.user_id===x.id)?.balance||0)}))})}
+if(path==="/api/admin/ledger"&&req.method==="GET"){const {data,error}=await db.from("hokm_coin_ledger").select("id,user_id,amount,balance_after,kind,reason,created_at").order("created_at",{ascending:false}).limit(100);return error?out(500,{error:"دریافت دفتر تراکنش ناموفق بود"}):out(200,{entries:data||[]})}
+if(path==="/api/admin/coins"&&req.method==="POST"){const id=clean(input.userId,64),amount=Math.trunc(Number(input.amount));if(!id||!Number.isSafeInteger(amount)||!amount||Math.abs(amount)>1e8)return out(400,{error:"مقادیر نامعتبر است"});const {data,error}=await db.rpc("hokm_apply_coin_delta",{p_user_id:id,p_amount:amount,p_kind:amount>0?"admin_credit":"admin_debit",p_reason:clean(input.reason||"تغییر توسط مدیر"),p_actor_id:u.id});return error?out(400,{error:"کاربر پیدا نشد یا موجودی کافی نیست"}):out(200,{ok:true,balance:data})}
+if(path==="/api/admin/user-status"&&req.method==="POST"){const id=clean(input.userId,64),banned=!!input.banned;if(!id)return out(400,{error:"شناسه کاربر لازم است"});const {error}=await db.from("hokm_users").update({banned}).eq("id",id);if(error)return out(400,{error:"تغییر وضعیت ناموفق بود"});if(banned)await db.from("hokm_sessions").delete().eq("user_id",id);return out(200,{ok:true,banned})}}
+if(path==="/api/rooms"&&req.method==="GET"){if(!u)return out(401,{error:"ورود لازم است"});const {data:r,error}=await db.from("hokm_rooms").select("code,title,rules,is_open,is_private,state,updated_at,owner_id").eq("is_open",true).eq("is_private",false).order("updated_at",{ascending:false}).limit(50);if(error)return out(500,{error:"دریافت اتاق‌ها ناموفق بود"});const codes=(r||[]).map(x=>x.code),{data:m}=await db.from("hokm_room_members").select("room_code,member_type,seat").in("room_code",codes.length?codes:[""]);return out(200,{rooms:(r||[]).map(x=>({...x,players:(m||[]).filter(y=>y.room_code===x.code&&y.member_type==="player").length,spectators:(m||[]).filter(y=>y.room_code===x.code&&y.member_type==="spectator").length}))})}
+if(path==="/api/rooms/create"&&req.method==="POST"){if(!u)return out(401,{error:"ورود لازم است"});const title=clean(input.title||"اتاق حکم",40),code=rand(4).slice(0,6).toUpperCase();const {error}=await db.from("hokm_rooms").insert({code,owner_id:u.id,title,rules:input.rules&&typeof input.rules==="object"?input.rules:{},is_open:true,is_private:!!input.isPrivate,state:{phase:"waiting",version:1}});if(error)return out(400,{error:"ساخت اتاق ناموفق بود"});const {data,error:e}=await db.rpc("hokm_room_join",{p_room_code:code,p_user_id:u.id,p_member_type:"player"});if(e){await db.from("hokm_rooms").delete().eq("code",code);return out(500,{error:"ورود به اتاق ناموفق بود"})}return out(201,{ok:true,room:{code,title,...data}})}
+if(path==="/api/rooms/join"&&req.method==="POST"){if(!u)return out(401,{error:"ورود لازم است"});const code=clean(input.roomCode,16).toUpperCase();if(!code)return out(400,{error:"کد اتاق لازم است"});const {data,error}=await db.rpc("hokm_room_join",{p_room_code:code,p_user_id:u.id,p_member_type:input.spectator?"spectator":"player"});return error?out(400,{error:error.message==="ROOM_FULL"?"اتاق ظرفیت ندارد":"اتاق در دسترس نیست"}):out(200,{ok:true,roomCode:code,...data})}
+if(path==="/api/rooms/leave"&&req.method==="POST"){if(!u)return out(401,{error:"ورود لازم است"});const {data,error}=await db.rpc("hokm_room_leave",{p_room_code:clean(input.roomCode,16).toUpperCase(),p_user_id:u.id});return error?out(400,{error:"خروج از اتاق ناموفق بود"}):out(200,data)}
+if(path==="/api/chat-record"&&req.method==="POST"){if(!u)return out(401,{error:"ورود لازم است"});const message=clean(input.message,300);if(!message)return out(400,{error:"پیام خالی است"});const {error}=await db.from("hokm_chat_messages").insert({room_code:clean(input.roomCode,16)||null,user_id:u.id,message});return error?out(400,{error:"ثبت پیام ناموفق بود"}):out(200,{ok:true})}
+return out(404,{error:"not_found"});
+}catch(e){console.error("request_failed",path,String(e));return out(e.status||500,{error:e.status?e.message:"خطای داخلی سرویس"})}}
+const server=http.createServer((req,res)=>main(req,res).catch(e=>{console.error(e);if(!res.headersSent)send(res,500,{error:"internal_error"}) ;else res.destroy()}));
+server.listen(PORT,"0.0.0.0",()=>console.log("Hokm Padeshahi Node API listening on "+PORT));
