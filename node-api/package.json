@@ -1,13 +1,9 @@
 {
-  "name": "hokm-padeshahi-node-api",
-  "version": "1.0.0",
-  "private": true,
-  "type": "module",
-  "engines": {
-    "node": ">=20"
-  },
-  "scripts": {
-    "start": "node server.js",
-    "test": "node --test"
-  }
+  "name":"hokm-padeshahi-node-api",
+  "version":"2.0.0",
+  "private":true,
+  "type":"module",
+  "engines":{"node":">=20"},
+  "scripts":{"start":"node server.js","test":"node --test"},
+  "dependencies":{"@supabase/supabase-js":"2.89.0"}
 }
