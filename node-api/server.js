@@ -41,7 +41,7 @@ const server = http.createServer(async (req, res) => {
       if (size > 1024 * 1024) return send(res, 413, { error: "payload_too_large" });
       chunks.push(chunk);
     }
-    const target = new URL(url.pathname + url.search, UPSTREAM.replace(/\/$/, "") + "/");
+    const target = new URL(url.pathname.replace(/^\/+/, "") + url.search, UPSTREAM.replace(/\/$/, "") + "/");
     const headers = new Headers();
     for (const name of ["authorization", "apikey", "content-type", "x-game-signature"]) {
       const value = req.headers[name];
