@@ -55,6 +55,19 @@ jobs:
               if before not in s:
                   raise SystemExit("Could not find expected startup/login code: " + before[:70])
               s = s.replace(before, after, 1)
+          # Prevent the legacy room dialog from opening alongside the current room builder.
+          old = 'if(e.target.closest(\'[data-f="new"]\')){e.stopPropagation();openCreate()}'
+          new = 'if(e.target.closest(\'[data-f="new"]\')){e.stopImmediatePropagation();e.stopPropagation();openCreate()}'
+          if old not in s:
+              raise SystemExit("Could not find room-builder click delegate")
+          s = s.replace(old, new, 1)
+          # Send the selected room options to the server; previously the UI only opened a local lobby.
+          old = "window.hkLobby=(el,done)=>{lb=el;leave=done;connect();out({t:'join',room,name,stake})}"
+          new = "window.hkLobby=(el,done)=>{lb=el;leave=done;connect();out({t:'join',room,name,stake,create,options:create?options:null});create=false}"
+          if old not in s:
+              raise SystemExit("Could not find room join transport")
+          s = s.replace(old, new, 1)
+          p.write_text(s, encoding="utf-8")
           p.write_text(s, encoding="utf-8")
           print("First-run registration screen enabled")
           PY
