@@ -1,36 +1,45 @@
 # حکم پادشاهی
 
-پروژه مستقل بازی آنلاین حکم؛ جدا از تمام پروژه‌های قبلی.
+بازی آنلاین حکم، مستقل از پروژه‌های قبلی.
 
-## زیرساخت
-- پایگاه داده و API: Supabase
-- شناسه پروژه: `cfycepzmzvhytplqrnkn`
-- منطقه: `eu-west-2`
-- وضعیت: `ACTIVE_HEALTHY`
-- مخزن کد: `siamak950/hokm-padeshahi`
+## زیرساخت فعال
 
-## داده‌ها
-- `hokm_users` و `hokm_sessions`
-- `hokm_wallets` و `hokm_coin_ledger`
-- `hokm_rooms` و `hokm_bot_seats`
-- `hokm_match_history` و `hokm_match_players`
-- `hokm_chat_messages` و `hokm_service_settings`
+- Supabase PostgreSQL: پروژه `cfycepzmzvhytplqrnkn`، منطقه `eu-west-2`
+- Supabase Edge Function: `hokm-api`، نسخه فعال ۸
+- Cloudflare Worker: `hokm-padeshahi-api`
+- Cloudflare Durable Object: `HokmRoomHub` برای اتصال زنده WebSocket و وضعیت اتاق‌ها
+- رابط بازی: `index.html`؛ Worker نسخه آنلاین آن را ارائه و اتصال WebSocket را تنظیم می‌کند.
 
-## API فعال
-تابع `hokm-api` نسخه ۶:
-- ثبت‌نام و ورود با نام کاربری/رمز
-- نشست سروری ۳۰روزه
-- مشاهده پروفایل و موجودی
-- عملیات مدیریتی کاربران و دفتر تراکنش
-- تغییر سکه فقط از مسیر RPC محدودشده به `service_role`
+## مسیر حساب و کیف پول
 
-ثبت‌نام و ایجاد کیف پول و ثبت هدیه اولیه در یک تراکنش دیتابیس انجام می‌شود.
+- کاربران، نشست‌ها و موجودی فقط در جدول‌های `hokm_users`، `hokm_sessions` و `hokm_wallets` نگهداری می‌شوند.
+- دفتر مالی فقط `hokm_coin_ledger` است.
+- موتور بازی رویداد مالی را با HMAC به مسیر داخلی `/internal/game-event` می‌فرستد.
+- تابع `hokm_apply_game_event` رویداد را به‌شکل idempotent و در تراکنش PostgreSQL اعمال می‌کند.
+- اجرای RPCهای مالی فقط برای `service_role` مجاز است؛ دسترسی مستقیم `anon` و `authenticated` به این RPCها و جدول‌های بازی داده نشده است.
+- کلید داخلی فقط به‌صورت Secret در Cloudflare و تنظیم امن سمت Supabase نگهداری می‌شود؛ هیچ کلید محرمانه‌ای نباید در frontend یا مخزن ثبت شود.
 
-## وضعیت تکمیل
-- پایگاه داده و API احراز هویت: آماده است؛ آزمون HTTP انتهابه‌انتها هنوز لازم است.
-- کیف پول مرکزی و دفتر تراکنش: زیرساخت امن آماده است؛ اتصال موتور بازی هنوز انجام نشده.
-- رابط اصلی: هنوز باید از آدرس‌های قدیمی جدا و به API جدید متصل شود.
-- موتور چندنفره، ربات‌ها، چت و تماشا: هنوز به زیرساخت جدید منتقل نشده‌اند.
-- میزبانی نهایی صفحه بازی: هنوز تنظیم و تأیید نشده است.
+## تفکیک مسئولیت‌ها
 
-هیچ سرویس Cloudflare یا پروژه قدیمی نباید به این پروژه متصل شود. تا پایان آزمون کامل، از سکه دارای ارزش مالی استفاده نشود.
+- Cloudflare Worker و Durable Object: درگاه API و بازی زنده.
+- Supabase: هویت، نشست، کیف پول، دفتر تراکنش و داده‌های پایدار.
+- Node.js gateway در `node-api`: کد آن در مخزن موجود است، اما سرویس عمومی آن هنوز Deploy نشده است؛ مسیر فعلی بازی از Worker استفاده می‌کند.
+- D1 دیگر در مسیر بازی استفاده نمی‌شود و binding آن از `wrangler.toml` حذف شده است.
+- `database/schema.sql` فقط نسخه تاریخی D1 است و نباید اجرا شود؛ schema فعال در Supabase PostgreSQL قرار دارد.
+
+## فایل‌ها و استقرار
+
+- `backend/worker.js`: Worker و مسیردهی API/WebSocket
+- `backend/game-room.js`: موتور اتاق‌ها و بازی
+- `supabase/migrations/`: مهاجرت‌های پایگاه داده
+- `node-api/`: درگاه Node.js مستقل
+
+برای Worker از تنظیمات `wrangler.toml` استفاده شود. binding مربوط به Durable Object باید حفظ شود. هیچ D1 یا پروژه Supabase قدیمی به این بازی متصل نشود.
+
+## وضعیت آزمون
+
+- اتصال Worker به Edge Function و احراز هویت در لاگ‌های قبلی پاسخ HTTP 200 داشته است.
+- کد مستقر Worker و فایل‌های backend در GitHub همگام شده‌اند.
+- انتقال کیف پول به Supabase و مسیر HMAC در کد فعال هستند.
+- آزمون کامل بازی WebSocket، ورود چهار بازیکن، کسر ورودی، توزیع جایزه و ثبت نتیجه هنوز باید در یک نشست واقعی تأیید شود.
+- تا پایان آزمون مالی end-to-end از سکه دارای ارزش مالی استفاده نشود.
