@@ -6,7 +6,7 @@ test("Node API starts and answers its health check", async () => {
   const port = 20000 + Math.floor(Math.random() * 20000);
   const child = spawn(process.execPath, ["server.js"], {
     cwd: new URL(".", import.meta.url),
-    env: { ...process.env, PORT: String(port) },
+    env: { ...process.env, PORT: String(port), SUPABASE_URL: "http://127.0.0.1:54321", SUPABASE_SECRET_KEY: "test-only-not-a-real-secret" },
     stdio: "ignore"
   });
   try {
