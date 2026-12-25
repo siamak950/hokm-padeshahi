@@ -1,13 +1,17 @@
-name: Node API checks
+name: Node API and game engine checks
 
 on:
   push:
     paths:
       - "node-api/**"
+      - "backend/**"
+      - "wrangler.toml"
       - ".github/workflows/node-api-check.yml"
   pull_request:
     paths:
       - "node-api/**"
+      - "backend/**"
+      - "wrangler.toml"
       - ".github/workflows/node-api-check.yml"
 
 jobs:
@@ -18,9 +22,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Check server syntax
+      - name: Check Node API syntax
         run: node --check server.js
         working-directory: node-api
-      - name: Run API tests
+      - name: Check Worker entrypoint syntax
+        run: node --check worker.js
+        working-directory: backend
+      - name: Check game engine syntax
+        run: node --check game-room.js
+        working-directory: backend
+      - name: Run Node API tests
         run: npm test
         working-directory: node-api
