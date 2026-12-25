@@ -31,6 +31,14 @@ jobs:
       - name: Check game engine syntax
         run: node --check game-room.js
         working-directory: backend
+      - name: Smoke test deployed game page and API
+        run: |
+          set -euo pipefail
+          curl --retry 3 --retry-delay 2 --retry-all-errors -fsS "https://hokm-padeshahi-api.afshino950.workers.dev/" -o /tmp/hokm.html
+          grep -q "<html" /tmp/hokm.html
+          grep -q "wss://hokm-padeshahi-api.afshino950.workers.dev/ws?token=" /tmp/hokm.html
+          curl --retry 3 --retry-delay 2 --retry-all-errors -fsS "https://hokm-padeshahi-api.afshino950.workers.dev/api/ping" -o /tmp/hokm-ping.json
+          cat /tmp/hokm-ping.json
       - name: Run Node API tests
         run: npm test
         working-directory: node-api
