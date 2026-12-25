@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "node-api/**"
+      - "tests/**"
       - "backend/**"
       - "wrangler.toml"
       - ".github/workflows/node-api-check.yml"
