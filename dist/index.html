@@ -1,29 +1,65 @@
 <!doctype html>
-<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#111827"><title>حکم پادشاهی | محیط آزمایش</title>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827"><title>حکم پادشاهی</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#eef2ff;font-family:Tahoma,Arial,sans-serif;min-height:100vh;background-image:radial-gradient(circle at 15% 10%,#25345b 0,transparent 35%),radial-gradient(circle at 90% 80%,#3b2454 0,transparent 30%)}.wrap{max-width:980px;margin:auto;padding:28px 16px}.head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:22px}.brand{font-size:24px;font-weight:800;color:#f5d58a}.badge{font-size:12px;color:#a7f3d0;border:1px solid #166534;padding:7px 10px;border-radius:20px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}.card{background:#151d31;border:1px solid #293650;border-radius:18px;padding:20px;box-shadow:0 12px 35px #0005}h2{font-size:18px;margin:0 0 16px}label{display:block;color:#b8c4d9;font-size:13px;margin:12px 0 6px}input{width:100%;padding:13px;border-radius:10px;border:1px solid #3b4965;background:#0d1425;color:white;font-size:15px;outline:none}button{border:0;border-radius:10px;padding:12px 16px;font-weight:700;cursor:pointer;background:#d9ad5b;color:#1b1720}button.alt{background:#263653;color:#e5edff}button:disabled{opacity:.5;cursor:wait}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.msg{font-size:13px;line-height:1.9;color:#b8c4d9;white-space:pre-wrap;margin-top:12px}.err{color:#fca5a5}.ok{color:#86efac}.balance{font-size:34px;color:#f5d58a;font-weight:800;margin:8px 0}.muted{color:#91a0b9;font-size:12px;line-height:1.9}.hidden{display:none}.userline{color:#cbd5e1}.table{width:100%;border-collapse:collapse;font-size:12px;margin-top:12px}.table td,.table th{padding:9px;border-bottom:1px solid #334155;text-align:right}.table th{color:#f5d58a}.notice{border-right:3px solid #d9ad5b;padding:10px 12px;background:#1b263b;border-radius:8px;margin:16px 0;font-size:13px;line-height:2}.foot{text-align:center;color:#64748b;font-size:11px;margin:22px}
-</style></head><body><main class="wrap"><header class="head"><div class="brand">♛ حکم پادشاهی</div><div class="badge">محیط آزمایش اتصال سرور</div></header>
-<div class="notice">این نسخه برای آزمایش ثبت‌نام، ورود و کیف پول متصل به سرور است. موتور و صفحه اصلی بازی هنوز در این انتشار قرار نگرفته‌اند.</div>
-<section id="auth" class="grid">
-<div class="card"><h2>ورود به حساب</h2><label>نام کاربری</label><input id="loginUser" autocomplete="username" maxlength="24"><label>رمز عبور</label><input id="loginPass" type="password" autocomplete="current-password"><div class="row"><button id="loginBtn" onclick="login()">ورود</button></div><div id="loginMsg" class="msg"></div></div>
-<div class="card"><h2>ساخت حساب آزمایشی</h2><label>نام کاربری (۳ تا ۲۴ حرف انگلیسی، عدد یا _)</label><input id="regUser" maxlength="24" autocomplete="username"><label>رمز عبور (حداقل ۱۰ نویسه)</label><input id="regPass" type="password" minlength="10" autocomplete="new-password"><label>نام نمایشی</label><input id="regName" maxlength="32"><div class="row"><button onclick="register()">ثبت‌نام</button></div><div id="regMsg" class="msg"></div></div><div class="card"><h2>راه‌اندازی مدیر اولیه</h2><div class="muted">فقط تا قبل از ایجاد اولین مدیر فعال است. کلید راه‌اندازی محرمانه سرور لازم است.</div><label>کلید راه‌اندازی مدیر</label><input id="setupKey" type="password" autocomplete="off"><label>نام کاربری مدیر</label><input id="setupUser" maxlength="24"><label>رمز مدیر (حداقل ۱۲ نویسه)</label><input id="setupPass" type="password" minlength="12"><label>نام نمایشی</label><input id="setupName" maxlength="32"><div class="row"><button onclick="setupAdmin()">ساخت مدیر اولیه</button></div><div id="setupMsg" class="msg"></div></div></section>
-<section id="dashboard" class="hidden">
-<div class="grid"><div class="card"><h2>حساب کاربری</h2><div id="who" class="userline"></div><div class="muted">موجودی کیف پول مرکزی</div><div id="balance" class="balance">۰</div><div class="row"><button class="alt" onclick="refreshMe()">به‌روزرسانی</button><button class="alt" onclick="logout()">خروج از حساب</button></div><div id="dashMsg" class="msg"></div></div>
-<div class="card"><h2>وضعیت اتصال</h2><div id="health" class="msg">در حال بررسی...</div><div class="muted">اطلاعات حساب و موجودی مستقیماً از API سرور خوانده می‌شود؛ موجودی در مرورگر قابل تغییر نیست.</div></div></div>
-<div id="admin" class="card hidden" style="margin-top:16px"><h2>مدیریت کاربران</h2><button class="alt" onclick="loadUsers()">بارگذاری کاربران</button><div id="users" class="msg"></div><h2 style="margin-top:22px">تغییر موجودی کاربر</h2><label>شناسه کاربر</label><input id="coinUid"><label>مقدار تغییر (مثبت یا منفی)</label><input id="coinAmount" type="number"><label>علت تراکنش</label><input id="coinReason" maxlength="120"><div class="row"><button onclick="changeCoins()">ثبت تغییر سکه</button></div><div id="coinMsg" class="msg"></div></div>
-</section><div class="foot">HOKM PADESHAHI · TEST BUILD</div></main>
+*{box-sizing:border-box}body{margin:0;background:#101827;color:#f8fafc;font-family:Tahoma,Arial,sans-serif;min-height:100vh}
+header{padding:18px;text-align:center;background:#18243a;border-bottom:1px solid #b58b45}h1{margin:4px;color:#f4d28b;font-size:26px}main{max-width:900px;margin:auto;padding:16px}
+.card{background:#1b2940;border:1px solid #42516a;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 8px 24px #0003}
+input,button{font:inherit;border-radius:10px;padding:12px;border:1px solid #52627c}input{width:100%;margin:6px 0;background:#0e1726;color:white}
+button{background:#b58b45;color:#111827;font-weight:bold;cursor:pointer;margin:4px}button.secondary{background:#34445f;color:#fff}button:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}.muted{color:#aab7ca;font-size:13px}.hidden{display:none!important}
+#hand{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;direction:ltr}.playing{background:#f8fafc;color:#172033;border:2px solid #d5b66e;border-radius:12px;padding:12px 9px;min-width:48px;min-height:70px;font-size:20px}
+.red{color:#c62828}.black{color:#172033}.seat{padding:10px;border:1px solid #52627c;border-radius:10px;min-width:40%;text-align:center}.active{border-color:#f4d28b;background:#293b57}
+#status{white-space:pre-wrap;line-height:1.9;color:#f4d28b}.pill{display:inline-block;padding:6px 10px;border-radius:30px;background:#34445f;margin:3px}
+</style></head>
+<body>
+<header><h1>⚜ حکم پادشاهی ⚜</h1><div class="muted">نسخه آنلاین مستقل</div></header>
+<main>
+<section id="auth" class="card">
+<h2 id="authTitle">ورود به حساب</h2>
+<input id="username" autocomplete="username" maxlength="24" placeholder="نام کاربری (۳ تا ۲۴ حرف انگلیسی، عدد یا _)">
+<input id="password" type="password" autocomplete="current-password" placeholder="رمز عبور (حداقل ۱۰ نویسه)">
+<div class="row"><button id="submitAuth">ورود</button><button id="toggleAuth" class="secondary">ساخت حساب جدید</button></div>
+<p class="muted">حساب و رمز روی سرور ذخیره می‌شوند؛ موجودی سکه نیز از کیف پول سرور خوانده می‌شود.</p><div id="authMsg" class="muted"></div>
+</section>
+<section id="home" class="hidden">
+<div class="card row"><div><b id="who"></b><div class="muted">حساب دائمی</div></div><div>🪙 <b id="balance">۰</b> سکه</div><button id="logout" class="secondary">خروج</button></div>
+<div class="card"><h2>تالار بازی</h2><p>برای ورود به اتاق حکم، دکمه زیر را بزن. اگر بازیکن دیگری نباشد، سرور پس از ۳۰ ثانیه ربات‌ها را اضافه می‌کند.</p><button id="join">ورود به اتاق حکم</button><button id="refresh" class="secondary">تازه‌سازی فهرست اتاق‌ها</button><div id="rooms" class="muted"></div></div>
+</section>
+<section id="table" class="hidden">
+<div class="card"><div class="row"><div>اتاق: <b id="roomCode">—</b></div><div>مرحله: <b id="phase">—</b></div><div>موجودی: <b id="tableBalance">۰</b></div></div>
+<div id="status"></div><div class="row" id="seats"></div>
+<div id="trumpControls" class="hidden card"><b>خال حکم را انتخاب کن</b><div class="row"><button data-suit="S">♠ پیک</button><button data-suit="H">♥ دل</button><button data-suit="D">♦ خشت</button><button data-suit="C">♣ گشنیز</button></div><button id="partner" class="secondary">حکم با یار (انتخاب خودکار)</button></div>
+<div id="trick" class="row"></div><h3>کارت‌های شما</h3><div id="hand"></div>
+<div class="row"><button id="ready">آماده‌ام</button><button id="start" class="secondary">شروع با ربات‌ها</button><button id="leave" class="secondary">خروج از اتاق</button></div>
+</div></section>
+</main>
 <script>
-const API="https://hokm-padeshahi-api.afshino950.workers.dev";
-let token=localStorage.getItem("hp_test_token")||"";
-const el=id=>document.getElementById(id);
-async function call(path,body=null){const r=await fetch(API+path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},...(body?{body:JSON.stringify(body)}:{})});const d=await r.json().catch(()=>({error:"پاسخ نامعتبر سرور"}));if(!r.ok)throw Error(d.error||("خطای "+r.status));return d}
-function msg(id,text,bad=false){el(id).textContent=text;el(id).className="msg "+(bad?"err":"ok")}
-async function setupAdmin(){try{const r=await fetch(API+"/api/setup-admin",{method:"POST",headers:{"Content-Type":"application/json","X-Setup-Key":el("setupKey").value},body:JSON.stringify({username:el("setupUser").value,password:el("setupPass").value,displayName:el("setupName").value})});const d=await r.json().catch(()=>({error:"پاسخ نامعتبر سرور"}));if(!r.ok)throw Error(d.error||("خطای "+r.status));msg("setupMsg",d.message+"؛ حالا با حساب مدیر وارد شوید")}catch(e){msg("setupMsg",e.message,true)}}
-async function register(){try{const d=await call("/api/register",{username:el("regUser").value,password:el("regPass").value,displayName:el("regName").value});msg("regMsg",d.message+"؛ اکنون وارد شوید")}catch(e){msg("regMsg",e.message,true)}}
-async function login(){const b=el("loginBtn");b.disabled=true;try{const d=await call("/api/login",{username:el("loginUser").value,password:el("loginPass").value});token=d.token;localStorage.setItem("hp_test_token",token);await refreshMe();}catch(e){msg("loginMsg",e.message,true)}finally{b.disabled=false}}
-async function refreshMe(){try{const d=await call("/api/me");el("auth").classList.add("hidden");el("dashboard").classList.remove("hidden");el("who").textContent=d.displayName+" (@"+d.username+") · نقش: "+d.role;el("balance").textContent=Number(d.balance).toLocaleString("fa-IR")+" سکه";el("admin").classList.toggle("hidden",d.role!=="admin");el("health").textContent="اتصال برقرار است؛ حساب از سرور دریافت شد.";msg("dashMsg","اطلاعات حساب به‌روز شد.");}catch(e){token="";localStorage.removeItem("hp_test_token");el("dashboard").classList.add("hidden");el("auth").classList.remove("hidden");msg("loginMsg",e.message,true)}}
-async function logout(){token="";localStorage.removeItem("hp_test_token");el("dashboard").classList.add("hidden");el("auth").classList.remove("hidden")}
-async function loadUsers(){try{const d=await call("/api/admin/users");el("users").innerHTML="<table class='table'><tr><th>شناسه</th><th>نام کاربری</th><th>موجودی</th><th>مسدود</th></tr>"+d.users.map(u=>"<tr><td>"+u.id+"</td><td>"+u.username+"</td><td>"+u.balance+"</td><td>"+(u.banned?"بله":"خیر")+"</td></tr>").join("")+"</table>";}catch(e){el("users").textContent=e.message}}
-async function changeCoins(){try{const d=await call("/api/admin/coins",{userId:el("coinUid").value,amount:Number(el("coinAmount").value),reason:el("coinReason").value});msg("coinMsg","تغییر ثبت شد؛ موجودی جدید: "+d.balance+" · شناسه تراکنش: "+d.ledgerId);await refreshMe()}catch(e){msg("coinMsg",e.message,true)}}
-(async()=>{try{const d=await fetch(API+"/api/ping").then(r=>r.json());el("health").textContent=d.ok?"سرور در دسترس است.":"پاسخ سرور نامعتبر است."}catch(e){el("health").textContent="اتصال به سرور برقرار نشد: "+e.message}if(token)refreshMe()})();
+const API='https://hokm-padeshahi-api.afshino950.workers.dev';let token=localStorage.getItem('hkToken')||'',me=null,ws=null,mode='login',state=null,room='1',seats=[],pendingJoin=false;
+const $=id=>document.getElementById(id),fa=n=>Number(n||0).toLocaleString('fa-IR');
+function msg(t){$('authMsg').textContent=t}
+async function request(path,body){const r=await fetch(API+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||'خطای سرور');return d}
+function showAuth(){ $('auth').classList.remove('hidden');$('home').classList.add('hidden');$('table').classList.add('hidden')}
+function showHome(){ $('auth').classList.add('hidden');$('home').classList.remove('hidden');$('table').classList.add('hidden');$('who').textContent=me.displayName+' (@'+me.username+')';$('balance').textContent=fa(me.balance)}
+$('toggleAuth').onclick=()=>{mode=mode==='login'?'register':'login';$('authTitle').textContent=mode==='login'?'ورود به حساب':'ثبت‌نام حساب جدید';$('submitAuth').textContent=mode==='login'?'ورود':'ثبت‌نام';$('toggleAuth').textContent=mode==='login'?'ساخت حساب جدید':'قبلاً حساب دارم';msg('')};
+$('submitAuth').onclick=async()=>{const username=$('username').value.trim(),password=$('password').value;if(!username||!password)return msg('نام کاربری و رمز را وارد کن.');try{if(mode==='register'){await request('/api/register',{username,password,displayName:username});mode='login';$('authTitle').textContent='ورود به حساب';$('submitAuth').textContent='ورود';msg('حساب ساخته شد؛ اکنون وارد شو.');return}const d=await request('/api/login',{username,password});token=d.token;localStorage.setItem('hkToken',token);await loadMe();showHome();connect()}catch(e){msg(e.message)}};
+async function loadMe(){me=await request('/api/me');$('balance').textContent=fa(me.balance)}
+$('logout').onclick=()=>{try{ws?.close()}catch{};ws=null;token='';me=null;localStorage.removeItem('hkToken');showAuth()};
+function connect(){if(!token||ws?.readyState===WebSocket.OPEN||ws?.readyState===WebSocket.CONNECTING)return;const url=API.replace(/^https:/,'wss:').replace(/^http:/,'ws:')+'/ws?token='+encodeURIComponent(token);ws=new WebSocket(url);ws.onopen=()=>{ws.send(JSON.stringify({t:'hello'}));ws.send(JSON.stringify({t:'list',mine:[]}));if(pendingJoin){pendingJoin=false;ws.send(JSON.stringify({t:'join',room:'1'}))}};ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}handle(m)};ws.onclose=()=>{if(token)setTimeout(connect,2500)};ws.onerror=()=>{}}
+function send(o){if(ws?.readyState===1)ws.send(JSON.stringify(o));else alert('ارتباط با سرور برقرار نیست.')}
+function handle(m){if(m.t==='welcome'){me={...me,...m};$('balance').textContent=fa(m.coins);return}if(m.t==='rooms'){ $('rooms').textContent=(m.rooms||[]).map(r=>r.title+' — '+r.count+'/۴ — '+r.code).join(' | ')||'اتاق فعالی نیست؛ با دکمه ورود، اتاق جدید ساخته می‌شود.';return}if(m.t==='error'){alert(m.msg);return}if(m.t==='lobby'||m.t==='state'){state=m;$('home').classList.add('hidden');$('table').classList.remove('hidden');$('roomCode').textContent=m.code||'—';$('phase').textContent=m.phase||'اتاق انتظار';$('tableBalance').textContent=fa((m.coins||[])[m.seat]??me.balance);renderSeats(m);$('status').textContent=m.t==='lobby'?'منتظر آماده شدن بازیکنان…':('امتیاز: '+(m.score||[0,0]).join(' - ')+' | دور: '+(m.hand_no||0)+' | نوبت: '+(m.turn===m.seat?'شما':'بازیکن دیگر'));$('trick').innerHTML=(m.trick||[]).map(x=>'<span class="pill">'+(m.players?.[x.seat]?.name||'بازیکن')+': '+card(x.card)+'</span>').join('');$('trumpControls').classList.toggle('hidden',!(m.phase==='trump'&&m.hakem===m.seat));$('ready').classList.toggle('hidden',!!m.phase);$('start').classList.toggle('hidden',!!m.phase||!m.host);renderHand(m);return}}
+function renderSeats(m){const arr=m.seats||m.players||[];$('seats').innerHTML=arr.map((p,i)=>'<div class="seat '+(m.turn===i?'active':'')+'">'+(p?.name||'جای خالی')+(p?.ready?' ✓':'')+'</div>').join('')}
+function card(c){if(!c)return'';const s=c.slice(-1),v=c.slice(0,-1),sym={S:'♠',H:'♥',D:'♦',C:'♣'}[s]||s;return '<span class="'+('HD'.includes(s)?'red':'black')+'">'+v+sym+'</span>'}
+function renderHand(m){const hand=m.hand||[];$('hand').innerHTML=hand.map(c=>'<button class="playing '+('HD'.includes(c.slice(-1))?'red':'black')+'" data-card="'+c+'">'+card(c)+'</button>').join('')}
+$('hand').onclick=e=>{const b=e.target.closest('[data-card]');if(!b||!state)return;send({t:'play',card:b.dataset.card})};
+$('trumpControls').onclick=e=>{const b=e.target.closest('[data-suit]');if(b)send({t:'trump',suit:b.dataset.suit})};
+$('partner').onclick=()=>send({t:'trump',partner:true});
+$('join').onclick=()=>{pendingJoin=true;if(ws?.readyState===WebSocket.OPEN){pendingJoin=false;send({t:'join',room:'1'})}else connect()};
+$('refresh').onclick=()=>send({t:'list',mine:[]});
+$('ready').onclick=()=>send({t:'ready'});
+$('start').onclick=()=>send({t:'start'});
+$('leave').onclick=()=>{send({t:'leave'});$('table').classList.add('hidden');$('home').classList.remove('hidden');loadMe().catch(()=>{})};
+if(token){loadMe().then(()=>{showHome();connect()}).catch(()=>{localStorage.removeItem('hkToken');token='';showAuth()})}else showAuth();
 </script></body></html>
