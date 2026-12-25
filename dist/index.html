@@ -23,6 +23,13 @@ button{background:#b58b45;color:#111827;font-weight:bold;cursor:pointer;margin:4
 <input id="password" type="password" autocomplete="current-password" placeholder="رمز عبور (حداقل ۱۰ نویسه)">
 <div class="row"><button id="submitAuth">ورود</button><button id="toggleAuth" class="secondary">ساخت حساب جدید</button></div>
 <p class="muted">حساب و رمز روی سرور ذخیره می‌شوند؛ موجودی سکه نیز از کیف پول سرور خوانده می‌شود.</p><div id="authMsg" class="muted"></div>
+<details class="card"><summary>راه‌اندازی مدیر اولیه (فقط یک‌بار)</summary>
+<input id="setupKey" type="password" placeholder="کلید راه‌اندازی مدیر در Cloudflare">
+<input id="setupUser" maxlength="24" placeholder="نام کاربری مدیر">
+<input id="setupPass" type="password" placeholder="رمز مدیر (حداقل ۱۲ نویسه)">
+<input id="setupName" maxlength="32" placeholder="نام نمایشی مدیر">
+<button id="setupAdmin">ایجاد حساب مدیر</button><div id="setupMsg" class="muted"></div>
+<p class="muted">این بخش فقط تا ساخت اولین مدیر قابل استفاده است و برای ایجاد حساب مدیر به کلید محرمانه سرور نیاز دارد.</p></details>
 </section>
 <section id="home" class="hidden">
 <div class="card row"><div><b id="who"></b><div class="muted">حساب دائمی</div></div><div>🪙 <b id="balance">۰</b> سکه</div><button id="logout" class="secondary">خروج</button></div>
@@ -67,6 +74,7 @@ $('refresh').onclick=()=>send({t:'list',mine:[]});
 $('ready').onclick=()=>send({t:'ready'});
 $('start').onclick=()=>send({t:'start'});
 $('leave').onclick=()=>{send({t:'leave'});$('table').classList.add('hidden');$('home').classList.remove('hidden');loadMe().catch(()=>{})};
+$('setupAdmin').onclick=async()=>{try{const r=await fetch(API+'/api/setup-admin',{method:'POST',headers:{'Content-Type':'application/json','X-Setup-Key':$('setupKey').value},body:JSON.stringify({username:$('setupUser').value,password:$('setupPass').value,displayName:$('setupName').value})});const d=await r.json().catch(()=>({error:'پاسخ نامعتبر سرور'}));if(!r.ok)throw Error(d.error||'خطای سرور');$('setupMsg').textContent='حساب مدیر ساخته شد؛ اکنون با نام کاربری و رمز مدیر وارد شوید.'}catch(e){$('setupMsg').textContent=e.message}};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function adminRefresh(){const d=await request('/api/admin/users');$('adminUsers').innerHTML='<table style="width:100%;border-collapse:collapse"><tr><th>کاربر</th><th>موجودی</th><th>سطح</th><th>وضعیت</th><th>عملیات</th></tr>'+d.users.map(u=>'<tr><td>'+esc(u.username)+'<br><small>'+esc(u.id)+'</small></td><td>'+fa(u.balance)+'</td><td>'+fa(u.level)+'</td><td>'+(u.banned?'مسدود':'فعال')+'</td><td><button data-user="'+esc(u.id)+'" data-ban="'+(u.banned?0:1)+'" class="secondary">'+(u.banned?'رفع مسدودی':'مسدود')+'</button></td></tr>').join('')+'</table>';const l=await request('/api/admin/ledger');$('adminLedger').innerHTML='<div style="overflow:auto"><table style="width:100%;border-collapse:collapse"><tr><th>کاربر</th><th>تغییر</th><th>مانده</th><th>نوع</th><th>توضیح</th></tr>'+l.entries.map(x=>'<tr><td>'+esc(x.username)+'</td><td>'+fa(x.amount)+'</td><td>'+fa(x.balance_after)+'</td><td>'+esc(x.kind)+'</td><td>'+esc(x.reason)+'</td></tr>').join('')+'</table></div>'}
 $('adminRefresh').onclick=()=>adminRefresh().catch(e=>$('adminMsg').textContent=e.message);
