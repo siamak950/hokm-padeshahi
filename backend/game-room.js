@@ -11,18 +11,47 @@ for(const T of tables.values()){T.watch=new Set();T.seats.forEach(s=>{if(s&&!s.b
 let saveTimer=null,ledgerQueue=Promise.resolve();
 const persist=()=>{if(saveTimer)return;saveTimer=setTimeout(()=>{saveTimer=null;storage.put('hub_snapshot',{accounts,saved,tables:[...tables.values()].map(T=>({...T,watch:undefined,timer:undefined,fill:undefined}))}).catch(()=>{})},120)};
 const keep=()=>persist();
-const record=(id,amount,kind,reason,levelDelta=0)=>{ledgerQueue=ledgerQueue.then(async()=>{const event={eventId:hexBytes(16),userId:id,amount,kind,reason,levelDelta,ts:Date.now()},body=JSON.stringify(event),key=await globalThis.crypto.subtle.importKey('raw',new TextEncoder().encode(env.HOKM_INTERNAL_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign']),sig=[...new Uint8Array(await globalThis.crypto.subtle.sign('HMAC',key,new TextEncoder().encode(body)))].map(x=>x.toString(16).padStart(2,'0')).join(''),r=await fetch('https://cfycepzmzvhytplqrnkn.supabase.co/functions/v1/hokm-api/internal/game-event',{method:'POST',headers:{'Content-Type':'application/json','X-Game-Signature':sig},body}),d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw Error('event rejected');if(accounts[id]){accounts[id].coins=Number(d.balance??accounts[id].coins);accounts[id].level=Number(d.level??accounts[id].level)}persist()}).catch(()=>{});return ledgerQueue};
+const record=(id,amount,kind,reason,levelDelta=0)=>{
+ const eventId=hexBytes(16);
+ const task=ledgerQueue.then(async()=>{
+  if(accounts[id]?.walletError)throw Error('wallet_locked');
+  if(!env.HOKM_INTERNAL_KEY)throw Error('game_server_not_configured');
+  let lastError;
+  for(let attempt=0;attempt<4;attempt++){
+   const event={eventId,userId:id,amount,kind,reason,levelDelta,ts:Date.now()};
+   const body=JSON.stringify(event);
+   const key=await globalThis.crypto.subtle.importKey('raw',new TextEncoder().encode(env.HOKM_INTERNAL_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+   const sig=[...new Uint8Array(await globalThis.crypto.subtle.sign('HMAC',key,new TextEncoder().encode(body)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+   try{
+    const r=await fetch('https://cfycepzmzvhytplqrnkn.supabase.co/functions/v1/hokm-api/internal/game-event',{method:'POST',headers:{'Content-Type':'application/json','X-Game-Signature':sig},body,signal:AbortSignal.timeout(10000)});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok||!Number.isFinite(Number(d.balance)))throw Error(d.error||'event_rejected');
+    if(accounts[id]){accounts[id].coins=Number(d.balance);accounts[id].level=Number(d.level??accounts[id].level)}
+    persist();
+    const T=where.get(id);if(T){if(T.G)push(T);else lobby(T)}
+    return d;
+   }catch(e){lastError=e;if(attempt<3)await new Promise(resolve=>setTimeout(resolve,250*(2**attempt)))}
+  }
+  throw lastError||Error('event_rejected');
+ }).catch(e=>{
+  if(accounts[id])accounts[id].walletError=true;
+  const c=online.get(id);if(c)tx(c,{t:'error',msg:'تراکنش کیف پول تأیید نشد؛ برای جلوگیری از مغایرت، عملیات مالی حساب موقتاً متوقف شد.'});
+  persist();throw e;
+ });
+ ledgerQueue=task.catch(()=>{});
+ return task;
+};
 const rulesOf=o=>({win:pick(o?.win,[1,3,5,7],7),fee:pick(o?.fee,[50,100,200,500,1000],50),turn:pick(o?.turn,[10,15,25,40],0),hot:o?.hot!==false,canEnd:o?.canEnd!==false,canFold:o?.canFold!==false,minLevel:int(o?.minLevel,0,100),minCoins:pick(o?.minCoins,[0,500,1000,5000,10000],0),speed:!!o?.speed,net:!!o?.net,free:!!o?.free,sars:!!o?.sars,hakemKot:o?.hakemKot!==false,chat:o?.chat!==false,private:!!o?.private,music:o?.music!==false,personal:!!o?.personal});
 const val=(G,c)=>{const r=rank(c);return G.mode==='nars'?12-r:G.mode==='tak'?(r===12?13:12-r):r},played=(G,i)=>G.trick.some(t=>t.seat===i);
 const FEES={1:50,2:50,3:50,4:50},RANKS=['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
 const suit=c=>c.slice(-1),rank=c=>RANKS.indexOf(c.slice(0,-1)),legal=(h,t)=>{if(!t.length)return h;const f=h.filter(c=>suit(c)===suit(t[0].card));return f.length?f:h};
-const why=(c,R)=>{const a=accounts[c.id];return !a?'حساب کاربری معتبر نیست':a.level<R.minLevel?'سطح شما برای این اتاق کافی نیست':a.coins<Math.max(R.minCoins,R.fee)?'موجودی کیف پول برای ورودی اتاق کافی نیست':R.net&&c.ping>300?'اینترنت شما برای این اتاق ضعیف است':''};
+const why=(c,R)=>{const a=accounts[c.id];return !a?'حساب کاربری معتبر نیست':a.walletError?'کیف پول موقتاً قفل شده؛ دوباره وارد شوید یا با پشتیبانی تماس بگیرید':a.level<R.minLevel?'سطح شما برای این اتاق کافی نیست':a.coins<Math.max(R.minCoins,R.fee)?'موجودی کیف پول برای ورودی اتاق کافی نیست':R.net&&c.ping>300?'اینترنت شما برای این اتاق ضعیف است':''};
 const watchers=T=>T.watch||(T.watch=new Set()),unwatch=id=>{const T=watching.get(id);if(T){watching.delete(id);watchers(T).delete(id)}};
 const live=r=>r.open&&(!r.rules.personal||online.has(r.owner)),isFull=T=>!T.seats.some(s=>!s||(T.G&&s.bot));
 const clean=(s,n)=>String(s??'').replace(/[<>&"'`\\\u0000-\u001f]/g,'').trim().slice(0,n);
 const tx=(c,m)=>{if(!c||c.sock.destroyed)return;setTimeout(()=>c.deliver(JSON.stringify(m)),0);persist()},each=(T,m)=>{T.seats.forEach(s=>s&&tx(online.get(s.id),m));watchers(T).forEach(id=>tx(online.get(id),m))};
 const coins=(T,i)=>T.seats[i]?(T.seats[i].bot?T.seats[i].coins:accounts[T.seats[i].id].coins):0;
-const addCoins=(T,i,n)=>{const s=T.seats[i];if(!s||!n)return;if(s.bot)s.coins+=n;else{const a=accounts[s.id];if(a){a.coins+=n;record(s.id,n,n>0?'game_prize':'game_fee',n>0?'جایزه بازی حکم':'ورودی بازی حکم')}}};
+const addCoins=(T,i,n)=>{const s=T.seats[i];if(!s||!n)return;if(s.bot)s.coins+=n;else{const a=accounts[s.id];if(a&&!a.walletError)record(s.id,n,n>0?'game_prize':'game_fee',n>0?'جایزه بازی حکم':'ورودی بازی حکم').catch(()=>{})}};
 const mk=(code,room,rules,custom)=>{const T={code,room,rules,fee:rules.fee,turn:rules.speed?Math.min(7000,TURN):rules.turn?rules.turn*1000:TURN,custom,private:rules.private,seats:[null,null,null,null]};tables.set(code,T);return T};
 function list(c,mine){const own=new Set(Array.isArray(mine)?mine.slice(0,50).map(String):[]);return Object.entries(saved).map(([code,r])=>{const T=tables.get(code);return{code,...r.rules,title:r.title,own:r.owner===c.id,member:own.has(code),open:r.open,online:live(r),full:!!T&&isFull(T),count:T?T.seats.filter(s=>s&&!s.bot).length:0}}).filter(r=>r.own||r.member||(r.online&&!r.private)).sort((a,b)=>b.own-a.own||b.member-a.member||a.full-b.full).slice(0,50)}
 function lobby(T){T.seats.forEach(s=>s&&!s.bot&&tx(online.get(s.id),{t:'lobby',code:T.code,room:T.room,fee:T.fee,private:T.private,rules:T.rules,host:T.seats.find(x=>x&&!x.bot)===s,custom:T.custom,seats:T.seats.map(x=>x&&{name:x.name,ready:!!(x.ready||x.bot),you:x===s})}));watchers(T).forEach(id=>tx(online.get(id),{t:'lobby',spectate:true,code:T.code,room:T.room,fee:T.fee,rules:T.rules,seats:T.seats.map(x=>x&&{name:x.name,ready:!!(x.ready||x.bot)})}))}
