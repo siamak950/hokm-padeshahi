@@ -41,6 +41,12 @@ jobs:
           ! grep -q "window.hkSrv=\|module.exports=server\|window.WebSocket=class" /tmp/hokm.html
           curl --retry 3 --retry-delay 2 --retry-all-errors -fsS "https://hokm-padeshahi-api.afshino950.workers.dev/api/ping" -o /tmp/hokm-ping.json
           cat /tmp/hokm-ping.json
+          status=$(curl --silent --show-error --output /tmp/hokm-me.json --write-out "%{http_code}" "https://hokm-padeshahi-api.afshino950.workers.dev/api/me")
+          test "$status" = "401"
+          status=$(curl --silent --show-error --output /tmp/hokm-register.json --write-out "%{http_code}" -H "Content-Type: application/json" --data '{"username":"x","password":"short"}' "https://hokm-padeshahi-api.afshino950.workers.dev/api/register")
+          test "$status" = "400"
+          status=$(curl --silent --show-error --output /tmp/hokm-ws.txt --write-out "%{http_code}" -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" "https://hokm-padeshahi-api.afshino950.workers.dev/ws?token=invalid")
+          test "$status" = "401"
       - name: Install Chromium browser test dependencies
         run: |
           npm install --no-save playwright@1.58.2
