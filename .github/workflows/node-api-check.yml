@@ -40,6 +40,12 @@ jobs:
           ! grep -q "window.hkSrv=\|module.exports=server\|window.WebSocket=class" /tmp/hokm.html
           curl --retry 3 --retry-delay 2 --retry-all-errors -fsS "https://hokm-padeshahi-api.afshino950.workers.dev/api/ping" -o /tmp/hokm-ping.json
           cat /tmp/hokm-ping.json
+      - name: Install Chromium browser test dependencies
+        run: |
+          npm install --no-save playwright@1.58.2
+          npx playwright install chromium
+      - name: Run real browser smoke test
+        run: node tests/browser-smoke.mjs
       - name: Run Node API tests
         run: npm test
         working-directory: node-api
