@@ -26,6 +26,21 @@ jobs:
           unzip -q hokm-padeshahi-app-v2.zip -d extracted
           cp -R extracted/hokm-padeshahi-app/. app/
           test -s app/index.html
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/index.html")
+          s = p.read_text(encoding="utf-8")
+          old = "let reg=false;"
+          new = "let reg=true;\\n$('go').textContent='ثبت‌نام در دربار';$('md').textContent='حساب دارم';"
+          if old not in s:
+              raise SystemExit("Could not find registration-mode initializer in app/index.html")
+          s = s.replace(old, new, 1)
+          s = s.replace('id=\"go\">ورود به دربار</button>', 'id=\"go\">ثبت‌نام در دربار</button>', 1)
+          s = s.replace('id=\"md\">ثبت‌نام می‌کنم</button>', 'id=\"md\">حساب دارم</button>', 1)
+          s = s.replace('id=\"pw\" type=\"password\" placeholder=\"رمز عبور\"', 'id=\"pw\" type=\"password\" placeholder=\"رمز عبور (حداقل ۱۰ نویسه)\"', 1)
+          p.write_text(s, encoding="utf-8")
+          print("First-run registration screen enabled")
+          PY
 
       - name: Set up Java
         uses: actions/setup-java@v4
