@@ -40,14 +40,14 @@ jobs:
           s = s.replace('id=\"pw\" type=\"password\" placeholder=\"رمز عبور\"', 'id=\"pw\" type=\"password\" placeholder=\"رمز عبور (حداقل ۱۰ نویسه)\"', 1)
           # Login controls are inside the Shadow DOM, not the document DOM.
           before = "const G=i=>document.getElementById(i);"
-          after = "const G=i=>root.getElementById(i);"
+          after = "const G=i=>document.getElementById(i);"
           if before not in s:
               raise SystemExit("Could not find shadow-DOM login helper")
           s = s.replace(before, after, 1)
           # Keep the existing artwork and animation; only defer video startup and fix the Shadow-DOM button target.
           fixes = [
               ('<video id="v"  autoplay muted playsinline preload="auto"></video>', '<video id="v" autoplay muted playsinline preload="metadata"></video>'),
-              ('G(btn).click()', 'root.getElementById(btn).click()'),
+              ('G(btn).click()', 'document.getElementById(btn).click()'),
               ('function sound(){if(done)return;v.muted=!voice;v.play().catch(()=>{v.muted=true;v.play().catch(()=>{})})}sound();', 'function sound(){if(done)return;v.muted=!voice;v.play().catch(()=>{v.muted=true;v.play().catch(()=>{})})}'),
               ("say(line('open'),'wave');", "say(line('open'),'wave');requestAnimationFrame(()=>{if(!done)sound()});"),
           ]
