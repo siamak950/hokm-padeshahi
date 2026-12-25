@@ -1,0 +1,65 @@
+name: Build Hokm Padeshahi APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - hokm-supabase-clean
+    paths:
+      - "hokm-padeshahi-app-v2.zip"
+      - ".github/workflows/build-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout app source
+        uses: actions/checkout@v4
+
+      - name: Extract the app archive
+        run: |
+          test -s hokm-padeshahi-app-v2.zip || { echo "::error::Upload hokm-padeshahi-app-v2.zip to the repository root."; exit 1; }
+          mkdir -p app
+          unzip -q hokm-padeshahi-app-v2.zip -d extracted
+          cp -R extracted/hokm-padeshahi-app/. app/
+          test -s app/index.html
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Create Capacitor Android project
+        run: |
+          mkdir -p android-wrapper/www
+          cp -R app/. android-wrapper/www/
+          cd android-wrapper
+          npm init -y
+          npm install @capacitor/core @capacitor/android
+          npm install --save-dev @capacitor/cli
+          npx cap init "حکم پادشاهی app" "com.afshin.hokmpadeshahi" --web-dir www
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        run: |
+          cd android-wrapper/android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hokm-padeshahi-debug-apk
+          path: android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
