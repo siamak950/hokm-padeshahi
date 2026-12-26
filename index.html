@@ -632,6 +632,7 @@ const enter=n=>{name=n;$('pass').value='';$('login').hidden=true;$('rooms').hidd
 async function hkAuth(){
  let profile=null,token=localStorage.hkSessionToken||'',payload=window.__hokmAuthPayload||null;
  const call=async(path,body)=>{const r=await fetch(HK_API+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json().catch(()=>({error:'پاسخ نامعتبر سرور'}));if(!r.ok)throw Error(d.error||'خطای سرور');return d};
+ if(payload){localStorage.removeItem('hkSessionToken');token=''}
  if(token){try{const r=await fetch(HK_API+'/api/me',{headers:{Authorization:'Bearer '+token}});if(r.ok)profile=await r.json();else{localStorage.removeItem('hkSessionToken');token=''}}catch(e){throw Error('ارتباط با سرور برقرار نشد')}}
  if(!profile){const username=(payload?.username||$('user').value).trim().toLowerCase(),password=payload?.password||$('pass').value,mode=payload?.mode||'login';
   if(!username||!password)throw Error('نام کاربری و رمز عبور را وارد کنید');
