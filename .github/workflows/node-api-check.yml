@@ -10,6 +10,8 @@ on:
   pull_request:
     paths:
       - "node-api/**"
+      - "backend/**"
+      - "index.html"
       - ".github/workflows/node-api-check.yml"
 
 jobs:
