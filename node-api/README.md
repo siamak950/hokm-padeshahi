@@ -1,6 +1,6 @@
-# Hokm Padeshahi — Node.js API
+# Hokm Padeshahi — Node.js API and live game server
 
-این سرویس API مستقل پروژه «حکم پادشاهی» است؛ Node.js 20+ و پروژه Supabase مستقل با شناسه `cfycepzmzvhytplqrnkn` را استفاده می‌کند. این سرویس به Edge Function یا Worker واسطه متکی نیست.
+این سرویس، API و موتور اتاق‌های زنده چهار نفره حکم را روی Node.js 20+ اجرا می‌کند و به پروژه مستقل Supabase با شناسه `cfycepzmzvhytplqrnkn` متصل می‌شود. در مسیر اجرای Node.js از Render و Cloudflare استفاده نمی‌شود.
 
 ## اجرای محلی
 
@@ -12,40 +12,35 @@ npm test
 npm start
 ```
 
-مقادیر واقعی را فقط در فایل محلی خارج از Git یا Environment Variables میزبان قرار دهید. فایل `.env` را commit نکنید.
+سرویس HTTP و WebSocket روی پورت `PORT` (پیش‌فرض 3000) اجرا می‌شود. مسیر `/` رابط بازی را از فایل ریشه `index.html` ارائه می‌کند؛ API و WebSocket نیز روی همان Origin هستند.
 
-## تنظیمات محیطی
+## متغیرهای محیطی
 
-- `SUPABASE_URL`: آدرس پروژه مقصد؛ پیش‌فرض همین پروژه مستقل است.
-- `SUPABASE_SECRET_KEY`: کلید محرمانه Supabase سمت سرور. اگر استفاده نشود، `SUPABASE_SERVICE_ROLE_KEY` خوانده می‌شود.
-- `ALLOWED_ORIGINS`: Originهای دقیق رابط وب، جداشده با کاما. برای Production مقدار wildcard نگذارید.
-- `HOKM_INTERNAL_KEY`: اختیاری؛ اگر خالی باشد، کلید HMAC معتبر از `hokm_service_settings` در Supabase خوانده می‌شود.
-- `PORT`: پورت HTTP، پیش‌فرض 3000.
+- `SUPABASE_URL`: آدرس پروژه مقصد؛ پیش‌فرض پروژه مستقل حکم پادشاهی.
+- `SUPABASE_SECRET_KEY`: کلید محرمانه سمت سرور؛ در صورت عدم وجود، `SUPABASE_SERVICE_ROLE_KEY` خوانده می‌شود.
+- `ALLOWED_ORIGINS`: فهرست دقیق Originهای مجاز مرورگر و WebSocket، جداشده با کاما. برای Production از wildcard استفاده نکنید.
+- `HOKM_INTERNAL_KEY`: اختیاری؛ اگر خالی باشد، کلید HMAC معتبر از تنظیمات Supabase خوانده می‌شود.
+- `HOKM_STATE_FILE`: مسیر فایل snapshot پایدار موتور بازی؛ پیش‌فرض `node-api/data/hub_snapshot.json`. مسیر باید روی دیسک پایدار VPS باشد.
+- `HOKM_NODE_API_URL`: نشانی داخلی Node API برای درخواست‌های امضاشده موتور؛ پیش‌فرض `http://127.0.0.1:PORT`.
+- `PORT`: پورت سرویس، پیش‌فرض 3000.
 
-کلید Supabase و کلید HMAC محرمانه‌اند؛ هرگز آن‌ها را در کد مرورگر، اپ موبایل یا مخزن Git قرار ندهید.
+کلیدهای محرمانه فقط در Environment Variables میزبان قرار می‌گیرند؛ هرگز آن‌ها را در GitHub، HTML، اپ موبایل یا پیام چت قرار ندهید.
 
-## مسیرها
+## API و ارتباط زنده
 
-- `GET /health` و `GET /ping`
-- `POST /api/register` و `POST /api/login` و `POST /api/logout`
-- `GET /api/me` و `GET /api/verify` و `GET /api/wallet`
-- `GET /api/rooms`
-- `POST /api/rooms/create`، `/api/rooms/join` و `/api/rooms/leave`
-- `POST /api/chat-record`
-- `GET /api/admin/users` و `GET /api/admin/ledger`
-- `POST /api/admin/coins` و `POST /api/admin/user-status`
-- `POST /internal/game-event` و `POST /internal/match-record` با HMAC معتبر
+- `GET /` و `GET /index.html`: رابط بازی با endpointهای هم‌میزبان Node.js.
+- `GET /health`: سلامت API و وضعیت بارگذاری موتور زنده.
+- `GET /ping`: سلامت سرویس.
+- `POST /api/register`، `POST /api/login`، `POST /api/logout`
+- `GET /api/me`، `GET /api/verify`، `GET /api/wallet`
+- `GET /api/rooms` و مسیرهای ساخت، ورود و خروج اتاق
+- `GET /ws?token=...`: WebSocket با احراز هویت نشست؛ Origin مرورگر کنترل می‌شود.
+- مسیرهای `/internal/*`: فقط POST و امضای HMAC معتبر؛ شامل رزرو ورودی، رویداد بازی، انتقال، بازپرداخت، پرداخت جایزه و ثبت نتیجه مسابقه.
 
-## امنیت و محدودیت دامنه
+موتور حکم در `backend/game-room.js` اجرا می‌شود. پرداخت‌ها و تغییر موجودی از RPCهای تراکنشی PostgreSQL در Supabase انجام می‌شوند؛ موجودی داخل حافظه به‌تنهایی مرجع مالی نیست. اگر تأیید تراکنش ناموفق باشد، موتور عملیات مالی را متوقف و وضعیت را برای تلاش مجدد نگه می‌دارد.
 
-- اتصال Supabase فقط با کلید محرمانه سمت سرور انجام می‌شود.
-- هنگام شروع، وجود اتصال دیتابیس و کلید HMAC معتبر بررسی می‌شود؛ در صورت شکست، سرویس بالا نمی‌آید.
-- محدودسازی درخواست ورود و ثبت‌نام با RPC دیتابیسی انجام می‌شود.
-- CORS فقط Originهای پیکربندی‌شده را می‌پذیرد.
-- مسیرهای داخلی فقط POST و امضای HMAC معتبر می‌پذیرند.
-- تغییر موجودی فقط از مسیر مدیریتی احراز هویت‌شده و RPC دیتابیس انجام می‌شود.
-- این API به‌تنهایی موتور WebSocket و منطق کامل بازی زنده چهار نفره را ارائه نمی‌کند.
+## استقرار روی VPS
 
-## استقرار
+روی VPS دارای Node.js 20 یا بالاتر، پوشه پروژه را دریافت کنید، در `node-api` وابستگی‌ها را نصب کنید و متغیرهای محیطی را در محیط امن سرویس تنظیم کنید. `HOKM_STATE_FILE` را به مسیر دیسک پایدار اختصاص دهید. سرویس را با systemd یا PM2 اجرا کنید و reverse proxy با HTTPS/WSS را روی آن قرار دهید.
 
-روی VPS یا میزبان Node.js نسخه 20+، پوشه `node-api` را اجرا کنید، متغیرهای محیطی بالا را در تنظیمات امن میزبان قرار دهید و سرویس را با `npm start` یا مدیر فرایند مانند systemd/PM2 اجرا کنید. پورت سرویس را پشت reverse proxy با HTTPS منتشر کنید. استقرار واقعی تا زمان تعیین میزبان و انجام تنظیمات آن تأییدشده محسوب نمی‌شود.
+**محدودیت فعلی مقیاس‌پذیری:** snapshot اتاق‌ها روی دیسک محلی نوشته می‌شود؛ این نسخه برای یک نمونه Node.js روی یک VPS طراحی شده است و هنوز برای چند نمونه هم‌زمان یا autoscaling آماده نیست. برای چند نمونه باید storage و هماهنگی اتاق‌ها به زیرساخت مشترک و اتمیک منتقل شود. تست CI، تست محلی است و به‌تنهایی استقرار Production را اثبات نمی‌کند.
