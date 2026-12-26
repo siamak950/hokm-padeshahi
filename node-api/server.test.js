@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { createHmac } from "node:crypto";
+import { writeFile, rm } from "node:fs/promises";
 import WebSocket from "ws";
 
 test("Node API boots with server-side Supabase credentials and enforces CORS", async () => {
@@ -18,11 +19,13 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
   });
   await new Promise(resolve => db.listen(0,"127.0.0.1",resolve));
   const port = 20000 + Math.floor(Math.random() * 20000);
-  const child = spawn(process.execPath, ["server.js"], {
-    cwd: new URL(".", import.meta.url),
-    env: {...process.env,PORT:String(port),SUPABASE_URL:`http://127.0.0.1:${db.address().port}`,SUPABASE_SECRET_KEY:"test-only-not-a-real-secret",ALLOWED_ORIGINS:"https://game.example",HOKM_STATE_FILE:`/tmp/hokm-node-test-${process.pid}.json`},
+  const stateFile=`/tmp/hokm-node-test-${process.pid}.json`;
+  const startApi=()=>spawn(process.execPath,["server.js"],{
+    cwd:new URL(".",import.meta.url),
+    env:{...process.env,PORT:String(port),SUPABASE_URL:`http://127.0.0.1:${db.address().port}`,SUPABASE_SECRET_KEY:"test-only-not-a-real-secret",ALLOWED_ORIGINS:"https://game.example",HOKM_STATE_FILE:stateFile},
     stdio:["ignore","pipe","pipe"]
   });
+  let child=startApi();
   let childError="";
   child.stderr.setEncoding("utf8");
   child.stderr.on("data",chunk=>childError+=chunk);
@@ -118,6 +121,24 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.equal(internal.status,403);
   } finally {
     child.kill("SIGTERM");
-    await new Promise(resolve=>db.close(resolve));
+    await new Promise(resolve=>child.once("exit",resolve));
+    const recoveryMatch={matchId:"recovered-match-001",roomCode:"RSM001",winnerTeam:0,result:{score:[7,3],rounds:9,kot:false},players:[0,1,2,3].map(seat=>({user_id:seat===0?"recovered-user":null,seat,team:seat%2,score:seat%2?3:7,is_bot:seat!==0}))};
+    await writeFile(stateFile,JSON.stringify({hub_snapshot:{accounts:{"recovered-user":{coins:950,level:1,name:"Recovered"}},saved:{},tables:[{code:"RSM001",seats:[{id:"recovered-user",name:"Recovered"},{bot:true,name:"Bot 1"},{bot:true,name:"Bot 2"},{bot:true,name:"Bot 3"}],G:{phase:"over",matchRecorded:false,matchRecordPending:false,matchEvent:recoveryMatch,score:[7,3],no:9,winner:0,result:{kot:false}}}]}}));
+    child=startApi();
+    try {
+      let restarted;
+      for(let i=0;i<60;i++){if(child.exitCode!==null)throw new Error("restarted API exited: "+childError);try{restarted=await fetch(`http://127.0.0.1:${port}/health`);break}catch{await new Promise(resolve=>setTimeout(resolve,150))}}
+      assert.equal(restarted?.status,200,"API must restart from the persisted snapshot");
+      for(let i=0;i<60&&!rpcCalls.some(x=>x.url.endsWith("/rpc/hokm_record_match")&&x.body.p_match_id==="recovered-match-001");i++)await new Promise(resolve=>setTimeout(resolve,150));
+      const recovered=rpcCalls.find(x=>x.url.endsWith("/rpc/hokm_record_match")&&x.body.p_match_id==="recovered-match-001");
+      assert.ok(recovered,"unfinished match record must be retried after restart");
+      assert.equal(recovered.body.p_winner_team,0);
+      assert.equal(recovered.body.p_players[0].user_id,"recovered-user");
+    } finally {
+      child.kill("SIGTERM");
+      await new Promise(resolve=>child.once("exit",resolve));
+      await rm(stateFile,{force:true});
+      await new Promise(resolve=>db.close(resolve));
+    }
   }
 });
