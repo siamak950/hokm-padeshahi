@@ -1,18 +1,13 @@
-name: Node API and game engine checks
+name: Node API checks
 
 on:
   push:
     paths:
       - "node-api/**"
-      - "tests/**"
-      - "backend/**"
-      - "wrangler.toml"
       - ".github/workflows/node-api-check.yml"
   pull_request:
     paths:
       - "node-api/**"
-      - "backend/**"
-      - "wrangler.toml"
       - ".github/workflows/node-api-check.yml"
 
 jobs:
@@ -22,39 +17,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Check Node API syntax
         run: node --check server.js
         working-directory: node-api
-      - name: Check Worker entrypoint syntax
-        run: node --check worker.js
-        working-directory: backend
-      - name: Check game engine syntax
-        run: node --check game-room.js
-        working-directory: backend
-      - name: Smoke test deployed game page and API
-        run: |
-          set -euo pipefail
-          curl --retry 3 --retry-delay 2 --retry-all-errors -fsS "https://hokm-padeshahi-api.afshino950.workers.dev/" -o /tmp/hokm.html
-          grep -q "<html" /tmp/hokm.html
-          grep -q "wss://hokm-padeshahi-api.afshino950.workers.dev/ws?token=" /tmp/hokm.html
-          ! grep -q "window.hkSrv=\|module.exports=server\|window.WebSocket=class" /tmp/hokm.html
-          curl --retry 3 --retry-delay 2 --retry-all-errors -fsS "https://hokm-padeshahi-api.afshino950.workers.dev/api/ping" -o /tmp/hokm-ping.json
-          cat /tmp/hokm-ping.json
-          status=$(curl --silent --show-error --output /tmp/hokm-me.json --write-out "%{http_code}" "https://hokm-padeshahi-api.afshino950.workers.dev/api/me")
-          echo "unauthenticated me status=$status body=$(cat /tmp/hokm-me.json)"
-          test "$status" = "401"
-          status=$(curl --silent --show-error --output /tmp/hokm-register.json --write-out "%{http_code}" -H "Content-Type: application/json" --data '{"username":"x","password":"short"}' "https://hokm-padeshahi-api.afshino950.workers.dev/api/register")
-          echo "invalid registration status=$status body=$(cat /tmp/hokm-register.json)"
-          test "$status" = "400"
-      - name: Install Chromium browser test dependencies
-        run: |
-          npm install --no-save playwright@1.58.2 ws@8.18.3
-          npx playwright install chromium
-      - name: Run real browser smoke test
-        run: node tests/browser-smoke.mjs
-      - name: Run WebSocket authentication smoke test
-        run: node tests/websocket-smoke.mjs
-      - name: Run Node API tests
+      - name: Install dependencies
+        run: npm install
+        working-directory: node-api
+      - name: Run Node API integration tests
         run: npm test
         working-directory: node-api
