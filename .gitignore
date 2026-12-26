@@ -1,0 +1,15 @@
+# Node.js dependencies and runtime secrets
+node_modules/
+**/node_modules/
+.env
+.env.*
+!.env.example
+
+# Persistent room snapshots and local runtime data
+node-api/data/
+*.tmp
+*.log
+
+# Local test output
+coverage/
+.nyc_output/
