@@ -81,7 +81,7 @@ let engine;
 async function initRealtime(){
  let state={};try{state=JSON.parse(await readFile(stateFile,"utf8"))}catch(e){if(e.code!=="ENOENT")throw e}
  let writeQueue=Promise.resolve();
- const storage={async get(k){return state[k]},async put(k,v){state[k]=v;writeQueue=writeQueue.then(async()=>{await mkdir(path.dirname(stateFile),{recursive:true});const tmp=stateFile+".tmp";await writeFile(tmp,JSON.stringify(state),"utf8");await rename(tmp,stateFile)});return writeQueue}};
+ const storage={async get(k){return state[k]},async put(k,v){state[k]=v;const task=writeQueue.catch(()=>{}).then(async()=>{await mkdir(path.dirname(stateFile),{recursive:true});const tmp=stateFile+".tmp";await writeFile(tmp,JSON.stringify(state),"utf8");await rename(tmp,stateFile)});writeQueue=task;return task}};
  const runtimeEnv={...process.env,HOKM_INTERNAL_KEY:INTERNAL,HOKM_NODE_API_URL:process.env.HOKM_NODE_API_URL||"http://127.0.0.1:"+PORT};
  engine=makeEngine(runtimeEnv,storage,state.hub_snapshot||{});engine.resume();
 }
