@@ -40,6 +40,8 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(html,/<html/i);
     assert.doesNotMatch(html,/workers\.dev|window\.hkSrv=\(\)=>\{/);
     assert.match(html,/\/ws\?token=/);
+    assert.ok(html.includes("window.HOKM_API_BASE||location.origin"));
+    assert.ok(html.includes("window.HOKM_WS_BASE"));
     const wsStatus=await new Promise((resolve,reject)=>{
       const ws=new WebSocket(`ws://127.0.0.1:${port}/ws?token=invalid`);
       const timer=setTimeout(()=>{ws.terminate();reject(new Error("WebSocket auth check timed out"))},5000);
