@@ -568,13 +568,34 @@ function demoServer(emit){
   };
 }
 const q=new URLSearchParams(location.search);let room=q.get('room')||'1', name=q.get('name')||'Afshin';
-function connect(){
-  if(!SERVER_URL){send=demoServer(onMessage);send({t:'join',room,name,stake});return}
-  const ws=new WebSocket(SERVER_URL);
-  send=m=>ws.readyState===1&&ws.send(JSON.stringify(m));
-  ws.onopen=()=>send({t:'join',room,name,stake});
-  ws.onmessage=e=>onMessage(JSON.parse(e.data));
-  ws.onclose=()=>modal('اتصال قطع شد',[['اتصال دوباره',connect]],'',false);
+async function connect(){
+  if(!localStorage.hkSessionToken){
+    modal('ابتدا وارد حساب کاربری شوید',[], '',false);
+    return;
+  }
+  let ticketData;
+  try {
+    const response = await fetch('/api/ws-ticket', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + localStorage.hkSessionToken }
+    });
+    ticketData = await response.json();
+    if(!response.ok || !ticketData.ticket) {
+      throw new Error(ticketData.error || 'صدور بلیت اتصال ناموفق بود');
+    }
+  } catch(error) {
+    modal(error.message || 'اتصال امن برقرار نشد', [['تلاش دوباره',connect]], '',false);
+    return;
+  }
+  const ws = new WebSocket(SERVER_URL + encodeURIComponent(ticketData.ticket));
+  send = message => ws.readyState === 1 && ws.send(JSON.stringify(message));
+  ws.onopen = () => send({t:'hello',name});
+  ws.onmessage = event => {
+    const message = JSON.parse(event.data);
+    if(message.t === 'welcome') send({t:'join',room,name,stake});
+    onMessage(message);
+  };
+  ws.onclose = () => modal('اتصال قطع شد',[['اتصال دوباره',connect]],'',false);
 }
 function addLog(who,text){
   const d=document.createElement('div'), b=document.createElement('b');
