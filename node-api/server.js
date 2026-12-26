@@ -82,12 +82,12 @@ async function initRealtime(){
  const runtimeEnv={...process.env,HOKM_INTERNAL_KEY:INTERNAL,HOKM_NODE_API_URL:process.env.HOKM_NODE_API_URL||"http://127.0.0.1:"+PORT};
  engine=makeEngine(runtimeEnv,storage,state.hub_snapshot||{});engine.resume();
 }
-server.on("upgrade",(req,socket,head)=>{(async()=>{const u=new URL(req.url,"http://localhost");if(u.pathname!=="/ws"){socket.write("HTTP/1.1 404 Not Found\\r\\nConnection: close\\r\\n\\r\\n");socket.destroy();return}
-const wsOrigin=req.headers.origin||"";if(wsOrigin&&!origins.includes("*")&&!origins.includes(wsOrigin)){socket.write("HTTP/1.1 403 Forbidden\\r\\nConnection: close\\r\\n\\r\\n");socket.destroy();return}
-const token=u.searchParams.get("token")||"",user=await authToken(token);if(!user){socket.write("HTTP/1.1 401 Unauthorized\\r\\nConnection: close\\r\\n\\r\\n");socket.destroy();return}
+server.on("upgrade",(req,socket,head)=>{(async()=>{const u=new URL(req.url,"http://localhost");if(u.pathname!=="/ws"){socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");socket.destroy();return}
+const wsOrigin=req.headers.origin||"";if(wsOrigin&&!origins.includes("*")&&!origins.includes(wsOrigin)){socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");socket.destroy();return}
+const token=u.searchParams.get("token")||"",user=await authToken(token);if(!user){socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");socket.destroy();return}
 wss.handleUpgrade(req,socket,head,ws=>{const c={id:null,user,token,authCheckedAt:Date.now(),sock:{destroyed:false,destroy(){if(this.destroyed)return;this.destroyed=true;try{ws.close(4001,"session replaced")}catch{ws.terminate()}}},deliver(data){if(ws.readyState===WebSocket.OPEN)ws.send(data)}};
 ws.on("message",data=>{try{const m=JSON.parse(data.toString());if(!m||typeof m!=="object"||Array.isArray(m))throw Error("invalid_message");Promise.resolve(engine.handle(c,m)).catch(e=>{console.error("game_message_failed",String(e));c.sock.destroy()})}catch{c.sock.destroy()}});
-ws.on("close",()=>{c.sock.destroyed=true;engine.close(c)});ws.on("error",()=>{c.sock.destroyed=true;engine.close(c)});});})().catch(e=>{console.error("websocket_upgrade_failed",String(e));try{socket.write("HTTP/1.1 503 Service Unavailable\\r\\nConnection: close\\r\\n\\r\\n")}catch{}socket.destroy()})});
+ws.on("close",()=>{c.sock.destroyed=true;engine.close(c)});ws.on("error",()=>{c.sock.destroyed=true;engine.close(c)});});})().catch(e=>{console.error("websocket_upgrade_failed",String(e));try{socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n")}catch{}socket.destroy()})});
 bootstrap().then(initRealtime).then(()=>server.listen(PORT,"0.0.0.0",()=>console.log("Hokm Padeshahi Node API and WebSocket listening on "+PORT))).catch(e=>{console.error("startup_failed",String(e));process.exit(1)});
 
 async function shutdown(){try{await engine?.flush()}catch(e){console.error("snapshot_flush_failed",String(e))}for(const ws of wss.clients)try{ws.close(1001,"server shutdown")}catch{}server.close(()=>process.exit(0));setTimeout(()=>process.exit(0),5000).unref()}
