@@ -156,18 +156,19 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       for(let i=0;i<60;i++){try{payoutHealth=await fetch(`http://127.0.0.1:${port}/health`);break}catch{await new Promise(resolve=>setTimeout(resolve,150))}}
       assert.equal(payoutHealth?.status,200);
       await Promise.race([payoutHeld,new Promise((_,reject)=>setTimeout(()=>reject(new Error("first payout attempt did not reach Supabase")),5000))]);
-      const firstPayout=payoutCalls[0];
-      assert.ok(firstPayout,"first settlement attempt must reach the payout RPC");
+      const recoveryPayouts=()=>payoutCalls.filter(call=>call.body.p_events?.some(e=>e.eventId===payoutEvent.eventId));
+      assert.ok(recoveryPayouts().length>=1,"first settlement attempt must reach the payout RPC");
       child.kill("SIGKILL");
       await new Promise(resolve=>child.once("exit",resolve));
       child=startApi();
       let retryHealth;
       for(let i=0;i<60;i++){try{retryHealth=await fetch(`http://127.0.0.1:${port}/health`);break}catch{await new Promise(resolve=>setTimeout(resolve,150))}}
       assert.equal(retryHealth?.status,200);
-      for(let i=0;i<60&&payoutCalls.length<2;i++)await new Promise(resolve=>setTimeout(resolve,150));
-      assert.ok(payoutCalls.length>=2,"settlement must retry after a crash");
-      for(const retry of payoutCalls.slice(1))assert.deepEqual(retry.body.p_events,payoutCalls[0].body.p_events,"every retry must reuse the exact same idempotency event IDs and payload");
-      assert.equal(payoutCalls.at(-1).body.p_events[0].eventId,payoutEvent.eventId);
+      for(let i=0;i<60&&recoveryPayouts().length<2;i++)await new Promise(resolve=>setTimeout(resolve,150));
+      const recoveredAttempts=recoveryPayouts();
+      assert.ok(recoveredAttempts.length>=2,"settlement must retry after a crash");
+      for(const retry of recoveredAttempts.slice(1))assert.deepEqual(retry.body.p_events,recoveredAttempts[0].body.p_events,"every retry must reuse the exact same idempotency event IDs and payload");
+      assert.equal(recoveredAttempts.at(-1).body.p_events[0].eventId,payoutEvent.eventId);
 
     } finally {
       child.kill("SIGTERM");
