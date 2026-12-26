@@ -1,4 +1,4 @@
-import WebSocket from "ws";
+import WebSocket from "../node-api/node_modules/ws/index.js";
 
 const base = process.env.HOKM_TEST_URL;
 if (!base) throw new Error("Set HOKM_TEST_URL to the deployed Node.js game URL before running this smoke test.");
