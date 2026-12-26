@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
+import { createHmac } from "node:crypto";
 import WebSocket from "ws";
 
 test("Node API boots with server-side Supabase credentials and enforces CORS", async () => {
@@ -46,6 +47,24 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       ws.once("error",error=>{clearTimeout(timer);reject(error)});
     });
     assert.equal(wsStatus,401);
+    const deniedWs=await new Promise((resolve,reject)=>{
+      const ws=new WebSocket(`ws://127.0.0.1:${port}/ws?token=invalid`,{headers:{Origin:"https://evil.example"}});
+      const timer=setTimeout(()=>{ws.terminate();reject(new Error("WebSocket origin check timed out"))},5000);
+      ws.once("unexpected-response",(_req,response)=>{clearTimeout(timer);resolve(response.statusCode);ws.terminate()});
+      ws.once("error",error=>{clearTimeout(timer);reject(error)});
+    });
+    assert.equal(deniedWs,403);
+    const secret="a".repeat(64);
+    for(const [route,payload] of [
+      ["/internal/reserve-fees",{events:[{eventId:"fee-test",userId:"user-test",amount:-50}],ts:Date.now()}],
+      ["/internal/transfer",{transferId:"transfer-test",senderId:"sender-test",recipientId:"recipient-test",amount:5,ts:Date.now()}],
+      ["/internal/refund",{events:[{eventId:"refund-test",userId:"user-test",amount:50}],ts:Date.now()}],
+      ["/internal/payout",{events:[{eventId:"payout-test",userId:"user-test",amount:50}],ts:Date.now()}]
+    ]){
+      const raw=JSON.stringify(payload),signature=createHmac("sha256",secret).update(raw).digest("hex");
+      const result=await fetch(`http://127.0.0.1:${port}${route}`,{method:"POST",headers:{"content-type":"application/json","x-game-signature":signature},body:raw});
+      assert.equal(result.status,200,route+" must accept a valid internal signature");
+    }
     const denied=await fetch(`http://127.0.0.1:${port}/health`,{headers:{Origin:"https://evil.example"}});
     assert.equal(denied.status,403);
     const internal=await fetch(`http://127.0.0.1:${port}/internal/game-event`,{method:"POST",headers:{"content-type":"application/json"},body:"{}"});
