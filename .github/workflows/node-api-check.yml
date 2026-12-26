@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - "node-api/**"
+      - "backend/**"
+      - "index.html"
       - ".github/workflows/node-api-check.yml"
   pull_request:
     paths:
