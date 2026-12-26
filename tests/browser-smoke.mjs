@@ -1,4 +1,6 @@
-import { chromium } from "playwright";
+import { createRequire } from "node:module";
+const require = createRequire(new URL("../node-api/package.json", import.meta.url));
+const { chromium } = require("playwright");
 
 const url = process.env.HOKM_TEST_URL;
 if (!url) throw new Error("Set HOKM_TEST_URL to the deployed Node.js game URL before running this smoke test.");
