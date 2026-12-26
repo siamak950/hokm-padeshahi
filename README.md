@@ -1,38 +1,46 @@
 # حکم پادشاهی
 
-API سمت سرور به Node.js منتقل شده است. این پروژه مستقل از پروژه‌های قبلی است و از Render استفاده نمی‌کند.
+این مخزن شامل رابط بازی و API مستقل Node.js برای پروژه «حکم پادشاهی» است. پایگاه داده مقصد، پروژه مستقل Supabase با شناسه `cfycepzmzvhytplqrnkn` در منطقه `eu-west-2` است. برای استقرار از Render یا Cloudflare استفاده نکنید.
 
-## اجرای Node API
-پوشه اجرا: node-api
-Node.js نسخه 20 یا بالاتر لازم است.
+## وضعیت فعلی
 
-متغیرهای محیطی سمت سرور:
-- SUPABASE_URL (پیش‌فرض پروژه cfycepzmzvhytplqrnkn)
-- SUPABASE_SECRET_KEY یا SUPABASE_SERVICE_ROLE_KEY
-- HOKM_INTERNAL_KEY (اختیاری؛ در صورت خالی بودن، کلید HMAC به‌صورت امن از `hokm_service_settings.internal_game_key` خوانده می‌شود)
-- PORT (پیش‌فرض 3000)
-- ALLOWED_ORIGINS (الزامی برای مرورگر؛ originهای دقیق با کاما، بدون wildcard در تولید)
+- API احراز هویت، نشست‌ها، کیف پول، اتاق‌ها، چت و مدیریت با Node.js پیاده‌سازی شده است.
+- دسترسی دیتابیس از سمت سرور و با کلید محرمانه Supabase انجام می‌شود.
+- تغییر موجودی از مسیرهای مدیریتی و RPCهای دیتابیس انجام می‌شود؛ کلید محرمانه نباید به مرورگر یا اپ داده شود.
+- رویدادهای داخلی بازی با HMAC امضا می‌شوند.
+- آزمون‌های Node API در GitHub Actions اجرا می‌شوند.
+- **استقرار Production هنوز انجام نشده است.** برای آنلاین شدن API، باید روی VPS/میزبان Node.js واقعی مستقر و متغیرهای محیطی محرمانه تنظیم شوند.
+- **موتور زنده بازی چهار نفره و WebSocket هنوز به‌طور کامل به Node.js منتقل نشده‌اند.** موفقیت تست API به معنی تکمیل موتور بازی زنده نیست.
 
-دستورها:
+## اجرای محلی
+
+```bash
 cd node-api
 npm install
 npm test
 npm start
+```
 
-کلیدهای محرمانه فقط در Environment Variables میزبان Node قرار بگیرند؛ هرگز در GitHub، HTML یا اپ موبایل قرار نگیرند. فایل `node-api/.env.example` الگوی تنظیمات است و هیچ راز واقعی ندارد. درخواست‌های بدون Origin برای فراخوانی سرور به سرور پذیرفته می‌شوند؛ درخواست مرورگر فقط از Originهای صریحاً مجاز عبور می‌کند.
+نیازمند Node.js نسخه 20 یا بالاتر است. تنظیمات نمونه در `node-api/.env.example` قرار دارد.
 
-## API منتقل‌شده
-GET /health و /ping
-POST /api/register و /api/login و /api/logout
-GET /api/me و /api/verify و /api/wallet
-GET /api/rooms
-POST /api/rooms/create و /api/rooms/join و /api/rooms/leave
-POST /api/chat-record
-GET /api/admin/users و /api/admin/ledger
-POST /api/admin/coins و /api/admin/user-status
-POST /internal/game-event و /internal/match-record (فقط با HMAC معتبر)
+## متغیرهای محیطی میزبان
 
-تغییر موجودی فقط از RPCهای تراکنشی PostgreSQL انجام می‌شود. کلید محرمانه Supabase فقط سمت سرور استفاده می‌شود.
+- `SUPABASE_URL`: آدرس پروژه Supabase مقصد.
+- `SUPABASE_SECRET_KEY`: کلید محرمانه سمت سرور (اولویت دارد). در صورت نیاز `SUPABASE_SERVICE_ROLE_KEY` نیز پشتیبانی می‌شود.
+- `ALLOWED_ORIGINS`: فهرست دقیق Originهای رابط وب، جداشده با کاما؛ در Production از `*` استفاده نکنید.
+- `HOKM_INTERNAL_KEY`: اختیاری؛ اگر خالی باشد، API کلید ۶۴ رقمی HMAC را از جدول تنظیمات Supabase می‌خواند.
+- `PORT`: پورت HTTP، پیش‌فرض 3000.
 
-## امنیت اتصال Node.js و Supabase\nهنگام راه‌اندازی، API با کلید سمت سرور به Supabase متصل می‌شود و وجود کلید HMAC معتبر را بررسی می‌کند. محدودسازی ورود و ثبت‌نام با RPC دیتابیسی و به‌صورت مشترک بین چند نمونه Node اجرا می‌شود؛ IP از اتصال TCP گرفته می‌شود، نه هدر قابل جعل. مسیرهای رویداد بازی فقط POST و امضای HMAC معتبر می‌پذیرند.\n\n## وضعیت استقرار و موارد باقی‌مانده
-موتور زنده چهار نفره و WebSocket هنوز به Node.js منتقل نشده‌اند؛ فایل‌های فعلی Worker/Durable Object هنوز مسیر بازی زنده قبلی را ارائه می‌کنند. Node API عمومی نیز تا استقرار روی یک میزبان واقعی Node و تنظیم متغیرهای محرمانه، لینک عمومی ندارد. پروژه Supabase مقصد cfycepzmzvhytplqrnkn در eu-west-2 است. فایل database/schema.sql تاریخی است و نباید روی دیتابیس فعلی اجرا شود.
+هیچ‌یک از کلیدهای محرمانه را در GitHub، فایل HTML، اپ موبایل یا پیام چت قرار ندهید.
+
+## مسیرهای پیاده‌سازی‌شده
+
+- سلامت سرویس: `GET /health` و `GET /ping`
+- حساب: `POST /api/register`، `POST /api/login`، `POST /api/logout`
+- حساب و کیف پول: `GET /api/me`، `GET /api/verify`، `GET /api/wallet`
+- اتاق‌ها: `GET /api/rooms` و `POST /api/rooms/create|join|leave`
+- چت: `POST /api/chat-record`
+- مدیریت: `GET /api/admin/users`، `GET /api/admin/ledger`، `POST /api/admin/coins`، `POST /api/admin/user-status`
+- ورودی‌های داخلی امضاشده: `POST /internal/game-event` و `POST /internal/match-record`
+
+این فهرست به معنی پیاده‌سازی WebSocket یا تکمیل کل جریان بازی زنده نیست.
