@@ -9,7 +9,7 @@ Node.js نسخه 20 یا بالاتر لازم است.
 متغیرهای محیطی سمت سرور:
 - SUPABASE_URL (پیش‌فرض پروژه cfycepzmzvhytplqrnkn)
 - SUPABASE_SECRET_KEY یا SUPABASE_SERVICE_ROLE_KEY
-- HOKM_INTERNAL_KEY (باید با کلید داخلی ذخیره‌شده در hokm_service_settings یکی باشد)
+- HOKM_INTERNAL_KEY (اختیاری؛ در صورت خالی بودن، کلید HMAC به‌صورت امن از `hokm_service_settings.internal_game_key` خوانده می‌شود)
 - PORT (پیش‌فرض 3000)
 - ALLOWED_ORIGINS (الزامی برای مرورگر؛ originهای دقیق با کاما، بدون wildcard در تولید)
 
@@ -34,5 +34,5 @@ POST /internal/game-event و /internal/match-record (فقط با HMAC معتبر
 
 تغییر موجودی فقط از RPCهای تراکنشی PostgreSQL انجام می‌شود. کلید محرمانه Supabase فقط سمت سرور استفاده می‌شود.
 
-## وضعیت استقرار و موارد باقی‌مانده
+## امنیت اتصال Node.js و Supabase\nهنگام راه‌اندازی، API با کلید سمت سرور به Supabase متصل می‌شود و وجود کلید HMAC معتبر را بررسی می‌کند. محدودسازی ورود و ثبت‌نام با RPC دیتابیسی و به‌صورت مشترک بین چند نمونه Node اجرا می‌شود؛ IP از اتصال TCP گرفته می‌شود، نه هدر قابل جعل. مسیرهای رویداد بازی فقط POST و امضای HMAC معتبر می‌پذیرند.\n\n## وضعیت استقرار و موارد باقی‌مانده
 موتور زنده چهار نفره و WebSocket هنوز به Node.js منتقل نشده‌اند؛ فایل‌های فعلی Worker/Durable Object هنوز مسیر بازی زنده قبلی را ارائه می‌کنند. Node API عمومی نیز تا استقرار روی یک میزبان واقعی Node و تنظیم متغیرهای محرمانه، لینک عمومی ندارد. پروژه Supabase مقصد cfycepzmzvhytplqrnkn در eu-west-2 است. فایل database/schema.sql تاریخی است و نباید روی دیتابیس فعلی اجرا شود.
