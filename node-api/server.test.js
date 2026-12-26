@@ -6,9 +6,15 @@ import { createHmac } from "node:crypto";
 import WebSocket from "ws";
 
 test("Node API boots with server-side Supabase credentials and enforces CORS", async () => {
+  const rpcCalls=[];
   const db = createServer((req, res) => {
-    res.writeHead(200, {"content-type":"application/json"});
-    res.end(JSON.stringify({value:{key:"a".repeat(64)},key:"internal_game_key"}));
+    let body="";
+    req.on("data",chunk=>body+=chunk);
+    req.on("end",()=>{
+      if(req.url?.includes("/rpc/"))rpcCalls.push({url:req.url,body:body?JSON.parse(body):{}});
+      res.writeHead(200, {"content-type":"application/json"});
+      res.end(JSON.stringify(req.url?.endsWith("/rpc/hokm_record_match")?{ok:true,duplicate:false}:{value:{key:"a".repeat(64)},key:"internal_game_key"}));
+    });
   });
   await new Promise(resolve => db.listen(0,"127.0.0.1",resolve));
   const port = 20000 + Math.floor(Math.random() * 20000);
@@ -88,6 +94,26 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     }
     const denied=await fetch(`http://127.0.0.1:${port}/health`,{headers:{Origin:"https://evil.example"}});
     assert.equal(denied.status,403);
+    const matchPayload={matchId:"test-match-001",roomCode:"ABCD",winnerTeam:1,result:{score:[4,7],rounds:11,kot:false},players:[0,1,2,3].map(seat=>({user_id:seat===1?"user-one":null,seat,team:seat%2,score:seat%2?7:4,is_bot:seat!==1})),ts:Date.now()};
+    const matchRaw=JSON.stringify(matchPayload),matchSig=createHmac("sha256",secret).update(matchRaw).digest("hex");
+    const matchResponse=await fetch(`http://127.0.0.1:${port}/internal/match-record`,{method:"POST",headers:{"content-type":"application/json","x-game-signature":matchSig},body:matchRaw});
+    assert.equal(matchResponse.status,200);
+    assert.deepEqual(await matchResponse.json(),{ok:true,duplicate:false});
+    const matchRpc=rpcCalls.find(x=>x.url.endsWith("/rpc/hokm_record_match"));
+    assert.ok(matchRpc,"match completion must call the persistent Supabase RPC");
+    assert.equal(matchRpc.body.p_match_id,"test-match-001");
+    assert.equal(matchRpc.body.p_winner_team,1);
+    assert.equal(matchRpc.body.p_players.length,4);
+    assert.equal(matchRpc.body.p_players.find(x=>x.seat===1).user_id,"user-one");
+    assert.equal(matchRpc.body.p_players.find(x=>x.seat===0).user_id,null);
+    const badMatch={...matchPayload,matchId:"bad-match",players:matchPayload.players.slice(0,3),ts:Date.now()};
+    const badRaw=JSON.stringify(badMatch),badSig=createHmac("sha256",secret).update(badRaw).digest("hex");
+    const badMatchResponse=await fetch(`http://127.0.0.1:${port}/internal/match-record`,{method:"POST",headers:{"content-type":"application/json","x-game-signature":badSig},body:badRaw});
+    assert.equal(badMatchResponse.status,400);
+    const expired={...matchPayload,ts:Date.now()-120000};
+    const expiredRaw=JSON.stringify(expired),expiredSig=createHmac("sha256",secret).update(expiredRaw).digest("hex");
+    const expiredResponse=await fetch(`http://127.0.0.1:${port}/internal/match-record`,{method:"POST",headers:{"content-type":"application/json","x-game-signature":expiredSig},body:expiredRaw});
+    assert.equal(expiredResponse.status,401);
     const internal=await fetch(`http://127.0.0.1:${port}/internal/game-event`,{method:"POST",headers:{"content-type":"application/json"},body:"{}"});
     assert.equal(internal.status,403);
   } finally {
