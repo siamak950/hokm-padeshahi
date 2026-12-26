@@ -48,6 +48,8 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(await (await import("node:fs/promises")).readFile(new URL("./server.js",import.meta.url),"utf8"),/api\/me.*api\/verify.*api\/wallet/);
     const source=await (await import("node:fs/promises")).readFile(new URL("./server.js",import.meta.url),"utf8");
     assert.ok(source.includes("const sessionGuard=setInterval(async()=>"));
+    assert.ok(source.includes('path==="/api/leaderboard"'));
+    assert.ok(source.includes('hokm_get_leaderboard'));
     assert.ok(source.includes("clearInterval(sessionGuard)"));
     assert.ok(source.includes("messageCount>120"));
     assert.ok(source.includes("Date.now()-lastPongAt>60000"));
