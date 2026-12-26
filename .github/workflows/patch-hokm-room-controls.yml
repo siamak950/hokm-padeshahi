@@ -1,0 +1,41 @@
+name: Patch Hokm room status controls
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/patch-hokm-room-controls.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch-room-controls:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch room owner controls without changing game logic
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const file = 'index.html';
+          let html = fs.readFileSync(file, 'utf8');
+          const oldClick = 'act(b.dataset)};';
+          const newClick = 'act({...b.dataset,code:b.closest(".or")?.dataset.i})};';
+          const oldOpen = "if(d.open)return out({t:'open',open:+d.open,mine:mine()});";
+          const newOpen = "if(d.open)return out({t:'open',code:d.code,open:+d.open,mine:mine()});";
+          if ((html.split(oldClick).length - 1) !== 1) throw new Error('Expected exactly one room button handler');
+          if ((html.split(oldOpen).length - 1) !== 1) throw new Error('Expected exactly one room status sender');
+          html = html.replace(oldClick, newClick).replace(oldOpen, newOpen);
+          fs.writeFileSync(file, html);
+          console.log('Room controls now send the selected room code; file bytes=' + Buffer.byteLength(html));
+          NODE
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "Send room code when toggling room online status"
+          git push
