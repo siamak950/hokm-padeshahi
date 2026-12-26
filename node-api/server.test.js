@@ -38,6 +38,9 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.equal(page.status,200);
     const html=await page.text();
     assert.match(html,/<html/i);
+    assert.match(html,/hkLeaderboardPanel/);
+    assert.match(html,/api\/leaderboard/);
+    assert.match(html,/Authorization:\x27Bearer \x27\+token/);
     assert.doesNotMatch(html,/workers\.dev|window\.hkSrv=\(\)=>\{/);
     assert.match(html,/\/ws\?token=/);
     assert.ok(html.includes("window.HOKM_API_BASE||location.origin"));
@@ -50,6 +53,8 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(source.includes("const sessionGuard=setInterval(async()=>"));
     assert.ok(source.includes('path==="/api/leaderboard"'));
     assert.ok(source.includes('hokm_get_leaderboard'));
+    assert.ok(source.includes("loadLeaderboard=async()=>"));
+    assert.ok(source.includes("hkLeaderboardPanel"));
     assert.ok(source.includes("clearInterval(sessionGuard)"));
     assert.ok(source.includes("messageCount>120"));
     assert.ok(source.includes("Date.now()-lastPongAt>60000"));
