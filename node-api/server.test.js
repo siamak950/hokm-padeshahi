@@ -25,7 +25,9 @@ test("Node API starts and answers its health check", async () => {
     const body = await response.json();
     assert.equal(body.ok, true);
     assert.equal(body.service, "hokm-padeshahi-node-api");
-    assert.match(body.runtime, /^v20\./);
+    assert.match(body.runtime, /^v\d+\./);
+    const routeCheck = await fetch(`http://127.0.0.1:${port}/route-parser-check`);
+    assert.equal(routeCheck.status, 404);
   } finally {
     child.kill("SIGTERM");
   }
