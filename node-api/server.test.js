@@ -66,9 +66,15 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.doesNotMatch(html,/\/ws\?token=/);
     assert.ok(html.includes("window.HOKM_API_BASE||location.origin"));
     assert.ok(html.includes("window.HOKM_WS_BASE"));
+    assert.ok(html.includes("reconnectDelay=1000"),"client must use bounded automatic reconnect backoff");
+    assert.ok(html.includes("ws.onclose=e=>"),"client must automatically reconnect after transient socket loss");
+    assert.ok(html.includes("e.code===4001"),"client must stop retrying when the session is revoked");
     const engine=await (await import("node:fs/promises")).readFile(new URL("../backend/game-room.js",import.meta.url),"utf8");
     assert.doesNotMatch(engine,/supabase\.co\/functions|workers\.dev/);
     assert.match(engine,/INTERNAL_API.*api\/me/);
+    assert.ok(engine.includes("scheduleReconnectExpiry"),"disconnected players must retain their seats during a reconnect grace period");
+    assert.ok(engine.includes("clearReconnect(c.id)"),"successful reconnect must cancel seat expiry");
+    assert.ok(engine.includes("const resumed=where.get(c.id)"),"hello must restore the existing room state");
     assert.match(await (await import("node:fs/promises")).readFile(new URL("./server.js",import.meta.url),"utf8"),/api\/me.*api\/verify.*api\/wallet/);
     const source=await (await import("node:fs/promises")).readFile(new URL("./server.js",import.meta.url),"utf8");
     assert.ok(source.includes("const sessionGuard=setInterval(async()=>"));
