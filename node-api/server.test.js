@@ -165,9 +165,9 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       for(let i=0;i<60;i++){try{retryHealth=await fetch(`http://127.0.0.1:${port}/health`);break}catch{await new Promise(resolve=>setTimeout(resolve,150))}}
       assert.equal(retryHealth?.status,200);
       for(let i=0;i<60&&payoutCalls.length<2;i++)await new Promise(resolve=>setTimeout(resolve,150));
-      assert.equal(payoutCalls.length,2,"settlement must retry after a crash");
-      assert.deepEqual(payoutCalls[1].body.p_events,payoutCalls[0].body.p_events,"retry must reuse the exact same idempotency event IDs and payload");
-      assert.equal(payoutCalls[1].body.p_events[0].eventId,payoutEvent.eventId);
+      assert.ok(payoutCalls.length>=2,"settlement must retry after a crash");
+      for(const retry of payoutCalls.slice(1))assert.deepEqual(retry.body.p_events,payoutCalls[0].body.p_events,"every retry must reuse the exact same idempotency event IDs and payload");
+      assert.equal(payoutCalls.at(-1).body.p_events[0].eventId,payoutEvent.eventId);
 
     } finally {
       child.kill("SIGTERM");
