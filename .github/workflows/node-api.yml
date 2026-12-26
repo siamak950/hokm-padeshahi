@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - "node-api/**"
+      - "backend/**"
+      - "index.html"
       - ".github/workflows/node-api.yml"
   pull_request:
     paths:
