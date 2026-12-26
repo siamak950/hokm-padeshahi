@@ -2,12 +2,12 @@ import http from "node:http";
 import {createHash,randomBytes,pbkdf2Sync,timingSafeEqual,createHmac} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 const PORT=Number(process.env.PORT||3000);
-const URL=process.env.SUPABASE_URL||"https://cfycepzmzvhytplqrnkn.supabase.co";
+const SUPABASE_URL=process.env.SUPABASE_URL||"https://cfycepzmzvhytplqrnkn.supabase.co";
 const KEY=process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY;
 if(!KEY) throw Error("SUPABASE_SECRET_KEY is required");
-const db=createClient(URL,KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+const db=createClient(SUPABASE_URL,KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
 const INTERNAL=process.env.HOKM_INTERNAL_KEY||"";
-const origins=(process.env.ALLOWED_ORIGINS||"*").split(",").map(x=>x.trim());
+const origins=(process.env.ALLOWED_ORIGINS||"").split(",").map(x=>x.trim()).filter(Boolean);
 const hash=s=>createHash("sha256").update(s).digest("hex"),rand=(n=32)=>randomBytes(n).toString("hex");
 const clean=(v,n=120)=>String(v??"").replace(/[<>\u0000-\u001f]/g,"").trim().slice(0,n);
 const cors={"access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"authorization,content-type,x-game-signature","cache-control":"no-store","x-content-type-options":"nosniff"};
@@ -21,7 +21,7 @@ async function auth(req){const token=(req.headers.authorization||"").replace(/^B
 const {data:s}=await db.from("hokm_sessions").select("user_id,expires_at").eq("token_hash",hash(token)).maybeSingle();if(!s||Number(s.expires_at)<Date.now())return null;
 const {data:u}=await db.from("hokm_users").select("id,username,display_name,role,level,banned").eq("id",s.user_id).maybeSingle();if(!u||u.banned)return null;
 const {data:w}=await db.from("hokm_wallets").select("balance").eq("user_id",u.id).maybeSingle();return {...u,balance:Number(w?.balance||0),token}}
-async function main(req,res){const origin=req.headers.origin||"*",ok=origins.includes("*")||origins.includes(origin);
+async function main(req,res){const requestOrigin=req.headers.origin||"",origin=requestOrigin||"*",ok=!requestOrigin||origins.includes("*")||origins.includes(requestOrigin);
 if(req.method==="OPTIONS"){res.writeHead(204,{...cors,"access-control-allow-origin":ok?origin:"null"});return res.end()}
 if(!ok)return send(res,403,{error:"origin_not_allowed"},"null");
 const path=new URL(req.url,"http://localhost").pathname.replace(/\/+$/,"")||"/";
