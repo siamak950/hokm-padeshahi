@@ -48,6 +48,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(source.includes("messageCount>120"));
     assert.ok(source.includes("Date.now()-lastPongAt>60000"));
     assert.ok(source.includes("lastPongAt=Date.now()"));
+    assert.ok(source.includes("writeQueue.catch(()=>{}).then(async()=>"));
     assert.ok(source.includes("ws.close(1008,\"message rate exceeded\")"));
     const wsStatus=await new Promise((resolve,reject)=>{
       const ws=new WebSocket(`ws://127.0.0.1:${port}/ws?token=invalid`);
