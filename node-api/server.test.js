@@ -27,7 +27,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     const body=await response.json();
     assert.equal(body.ok,true);
     assert.equal(body.service,"hokm-padeshahi-node-api");
-    assert.match(body.runtime,/^v\\d+\\./);
+    assert.match(body.runtime,/^v\d+\./);
     const denied=await fetch(`http://127.0.0.1:${port}/health`,{headers:{Origin:"https://evil.example"}});
     assert.equal(denied.status,403);
     const internal=await fetch(`http://127.0.0.1:${port}/internal/game-event`,{method:"POST",headers:{"content-type":"application/json"},body:"{}"});
