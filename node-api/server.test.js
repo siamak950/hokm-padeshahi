@@ -15,7 +15,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     env: {...process.env,PORT:String(port),SUPABASE_URL:`http://127.0.0.1:${db.address().port}`,SUPABASE_SECRET_KEY:"test-only-not-a-real-secret",ALLOWED_ORIGINS:"https://game.example"},
     stdio:["ignore","pipe","pipe"]
   });
-  try {
+  let childError="";\n  child.stderr.setEncoding("utf8");\n  child.stderr.on("data",chunk=>childError+=chunk);\n  try {
     let response;
     for(let i=0;i<60;i++){
       if(child.exitCode!==null) throw new Error("API process exited before health check: "+childError);
