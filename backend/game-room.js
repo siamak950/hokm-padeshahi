@@ -9,6 +9,7 @@ const TURN=15000,PAUSE=1,BOTFILL=30000;
 const pick=(v,l,d)=>l.includes(+v)?+v:d,int=(v,a,b)=>Math.min(b,Math.max(a,Math.floor(+v)||0));
 let accounts=snapshot.accounts||{},saved=snapshot.saved||{};
 const tables=new Map((snapshot.tables||[]).map(t=>[t.code,t])),where=new Map(),online=new Map(),watching=new Map(),reconnectTimers=new Map();
+ for(const T of tables.values())for(const seat of T.seats||[])if(seat&&!seat.bot&&seat.id&&!where.has(seat.id))where.set(seat.id,T);
 for(const T of tables.values()){T.watch=new Set();T.seats.forEach(s=>{if(s&&!s.bot){where.set(s.id,T);accounts[s.id] ||= {coins:0,level:1,name:s.name}}})}
 let saveTimer=null;const ledgerQueues=new Map();
 const persist=()=>{if(saveTimer)return;saveTimer=setTimeout(()=>{saveTimer=null;storage.put('hub_snapshot',{accounts,saved,tables:[...tables.values()].map(T=>({...T,watch:undefined,timer:undefined,fill:undefined}))}).catch(()=>{})},120)};
