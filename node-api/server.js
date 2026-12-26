@@ -26,7 +26,7 @@ async function authToken(token){if(!/^[a-f0-9]{64}$/.test(String(token||"")))ret
 const {data:s,error:se}=await db.from("hokm_sessions").select("user_id,expires_at").eq("token_hash",hash(token)).maybeSingle();if(se||!s||Number(s.expires_at)<Date.now())return null;
 const {data:u,error:ue}=await db.from("hokm_users").select("id,username,display_name,role,level,banned").eq("id",s.user_id).maybeSingle();if(ue||!u||u.banned)return null;
 const {data:w,error:we}=await db.from("hokm_wallets").select("balance").eq("user_id",u.id).maybeSingle();if(we)return null;return {...u,balance:Number(w?.balance||0),token}}
-async function auth(req){return authToken((req.headers.authorization||"").replace(/^Bearer\\s+/i,""))}
+async function auth(req){return authToken((req.headers.authorization||"").replace(/^Bearer\s+/i,""))}
 async function main(req,res){const requestOrigin=req.headers.origin||"",origin=requestOrigin||"*",ok=!requestOrigin||origins.includes("*")||origins.includes(requestOrigin);
 if(req.method==="OPTIONS"){res.writeHead(204,{...cors,"access-control-allow-origin":ok?origin:"null"});return res.end()}
 if(!ok)return send(res,403,{error:"origin_not_allowed"},"null");
