@@ -6,19 +6,19 @@ import { createServer } from "node:http";
 test("Node API boots with server-side Supabase credentials and enforces CORS", async () => {
   const db = createServer((req, res) => {
     res.writeHead(200, {"content-type":"application/json"});
-    res.end(JSON.stringify([{value:{key:"a".repeat(64)},key:"internal_game_key"}]));
+    res.end(JSON.stringify({value:{key:"a".repeat(64)},key:"internal_game_key"}));
   });
   await new Promise(resolve => db.listen(0,"127.0.0.1",resolve));
   const port = 20000 + Math.floor(Math.random() * 20000);
   const child = spawn(process.execPath, ["server.js"], {
     cwd: new URL(".", import.meta.url),
     env: {...process.env,PORT:String(port),SUPABASE_URL:`http://127.0.0.1:${db.address().port}`,SUPABASE_SECRET_KEY:"test-only-not-a-real-secret",ALLOWED_ORIGINS:"https://game.example"},
-    stdio:"ignore"
+    stdio:["ignore","pipe","pipe"]
   });
   try {
     let response;
     for(let i=0;i<60;i++){
-      if(child.exitCode!==null) throw new Error("API process exited before health check");
+      if(child.exitCode!==null) throw new Error("API process exited before health check: "+childError);
       try { response=await fetch(`http://127.0.0.1:${port}/health`); break; }
       catch { await new Promise(resolve=>setTimeout(resolve,150)); }
     }
