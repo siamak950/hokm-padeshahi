@@ -73,6 +73,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.doesNotMatch(engine,/supabase\.co\/functions|workers\.dev/);
     assert.match(engine,/INTERNAL_API.*api\/me/);
     assert.ok(engine.includes("for(const T of tables.values())for(const seat of T.seats||[])"),"room indexes must be rebuilt from recovered snapshots");
+    assert.ok(engine.includes("duplicate_player_seat_in_snapshot"),"ambiguous duplicate seats in a recovered snapshot must fail closed");
     assert.ok(engine.includes("scheduleReconnectExpiry"),"disconnected players must retain their seats during a reconnect grace period");
     assert.ok(engine.includes("clearReconnect(c.id)"),"successful reconnect must cancel seat expiry");
     assert.ok(engine.includes("const resumed=where.get(c.id)"),"hello must restore the existing room state");
