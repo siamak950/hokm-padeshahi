@@ -14,6 +14,8 @@
 ```bash
 cd node-api
 cp .env.example .env
+# مقادیر واقعی را در .env تنظیم کنید
+set -a && . ./.env && set +a
 npm install
 npm test
 npm start
