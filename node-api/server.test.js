@@ -62,7 +62,8 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(html,/api\/leaderboard/);
     assert.match(html,/Authorization:\x27Bearer \x27\+token/);
     assert.doesNotMatch(html,/workers\.dev|window\.hkSrv=\(\)=>\{/);
-    assert.match(html,/\/ws\?token=/);
+    assert.match(html,/\/ws\?ticket=/);
+    assert.doesNotMatch(html,/\/ws\?token=/);
     assert.ok(html.includes("window.HOKM_API_BASE||location.origin"));
     assert.ok(html.includes("window.HOKM_WS_BASE"));
     const engine=await (await import("node:fs/promises")).readFile(new URL("../backend/game-room.js",import.meta.url),"utf8");
@@ -71,6 +72,9 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(await (await import("node:fs/promises")).readFile(new URL("./server.js",import.meta.url),"utf8"),/api\/me.*api\/verify.*api\/wallet/);
     const source=await (await import("node:fs/promises")).readFile(new URL("./server.js",import.meta.url),"utf8");
     assert.ok(source.includes("const sessionGuard=setInterval(async()=>"));
+    assert.ok(source.includes('path==="/api/ws-ticket"'));
+    assert.ok(source.includes("expiresAt:Date.now()+30000"));
+    assert.ok(source.includes("wsTickets.delete(hash(ticket))"));
     assert.ok(source.includes('path==="/api/leaderboard"'));
     assert.ok(source.includes('hokm_get_leaderboard'));
     assert.ok(source.includes("loadLeaderboard=async()=>"));
@@ -81,15 +85,17 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(source.includes("lastPongAt=Date.now()"));
     assert.ok(source.includes("writeQueue.catch(()=>{}).then(async()=>"));
     assert.ok(source.includes("ws.close(1008,\"message rate exceeded\")"));
+    const ticketRequired=await fetch(`http://127.0.0.1:${port}/api/ws-ticket`,{method:"POST"});
+    assert.equal(ticketRequired.status,401,"WebSocket tickets must require an authenticated session");
     const wsStatus=await new Promise((resolve,reject)=>{
-      const ws=new WebSocket(`ws://127.0.0.1:${port}/ws?token=invalid`);
+      const ws=new WebSocket(`ws://127.0.0.1:${port}/ws?ticket=invalid`);
       const timer=setTimeout(()=>{ws.terminate();reject(new Error("WebSocket auth check timed out"))},5000);
       ws.once("unexpected-response",(_req,response)=>{clearTimeout(timer);resolve(response.statusCode);ws.terminate()});
       ws.once("error",error=>{clearTimeout(timer);reject(error)});
     });
     assert.equal(wsStatus,401);
     const deniedWs=await new Promise((resolve,reject)=>{
-      const ws=new WebSocket(`ws://127.0.0.1:${port}/ws?token=invalid`,{headers:{Origin:"https://evil.example"}});
+      const ws=new WebSocket(`ws://127.0.0.1:${port}/ws?ticket=invalid`,{headers:{Origin:"https://evil.example"}});
       const timer=setTimeout(()=>{ws.terminate();reject(new Error("WebSocket origin check timed out"))},5000);
       ws.once("unexpected-response",(_req,response)=>{clearTimeout(timer);resolve(response.statusCode);ws.terminate()});
       ws.once("error",error=>{clearTimeout(timer);reject(error)});
