@@ -77,6 +77,10 @@ const pathnameIndex=path.resolve(path.dirname(fileURLToPath(import.meta.url)),".
 const stateFile=path.resolve(process.env.HOKM_STATE_FILE||path.join(path.dirname(fileURLToPath(import.meta.url)),"data","hub_snapshot.json"));
 const server=http.createServer((req,res)=>main(req,res).catch(e=>{console.error("request_failed",String(e));if(!res.headersSent)send(res,500,{error:"internal_error"});else res.destroy()}));
 const wss=new WebSocketServer({noServer:true,maxPayload:300000,perMessageDeflate:false});
+const wsPeers=new Map();
+function wsAdmission(ip){const now=Date.now(),x=wsPeers.get(ip)||{started:now,attempts:0,active:0};if(now-x.started>=60000){x.started=now;x.attempts=0}x.attempts++;if(x.attempts>60||x.active>=20){wsPeers.set(ip,x);return false}x.active++;wsPeers.set(ip,x);return true}
+function wsRelease(ip){const x=wsPeers.get(ip);if(x){x.active=Math.max(0,x.active-1);if(!x.active&&Date.now()-x.started>60000)wsPeers.delete(ip)}}
+setInterval(()=>{const now=Date.now();for(const [ip,x] of wsPeers)if(!x.active&&now-x.started>120000)wsPeers.delete(ip)},60000).unref();
 let engine;
 async function initRealtime(){
  let state={};try{state=JSON.parse(await readFile(stateFile,"utf8"))}catch(e){if(e.code!=="ENOENT")throw e}
@@ -85,7 +89,7 @@ async function initRealtime(){
  const runtimeEnv={...process.env,HOKM_INTERNAL_KEY:INTERNAL,HOKM_NODE_API_URL:process.env.HOKM_NODE_API_URL||"http://127.0.0.1:"+PORT};
  engine=makeEngine(runtimeEnv,storage,state.hub_snapshot||{});engine.resume();
 }
-server.on("upgrade",(req,socket,head)=>{(async()=>{const u=new URL(req.url,"http://localhost");if(u.pathname!=="/ws"){socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");socket.destroy();return}
+server.on("upgrade",(req,socket,head)=>{const peerIp=req.socket.remoteAddress||"unknown";if(!wsAdmission(peerIp)){socket.write("HTTP/1.1 429 Too Many Requests\\r\\nConnection: close\\r\\n\\r\\n");socket.destroy();return}(async()=>{const u=new URL(req.url,"http://localhost");if(u.pathname!=="/ws"){wsRelease(peerIp);socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");socket.destroy();return}
 const wsOrigin=req.headers.origin||"";if(wsOrigin&&!origins.includes("*")&&!origins.includes(wsOrigin)){socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");socket.destroy();return}
 const token=u.searchParams.get("token")||"",user=await authToken(token);if(!user){socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");socket.destroy();return}
 wss.handleUpgrade(req,socket,head,ws=>{const c={id:null,user,token,authCheckedAt:Date.now(),ping:0,sock:{destroyed:false,destroy(){if(this.destroyed)return;this.destroyed=true;try{ws.close(4001,"session replaced")}catch{ws.terminate()}}},deliver(data){if(ws.readyState===WebSocket.OPEN)ws.send(data)}};
@@ -94,7 +98,7 @@ const heartbeat=setInterval(()=>{if(ws.readyState!==WebSocket.OPEN)return;if(Dat
 const sessionGuard=setInterval(async()=>{if(ws.readyState!==WebSocket.OPEN)return;try{const fresh=await authToken(token);if(!fresh||fresh.id!==user.id){ws.close(4001,"session expired or revoked");return}c.user=fresh;c.authCheckedAt=Date.now()}catch{ws.close(1011,"session validation unavailable")}},60000);
 ws.on("pong",()=>{lastPongAt=Date.now();if(pingAt)c.ping=lastPongAt-pingAt});
 ws.on("message",data=>{try{const now=Date.now();if(now-messageWindow>=10000){messageWindow=now;messageCount=0}if(++messageCount>120){ws.close(1008,"message rate exceeded");return}const m=JSON.parse(data.toString());if(!m||typeof m!=="object"||Array.isArray(m))throw Error("invalid_message");Promise.resolve(engine.handle(c,m)).catch(e=>{console.error("game_message_failed",String(e));c.sock.destroy()})}catch{c.sock.destroy()}});
-ws.on("close",()=>{clearInterval(heartbeat);clearInterval(sessionGuard);c.sock.destroyed=true;engine.close(c)});ws.on("error",()=>{clearInterval(heartbeat);clearInterval(sessionGuard);c.sock.destroyed=true;engine.close(c)});});})().catch(e=>{console.error("websocket_upgrade_failed",String(e));try{socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n")}catch{}socket.destroy()})});
+ws.on("close",()=>{clearInterval(heartbeat);clearInterval(sessionGuard);wsRelease(peerIp);c.sock.destroyed=true;engine.close(c)});ws.on("error",()=>{clearInterval(heartbeat);clearInterval(sessionGuard);wsRelease(peerIp);c.sock.destroyed=true;engine.close(c)});});})().catch(e=>{wsRelease(peerIp);console.error("websocket_upgrade_failed",String(e));try{socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n")}catch{}socket.destroy()})});
 bootstrap().then(initRealtime).then(()=>server.listen(PORT,"0.0.0.0",()=>console.log("Hokm Padeshahi Node API and WebSocket listening on "+PORT))).catch(e=>{console.error("startup_failed",String(e));process.exit(1)});
 
 async function shutdown(){try{await engine?.flush()}catch(e){console.error("snapshot_flush_failed",String(e))}for(const ws of wss.clients)try{ws.close(1001,"server shutdown")}catch{}server.close(()=>process.exit(0));setTimeout(()=>process.exit(0),5000).unref()}
