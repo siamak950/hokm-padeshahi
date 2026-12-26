@@ -190,6 +190,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       child.kill("SIGTERM");
       await new Promise(resolve=>child.once("exit",resolve));
       await rm(stateFile,{force:true});
+      db.closeAllConnections?.();
       await new Promise(resolve=>db.close(resolve));
     }
   }
