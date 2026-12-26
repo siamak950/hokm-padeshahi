@@ -1,0 +1,74 @@
+name: Repair Hokm WebSocket ticket connection
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/repair-hokm-websocket.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch-game-page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch only the WebSocket authentication function
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const file = 'index.html';
+          let html = fs.readFileSync(file, 'utf8');
+          const oldCode = `function connect(){
+            if(!SERVER_URL){send=demoServer(onMessage);send({t:'join',room,name,stake});return}
+            const ws=new WebSocket(SERVER_URL);
+            send=m=>ws.readyState===1&&ws.send(JSON.stringify(m));
+            ws.onopen=()=>send({t:'join',room,name,stake});
+            ws.onmessage=e=>onMessage(JSON.parse(e.data));
+            ws.onclose=()=>modal('اتصال قطع شد',[['اتصال دوباره',connect]],'',false);
+          }`;
+          const newCode = `async function connect(){
+            if(!localStorage.hkSessionToken){
+              modal('ابتدا وارد حساب کاربری شوید',[], '',false);
+              return;
+            }
+            let ticketData;
+            try {
+              const response = await fetch('/api/ws-ticket', {
+                method: 'POST',
+                headers: { Authorization: 'Bearer ' + localStorage.hkSessionToken }
+              });
+              ticketData = await response.json();
+              if(!response.ok || !ticketData.ticket) {
+                throw new Error(ticketData.error || 'صدور بلیت اتصال ناموفق بود');
+              }
+            } catch(error) {
+              modal(error.message || 'اتصال امن برقرار نشد', [['تلاش دوباره',connect]], '',false);
+              return;
+            }
+            const ws = new WebSocket(SERVER_URL + encodeURIComponent(ticketData.ticket));
+            send = message => ws.readyState === 1 && ws.send(JSON.stringify(message));
+            ws.onopen = () => send({t:'hello',name});
+            ws.onmessage = event => {
+              const message = JSON.parse(event.data);
+              if(message.t === 'welcome') send({t:'join',room,name,stake});
+              onMessage(message);
+            };
+            ws.onclose = () => modal('اتصال قطع شد',[['اتصال دوباره',connect]],'',false);
+          }`;
+          const count = html.split(oldCode).length - 1;
+          if (count !== 1) throw new Error('Expected exactly one original connect() function; found ' + count);
+          html = html.replace(oldCode, newCode);
+          fs.writeFileSync(file, html);
+          console.log('Patched exactly one connect() function; file size: ' + Buffer.byteLength(html));
+          NODE
+      - name: Commit patched game page
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "Fix secure WebSocket ticket authentication"
+          git push
