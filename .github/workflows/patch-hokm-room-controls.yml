@@ -1,4 +1,4 @@
-name: Patch Hokm room status controls
+name: Patch Hokm authentication flow
 
 on:
   push:
@@ -11,31 +11,29 @@ permissions:
   contents: write
 
 jobs:
-  patch-room-controls:
+  patch-auth:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Patch room owner controls without changing game logic
+      - name: Require fresh credentials for every explicit login
         shell: bash
         run: |
           node <<'NODE'
           const fs = require('fs');
           const file = 'index.html';
           let html = fs.readFileSync(file, 'utf8');
-          const oldClick = 'act(b.dataset)};';
-          const newClick = 'act({...b.dataset,code:b.closest(".or")?.dataset.i})};';
-          const oldOpen = "if(d.open)return out({t:'open',open:+d.open,mine:mine()});";
-          const newOpen = "if(d.open)return out({t:'open',code:d.code,open:+d.open,mine:mine()});";
-          if ((html.split(oldClick).length - 1) !== 1) throw new Error('Expected exactly one room button handler');
-          if ((html.split(oldOpen).length - 1) !== 1) throw new Error('Expected exactly one room status sender');
-          html = html.replace(oldClick, newClick).replace(oldOpen, newOpen);
+          const oldAuth = "if(token){try{const r=await fetch(HK_API+'/api/me'";
+          const newAuth = "if(payload){localStorage.removeItem('hkSessionToken');token=''}\\n if(token){try{const r=await fetch(HK_API+'/api/me'";
+          if ((html.split(oldAuth).length - 1) !== 1) throw new Error('Expected exactly one auth token branch');
+          html = html.replace(oldAuth, newAuth);
+          if (!html.includes("if(payload){localStorage.removeItem('hkSessionToken');token=''}\\n if(token){")) throw new Error('Auth patch verification failed');
           fs.writeFileSync(file, html);
-          console.log('Room controls now send the selected room code; file bytes=' + Buffer.byteLength(html));
+          console.log('Explicit login now discards the old session and verifies submitted credentials.');
           NODE
       - name: Commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          git commit -m "Send room code when toggling room online status"
+          git commit -m "Require credentials on every explicit login"
           git push
