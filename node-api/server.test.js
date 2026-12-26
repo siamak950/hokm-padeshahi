@@ -42,6 +42,10 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(html,/\/ws\?token=/);
     assert.ok(html.includes("window.HOKM_API_BASE||location.origin"));
     assert.ok(html.includes("window.HOKM_WS_BASE"));
+    const engine=await (await import("node:fs/promises")).readFile(new URL("../backend/game-room.js",import.meta.url),"utf8");
+    assert.doesNotMatch(engine,/supabase\.co\/functions|workers\.dev/);
+    assert.match(engine,/INTERNAL_API.*api\/me/);
+    assert.match(source,/api\/me.*api\/verify.*api\/wallet/);
     const source=await (await import("node:fs/promises")).readFile(new URL("./server.js",import.meta.url),"utf8");
     assert.ok(source.includes("const sessionGuard=setInterval(async()=>"));
     assert.ok(source.includes("clearInterval(sessionGuard)"));
