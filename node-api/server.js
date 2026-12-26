@@ -1,6 +1,11 @@
 import http from "node:http";
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+import {mkdir,readFile,writeFile,rename} from "node:fs/promises";
 import {createHash,randomBytes,pbkdf2Sync,timingSafeEqual,createHmac} from "node:crypto";
+import {WebSocketServer,WebSocket} from "ws";
 import {createClient} from "@supabase/supabase-js";
+import {makeEngine} from "../backend/game-room.js";
 const PORT=Number(process.env.PORT||3000);
 const SUPABASE_URL=process.env.SUPABASE_URL||"https://cfycepzmzvhytplqrnkn.supabase.co";
 const KEY=process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -17,15 +22,18 @@ async function read(req){let a=[],n=0;for await(const c of req){n+=c.length;if(n
 async function limited(req,path,username=""){const action=path.endsWith("login")?"login":"register",ip=String(req.socket.remoteAddress||"unknown");for(const [scope,value,limit] of [[action+"_ip",ip,20],[action+"_user",username,8]]){const {data,error}=await db.rpc("hokm_check_auth_rate_limit",{p_scope:scope,p_bucket_hash:hash(scope+":"+value),p_limit:limit,p_window_seconds:900});if(error)throw error;const row=Array.isArray(data)?data[0]:data;if(!row?.allowed)return true}return false}
 const passHash=p=>{const s=randomBytes(16);return s.toString("hex")+":"+pbkdf2Sync(p,s,150000,32,"sha256").toString("hex")};
 function passOK(p,v){const [s,h]=String(v||"").split(":");if(!/^[a-f0-9]{32}$/.test(s||"")||!/^[a-f0-9]{64}$/.test(h||""))return false;return timingSafeEqual(pbkdf2Sync(p,Buffer.from(s,"hex"),150000,32,"sha256"),Buffer.from(h,"hex"))}
-async function auth(req){const token=(req.headers.authorization||"").replace(/^Bearer\s+/i,"");if(!/^[a-f0-9]{64}$/.test(token))return null;
-const {data:s}=await db.from("hokm_sessions").select("user_id,expires_at").eq("token_hash",hash(token)).maybeSingle();if(!s||Number(s.expires_at)<Date.now())return null;
-const {data:u}=await db.from("hokm_users").select("id,username,display_name,role,level,banned").eq("id",s.user_id).maybeSingle();if(!u||u.banned)return null;
-const {data:w}=await db.from("hokm_wallets").select("balance").eq("user_id",u.id).maybeSingle();return {...u,balance:Number(w?.balance||0),token}}
+async function authToken(token){if(!/^[a-f0-9]{64}$/.test(String(token||"")))return null;
+const {data:s,error:se}=await db.from("hokm_sessions").select("user_id,expires_at").eq("token_hash",hash(token)).maybeSingle();if(se||!s||Number(s.expires_at)<Date.now())return null;
+const {data:u,error:ue}=await db.from("hokm_users").select("id,username,display_name,role,level,banned").eq("id",s.user_id).maybeSingle();if(ue||!u||u.banned)return null;
+const {data:w,error:we}=await db.from("hokm_wallets").select("balance").eq("user_id",u.id).maybeSingle();if(we)return null;return {...u,balance:Number(w?.balance||0),token}}
+async function auth(req){return authToken((req.headers.authorization||"").replace(/^Bearer\\s+/i,""))}
 async function main(req,res){const requestOrigin=req.headers.origin||"",origin=requestOrigin||"*",ok=!requestOrigin||origins.includes("*")||origins.includes(requestOrigin);
 if(req.method==="OPTIONS"){res.writeHead(204,{...cors,"access-control-allow-origin":ok?origin:"null"});return res.end()}
 if(!ok)return send(res,403,{error:"origin_not_allowed"},"null");
 const path=new URL(req.url,"http://localhost").pathname.replace(/\/+$/,"")||"/";
-if(req.method==="GET"&&(path==="/"||path==="/health"))return send(res,200,{ok:true,service:"hokm-padeshahi-node-api",runtime:process.version},origin);
+if(req.method==="GET"&&path==="/health")return send(res,200,{ok:true,service:"hokm-padeshahi-node-api",runtime:process.version,realtime:!!engine},origin);
+if(req.method==="GET"&&path==="/ws")return send(res,426,{error:"websocket_upgrade_required"},origin);
+if(req.method==="GET"&&(path==="/"||path==="/index.html")){const file=await readFile(pathnameIndex);let html=file.toString("utf8");const a=html.indexOf('<script>window.hkSrv=(()=>{'),b=a>=0?html.indexOf("</script>",a):-1;if(a>=0&&b>a)html=html.slice(0,a)+html.slice(b+9);const c=html.indexOf("// اتصال ساختگی به‌جای WebSocket"),d=c>=0?html.indexOf("</script>",c):-1;if(c>=0&&d>c)html=html.slice(0,c)+html.slice(d+9);html=html.replace("const SERVER_URL = '';","const SERVER_URL = (location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?token=';");html=html.replace("const HK_API='https://hokm-padeshahi-api.afshino950.workers.dev';window.HK_API=HK_API;","const HK_API=window.HOKM_API_BASE||location.origin;window.HK_API=HK_API;");html=html.replace("new WebSocket('wss://hokm-padeshahi-api.afshino950.workers.dev/ws?token='+encodeURIComponent(token()))","new WebSocket((window.HOKM_WS_BASE||((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?token='))+encodeURIComponent(token()))");if(html.includes("workers.dev")||html.includes("window.hkSrv=(()=>{")||html.includes("اتصال ساختگی به‌جای WebSocket"))return send(res,500,{error:"legacy_runtime_patch_failed"},origin);res.writeHead(200,{...cors,"access-control-allow-origin":origin,"vary":"Origin","content-type":"text/html; charset=utf-8","cache-control":"no-store"});return res.end(html)}
 if(req.method==="GET"&&path==="/ping")return send(res,200,{ok:true,service:"hokm-padeshahi-node-api"},origin);
 if(!["GET","POST"].includes(req.method))return send(res,405,{error:"method_not_allowed"},origin);
 let input={},raw="";if(req.method==="POST"){const chunks=[];let n=0;for await(const c of req){n+=c.length;if(n>1048576)return send(res,413,{error:"payload_too_large"},origin);chunks.push(c)}raw=Buffer.concat(chunks).toString();try{input=raw?JSON.parse(raw):{}}catch{return send(res,400,{error:"invalid_json"},origin)}}
@@ -33,6 +41,16 @@ const out=(s,d)=>send(res,s,d,origin);
 try{
 if(path==="/api/register"&&req.method==="POST"){const username=clean(input.username,24).toLowerCase(),password=String(input.password||"");if(await limited(req,path,username))return out(429,{error:"too_many_requests"});if(!/^[a-z0-9_]{3,24}$/.test(username)||password.length<10||password.length>128)return out(400,{error:"نام کاربری باید ۳ تا ۲۴ نویسه و رمز حداقل ۱۰ نویسه باشد"});const {error}=await db.rpc("hokm_register_user",{p_id:rand(16),p_username:username,p_display_name:clean(input.displayName||username,32),p_password_hash:passHash(password)});return error?out(error.code==="23505"?409:400,{error:error.code==="23505"?"این نام کاربری قبلاً ثبت شده است":"ثبت‌نام انجام نشد"}):out(201,{ok:true,initialCoins:1000})}
 if(path==="/api/login"&&req.method==="POST"){const username=clean(input.username,24).toLowerCase();if(await limited(req,path,username))return out(429,{error:"too_many_requests"});const {data:u}=await db.from("hokm_users").select("id,password_hash,banned").eq("username",username).maybeSingle();if(!u||u.banned||!passOK(String(input.password||""),u.password_hash))return out(401,{error:"نام کاربری یا رمز عبور نادرست است"});const token=rand(),expiresAt=Date.now()+2592000000;const {error}=await db.from("hokm_sessions").insert({token_hash:hash(token),user_id:u.id,expires_at:expiresAt});return error?out(500,{error:"ساخت نشست ناموفق بود"}):out(200,{ok:true,token,expiresAt})}
+if(["/internal/reserve-fees","/internal/transfer","/internal/refund","/internal/payout"].includes(path)&&req.method==="POST"){
+const sig=req.headers["x-game-signature"]||"",expected=INTERNAL?createHmac("sha256",INTERNAL).update(raw).digest("hex"):"";
+if(!INTERNAL||!/^[a-f0-9]{64}$/i.test(sig)||!timingSafeEqual(Buffer.from(sig.toLowerCase()),Buffer.from(expected.toLowerCase())))return out(403,{error:"unauthorized_game_server"});
+if(!Number.isFinite(input.ts)||Math.abs(Date.now()-input.ts)>60000)return out(401,{error:"expired_event"});
+let rpc,args;
+if(path==="/internal/reserve-fees"){if(!Array.isArray(input.events)||input.events.length<1||input.events.length>4)return out(400,{error:"invalid_fee_batch"});rpc="hokm_reserve_game_fees";args={p_events:input.events}}
+if(path==="/internal/refund"){if(!Array.isArray(input.events)||input.events.length<1||input.events.length>4)return out(400,{error:"invalid_refund_batch"});rpc="hokm_apply_refund_batch";args={p_events:input.events}}
+if(path==="/internal/payout"){if(!Array.isArray(input.events)||input.events.length>4)return out(400,{error:"invalid_payout_batch"});if(!input.events.length)return out(200,{ok:true,duplicate:false,balances:{}});rpc="hokm_apply_payout_batch";args={p_events:input.events}}
+if(path==="/internal/transfer"){if(typeof input.transferId!=="string"||typeof input.senderId!=="string"||typeof input.recipientId!=="string"||!Number.isSafeInteger(input.amount)||input.amount<1||input.amount>100000000)return out(400,{error:"invalid_coin_transfer"});rpc="hokm_transfer_coins";args={p_transfer_id:input.transferId,p_sender_id:input.senderId,p_recipient_id:input.recipientId,p_amount:input.amount}}
+const {data,error}=await db.rpc(rpc,args);return error?out(400,{error:"internal_transaction_rejected"}):out(200,data)}
 if((path==="/internal/game-event"||path==="/internal/match-record")&&req.method==="POST"){const sig=req.headers["x-game-signature"]||"",expected=INTERNAL?createHmac("sha256",INTERNAL).update(raw).digest("hex"):"";if(!INTERNAL||!/^[a-f0-9]{64}$/.test(sig)||!timingSafeEqual(Buffer.from(sig),Buffer.from(expected)))return out(403,{error:"unauthorized_game_server"});if(!Number.isFinite(input.ts)||Math.abs(Date.now()-input.ts)>60000)return out(401,{error:"expired_event"});
 if(path.endsWith("game-event")){const {data,error}=await db.rpc("hokm_apply_game_event",{p_event_id:input.eventId,p_user_id:input.userId,p_amount:input.amount||0,p_kind:input.kind||"game_event",p_reason:input.reason||"رویداد بازی",p_level_delta:input.levelDelta||0});return error?out(400,{error:"game_event_rejected"}):out(200,data)}
 if(typeof input.matchId!=="string"||!Array.isArray(input.players)||input.players.length!==4||![0,1].includes(input.winnerTeam))return out(400,{error:"invalid_match_event"});const seats=new Set(input.players.map(p=>p.seat));if(seats.size!==4||![0,1,2,3].every(x=>seats.has(x))||input.players.some(p=>![0,1].includes(p.team)||p.team!==p.seat%2||typeof p.is_bot!=="boolean"))return out(400,{error:"invalid_match_players"});const {data,error}=await db.rpc("hokm_record_match",{p_match_id:input.matchId,p_room_code:clean(input.roomCode,16).toUpperCase(),p_winner_team:input.winnerTeam,p_result:input.result||{},p_players:input.players.map(p=>({user_id:p.is_bot?null:clean(p.user_id,80),seat:p.seat,team:p.team,score:Number(p.score)||0,is_bot:p.is_bot}))});return error?out(400,{error:"match_record_rejected"}):out(200,data)}
@@ -52,5 +70,21 @@ if(path==="/api/chat-record"&&req.method==="POST"){if(!u)return out(401,{error:"
 return out(404,{error:"not_found"});
 }catch(e){console.error("request_failed",path,String(e));return out(e.status||500,{error:e.status?e.message:"خطای داخلی سرویس"})}}
 async function bootstrap(){if(!INTERNAL){const {data,error}=await db.from("hokm_service_settings").select("value").eq("key","internal_game_key").single();if(error||!/^[a-f0-9]{64}$/i.test(data?.value?.key||""))throw Error("A valid internal_game_key must be configured in Supabase");INTERNAL=data.value.key}if(!/^[a-f0-9]{64}$/i.test(INTERNAL))throw Error("HOKM_INTERNAL_KEY must be 64 hexadecimal characters");const {error}=await db.from("hokm_service_settings").select("key").eq("key","internal_game_key").single();if(error)throw Error("Supabase service connection check failed: "+error.message)}
+const pathnameIndex=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..","index.html");
+const stateFile=path.resolve(process.env.HOKM_STATE_FILE||path.join(path.dirname(fileURLToPath(import.meta.url)),"data","hub_snapshot.json"));
 const server=http.createServer((req,res)=>main(req,res).catch(e=>{console.error("request_failed",String(e));if(!res.headersSent)send(res,500,{error:"internal_error"});else res.destroy()}));
-bootstrap().then(()=>server.listen(PORT,"0.0.0.0",()=>console.log("Hokm Padeshahi Node API listening on "+PORT))).catch(e=>{console.error("startup_failed",String(e));process.exit(1)});
+const wss=new WebSocketServer({noServer:true,maxPayload:300000,perMessageDeflate:false});
+let engine;
+async function initRealtime(){
+ let state={};try{state=JSON.parse(await readFile(stateFile,"utf8"))}catch(e){if(e.code!=="ENOENT")throw e}
+ let writeQueue=Promise.resolve();
+ const storage={async get(k){return state[k]},async put(k,v){state[k]=v;writeQueue=writeQueue.then(async()=>{await mkdir(path.dirname(stateFile),{recursive:true});const tmp=stateFile+".tmp";await writeFile(tmp,JSON.stringify(state),"utf8");await rename(tmp,stateFile)});return writeQueue}};
+ const runtimeEnv={...process.env,HOKM_INTERNAL_KEY:INTERNAL,HOKM_NODE_API_URL:process.env.HOKM_NODE_API_URL||"http://127.0.0.1:"+PORT};
+ engine=makeEngine(runtimeEnv,storage,state.hub_snapshot||{});engine.resume();
+}
+server.on("upgrade",(req,socket,head)=>{(async()=>{const u=new URL(req.url,"http://localhost");if(u.pathname!=="/ws"){socket.write("HTTP/1.1 404 Not Found\\r\\nConnection: close\\r\\n\\r\\n");socket.destroy();return}
+const token=u.searchParams.get("token")||"",user=await authToken(token);if(!user){socket.write("HTTP/1.1 401 Unauthorized\\r\\nConnection: close\\r\\n\\r\\n");socket.destroy();return}
+wss.handleUpgrade(req,socket,head,ws=>{const c={id:null,user,token,authCheckedAt:Date.now(),sock:{destroyed:false,destroy(){if(this.destroyed)return;this.destroyed=true;try{ws.close(4001,"session replaced")}catch{ws.terminate()}}},deliver(data){if(ws.readyState===WebSocket.OPEN)ws.send(data)}};
+ws.on("message",data=>{try{const m=JSON.parse(data.toString());if(!m||typeof m!=="object"||Array.isArray(m))throw Error("invalid_message");Promise.resolve(engine.handle(c,m)).catch(e=>{console.error("game_message_failed",String(e));c.sock.destroy()})}catch{c.sock.destroy()}});
+ws.on("close",()=>{c.sock.destroyed=true;engine.close(c)});ws.on("error",()=>{c.sock.destroyed=true;engine.close(c)});});})().catch(e=>{console.error("websocket_upgrade_failed",String(e));try{socket.write("HTTP/1.1 503 Service Unavailable\\r\\nConnection: close\\r\\n\\r\\n")}catch{}socket.destroy()})});
+bootstrap().then(initRealtime).then(()=>server.listen(PORT,"0.0.0.0",()=>console.log("Hokm Padeshahi Node API and WebSocket listening on "+PORT))).catch(e=>{console.error("startup_failed",String(e));process.exit(1)});
