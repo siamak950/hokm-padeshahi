@@ -75,6 +75,9 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(engine.includes("scheduleReconnectExpiry"),"disconnected players must retain their seats during a reconnect grace period");
     assert.ok(engine.includes("clearReconnect(c.id)"),"successful reconnect must cancel seat expiry");
     assert.ok(engine.includes("const resumed=where.get(c.id)"),"hello must restore the existing room state");
+    const closeHandler=engine.match(/function close\(c\)\{([\s\S]*?)\n function resume\(/)?.[1]||"";
+    assert.ok(closeHandler.includes("scheduleReconnectExpiry(c.id,T,60000)"),"disconnect must keep the seat for the reconnect grace period");
+    assert.doesNotMatch(closeHandler,/later\(T,800,\(\)=>auto\(T,i\)\)/,"disconnect must not immediately skip the disconnected player turn");
     assert.match(await (await import("node:fs/promises")).readFile(new URL("./server.js",import.meta.url),"utf8"),/api\/me.*api\/verify.*api\/wallet/);
     const source=await (await import("node:fs/promises")).readFile(new URL("./server.js",import.meta.url),"utf8");
     assert.ok(source.includes("const sessionGuard=setInterval(async()=>"));
