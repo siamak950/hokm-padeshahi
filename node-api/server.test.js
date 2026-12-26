@@ -77,6 +77,9 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(engine.includes("m.t==='rq'")&&engine.includes("m.t==='ra'"),"room fee requests must be handled server-side");
     assert.ok(engine.includes("m.t==='rs'"),"manager seat assignment must be handled server-side");
     assert.ok(engine.includes("m.t==='rinv'"),"room invitations must be handled server-side");
+    assert.ok(engine.includes("m.t==='rcup'")&&engine.includes("m.t==='rcm'"),"room tournament creation and match start must be handled server-side");
+    assert.ok(engine.includes("completeCupMatch"),"tournament winners must advance server-side");
+    assert.ok(engine.includes("m.t==='rstop'"),"manager stop must use the server-side refund path");
     assert.ok(engine.includes("saved[code]?.rules?.private"),"private rooms must enforce invitation access");
     assert.match(engine,/INTERNAL_API.*api\/me/);
     assert.ok(engine.includes("for(const T of tables.values())for(const seat of T.seats||[])"),"room indexes must be rebuilt from recovered snapshots");
