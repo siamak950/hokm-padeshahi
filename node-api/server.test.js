@@ -56,7 +56,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.equal(body.realtime,true);
     const page=await fetch(`http://127.0.0.1:${port}/`);
     const html=await page.text();
-    assert.equal(page.status,200,`Node page returned HTTP ${page.status}: ${html}`);
+    assert.equal(page.status,200,`Node page returned HTTP ${page.status}: ${html}; server stderr: ${childError}`);
     assert.match(html,/<html/i);
     assert.match(html,/hkLeaderboardPanel/);
     assert.match(html,/api\/leaderboard/);
