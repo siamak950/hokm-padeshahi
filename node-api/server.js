@@ -89,9 +89,9 @@ async function initRealtime(){
  const runtimeEnv={...process.env,HOKM_INTERNAL_KEY:INTERNAL,HOKM_NODE_API_URL:process.env.HOKM_NODE_API_URL||"http://127.0.0.1:"+PORT};
  engine=makeEngine(runtimeEnv,storage,state.hub_snapshot||{});engine.resume();
 }
-server.on("upgrade",(req,socket,head)=>{const peerIp=req.socket.remoteAddress||"unknown";if(!wsAdmission(peerIp)){socket.write("HTTP/1.1 429 Too Many Requests\\r\\nConnection: close\\r\\n\\r\\n");socket.destroy();return}(async()=>{const u=new URL(req.url,"http://localhost");if(u.pathname!=="/ws"){wsRelease(peerIp);socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");socket.destroy();return}
-const wsOrigin=req.headers.origin||"";if(wsOrigin&&!origins.includes("*")&&!origins.includes(wsOrigin)){socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");socket.destroy();return}
-const token=u.searchParams.get("token")||"",user=await authToken(token);if(!user){socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");socket.destroy();return}
+server.on("upgrade",(req,socket,head)=>{const peerIp=req.socket.remoteAddress||"unknown";if(!wsAdmission(peerIp)){socket.write("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");socket.destroy();return}(async()=>{const u=new URL(req.url,"http://localhost");if(u.pathname!=="/ws"){wsRelease(peerIp);socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");socket.destroy();return}
+const wsOrigin=req.headers.origin||"";if(wsOrigin&&!origins.includes("*")&&!origins.includes(wsOrigin)){wsRelease(peerIp);socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");socket.destroy();return}
+const token=u.searchParams.get("token")||"",user=await authToken(token);if(!user){wsRelease(peerIp);socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");socket.destroy();return}
 wss.handleUpgrade(req,socket,head,ws=>{const c={id:null,user,token,authCheckedAt:Date.now(),ping:0,sock:{destroyed:false,destroy(){if(this.destroyed)return;this.destroyed=true;try{ws.close(4001,"session replaced")}catch{ws.terminate()}}},deliver(data){if(ws.readyState===WebSocket.OPEN)ws.send(data)}};
 let pingAt=0,lastPongAt=Date.now(),messageWindow=Date.now(),messageCount=0;
 const heartbeat=setInterval(()=>{if(ws.readyState!==WebSocket.OPEN)return;if(Date.now()-lastPongAt>60000){ws.terminate();return}pingAt=Date.now();ws.ping()},20000);
