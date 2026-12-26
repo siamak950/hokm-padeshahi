@@ -90,7 +90,8 @@ export async function handleNodeAuth(req,env,path) {
       try {
         await rpc(env,"hokm_register_user",{p_id:id,p_username:username,p_display_name:clean(body.displayName||username,32),p_password_hash:passwordHash});
       } catch(e) {
-        return out({error:e.code==="23505"?"این نام کاربری قبلاً ثبت شده است":"ثبت‌نام انجام نشد"},409);
+        if(e.code==="23505") return out({error:"این نام کاربری قبلاً ثبت شده است"},409);
+        throw e;
       }
       return out({ok:true,initialCoins:1000},201);
     }
