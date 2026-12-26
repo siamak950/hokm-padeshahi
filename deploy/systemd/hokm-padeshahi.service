@@ -1,0 +1,26 @@
+[Unit]
+Description=Hokm Padeshahi Node.js API and WebSocket game server
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hokm-padeshahi
+Group=hokm-padeshahi
+WorkingDirectory=/opt/hokm-padeshahi/node-api
+Environment=NODE_ENV=production
+Environment=PORT=3000
+EnvironmentFile=/etc/hokm-padeshahi.env
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+StateDirectory=hokm-padeshahi
+ReadWritePaths=/var/lib/hokm-padeshahi
+
+[Install]
+WantedBy=multi-user.target
