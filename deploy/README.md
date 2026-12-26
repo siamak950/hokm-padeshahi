@@ -73,9 +73,13 @@ curl -i https://YOUR_GAME_DOMAIN/health
 HOKM_TEST_URL=https://YOUR_GAME_DOMAIN node tests/websocket-smoke.mjs
 ```
 
-سپس تست مرورگر را با Playwright اجرا کنید:
+برای تست اختیاری رابط مرورگر، Playwright را در محیط توسعه نصب و Chromium را دریافت کنید:
 
 ```bash
+cd node-api
+npm install --no-save playwright
+npx playwright install chromium
+cd ..
 HOKM_TEST_URL=https://YOUR_GAME_DOMAIN node tests/browser-smoke.mjs
 ```
 
