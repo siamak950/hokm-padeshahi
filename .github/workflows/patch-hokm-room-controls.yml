@@ -23,10 +23,10 @@ jobs:
           const file = 'index.html';
           let html = fs.readFileSync(file, 'utf8');
           const oldAuth = "if(token){try{const r=await fetch(HK_API+'/api/me'";
-          const newAuth = "if(payload){localStorage.removeItem('hkSessionToken');token=''}\\n if(token){try{const r=await fetch(HK_API+'/api/me'";
+          const newAuth = "if(payload){localStorage.removeItem('hkSessionToken');token=''}\n if(token){try{const r=await fetch(HK_API+'/api/me'";
           if ((html.split(oldAuth).length - 1) !== 1) throw new Error('Expected exactly one auth token branch');
           html = html.replace(oldAuth, newAuth);
-          if (!html.includes("if(payload){localStorage.removeItem('hkSessionToken');token=''}\\n if(token){")) throw new Error('Auth patch verification failed');
+          if (!html.includes("if(payload){localStorage.removeItem('hkSessionToken');token=''}\n if(token){")) throw new Error('Auth patch verification failed');
           fs.writeFileSync(file, html);
           console.log('Explicit login now discards the old session and verifies submitted credentials.');
           NODE
