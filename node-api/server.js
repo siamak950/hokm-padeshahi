@@ -147,6 +147,11 @@ async function initRealtime(){
    if(error)throw Error("room_engine_lease_failed: "+error.message);
    return data;
   },
+  async rejectOrphanRoomAction(code,sequence,reason){
+   const {data,error}=await db.rpc("hokm_reject_orphan_room_action",{p_owner_token:runtimeOwner,p_room_code:code,p_action_row_id:sequence,p_reason:reason});
+   if(error||!data?.rejected)throw Error("orphan_room_action_rejection_failed: "+(error?.message||data?.reason||"not_rejected"));
+   return data;
+  },
   async commitRoomAction(code,sequence,runtimeSnapshot,roomState,result={}){
    const lease=await this.claimRoomEngine(code);
    if(!lease?.claimed)throw Error("room_engine_lease_not_owned");
