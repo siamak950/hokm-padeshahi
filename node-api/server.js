@@ -122,6 +122,10 @@ async function initRealtime(){
   async roomLeave(code,userId){
    const {error}=await db.rpc("hokm_room_leave",{p_room_code:code,p_user_id:userId});
    if(error)throw Error("room_membership_leave_failed: "+error.message);
+  },
+  async setRoomOpen(code,isOpen){
+   const {error}=await db.from("hokm_rooms").update({is_open:isOpen}).eq("code",code);
+   if(error)throw Error("room_open_state_update_failed: "+error.message);
   }
  };
  const runtimeEnv={...process.env,HOKM_INTERNAL_KEY:INTERNAL,HOKM_NODE_API_URL:process.env.HOKM_NODE_API_URL||"http://127.0.0.1:"+PORT};
