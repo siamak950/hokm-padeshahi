@@ -77,6 +77,9 @@
  const previousOnMessage=onMessage;onMessage=function(m){if(m?.t==='state'&&m.code)switchRoomLog(m.code);if(m?.t==='chat'&&(!Number.isInteger(m.seat)||m.seat<0)){try{addLog(m.name||'بازیکن',String(m.text||''))}catch(e){}return}return previousOnMessage(m)};
  const roomsNode=document.getElementById('rooms');if(roomsNode)new MutationObserver(()=>{if(!roomsNode.hidden)switchRoomLog('global')}).observe(roomsNode,{attributes:true,attributeFilter:['hidden']});
  switchRoomLog(currentRoom());
+ function addRoomChatButtons(root){if(!root)return;root.querySelectorAll('.or[data-i]').forEach(card=>{const p=card.querySelector('p');if(!p||p.querySelector('[data-roomchat]'))return;if(!p.querySelector('[data-c],[data-w]'))return;const b=document.createElement('button');b.type='button';b.dataset.w=card.dataset.i;b.dataset.roomchat='1';b.textContent='💬 چت';p.append(b)})}
+ const roomBox=document.getElementById('hkOpen');if(roomBox){new MutationObserver(()=>addRoomChatButtons(roomBox)).observe(roomBox,{childList:true,subtree:true});addRoomChatButtons(roomBox)}
+ const roomView=document.getElementById('rooms');if(roomView)new MutationObserver(()=>{const detail=document.getElementById('hkInfo');if(detail)addRoomChatButtons(detail)}).observe(roomView,{childList:true,subtree:true});
  setInterval(poll,12000);poll();
 })();
 </script>
