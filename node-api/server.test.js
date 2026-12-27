@@ -9,6 +9,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
   const rpcCalls=[];
   const payoutCalls=[];
   const runtimeData={};
+  const roomActionRows=new Map();
   let runtimeOwner="",runtimeLeaseUntil=0,runtimeRevision=0;
   let holdNextPayout=false,releasePayout;
   const payoutHeld=new Promise(resolve=>{releasePayout=resolve});
@@ -18,6 +19,18 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     req.on("end",()=>{
       const call={url:req.url,body:body?JSON.parse(body):{}};
       if(req.url?.includes("/rpc/"))rpcCalls.push(call);
+      if(req.url?.endsWith("/rpc/hokm_submit_room_action")){
+        const p=call.body,key=[p.p_room_code,p.p_user_id,p.p_action_id].join(":");
+        const old=roomActionRows.get(key);
+        if(old&&(old.p_action_type!==p.p_action_type||JSON.stringify(old.p_payload)!==JSON.stringify(p.p_payload))){
+          res.writeHead(400,{"content-type":"application/json"});
+          return res.end(JSON.stringify({message:"ROOM_ACTION_ID_CONFLICT"}));
+        }
+        const sequence=old?.sequence||roomActionRows.size+1;
+        roomActionRows.set(key,{...p,sequence});
+        res.writeHead(200,{"content-type":"application/json"});
+        return res.end(JSON.stringify({ok:true,actionId:p.p_action_id,sequence,duplicate:!!old}));
+      }
       if(req.url?.endsWith("/rpc/hokm_room_join")){
         res.writeHead(200,{"content-type":"application/json"});
         return res.end(JSON.stringify({ok:true,seat:0,memberType:call.body.p_member_type}));
