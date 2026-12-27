@@ -321,6 +321,13 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.equal(matchResponse.status,200);
     const matchBody=await matchResponse.json();
     assert.deepEqual(matchBody,{ok:true,duplicate:false,leagueResult:{ok:true,duplicate:true,fixtureId:"fixture-1",handsPlayed:3,handsRequired:3,finished:true,winnerTeam:1}});
+    const duplicateMatchResponse=await fetch(`http://127.0.0.1:${port}/internal/match-record`,{method:"POST",headers:{"content-type":"application/json","x-game-signature":matchSig},body:matchRaw});
+    assert.equal(duplicateMatchResponse.status,200,"replayed match result must be handled idempotently");
+    const duplicateMatchRpc=rpcCalls.filter(x=>x.url.endsWith("/rpc/hokm_record_match")&&x.body.p_match_id==="test-match-001");
+    const duplicateLeagueRpc=rpcCalls.filter(x=>x.url.endsWith("/rpc/hokm_league_record_result")&&x.body.p_match_id==="test-match-001");
+    assert.equal(duplicateMatchRpc.length,2,"retry must reach the database idempotency guard with the same match ID");
+    assert.equal(duplicateLeagueRpc.length,2,"league fixture result retries must reach the database idempotency guard");
+    assert.ok(duplicateMatchRpc.every(x=>x.body.p_match_id==="test-match-001")&&duplicateLeagueRpc.every(x=>x.body.p_match_id==="test-match-001"),"match and league retries must retain the original stable ID");
     const matchRpc=rpcCalls.find(x=>x.url.endsWith("/rpc/hokm_record_match"));
     assert.ok(matchRpc,"match completion must call the persistent Supabase RPC");
     assert.equal(matchRpc.body.p_match_id,"test-match-001");
@@ -342,7 +349,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     child.kill("SIGTERM");
     await new Promise(resolve=>child.once("exit",resolve));
     const recoveryMatch={matchId:"recovered-match-001",roomCode:"RSM001",winnerTeam:0,result:{score:[7,3],rounds:9,kot:false},players:[0,1,2,3].map(seat=>({user_id:seat===0?"recovered-user":null,seat,team:seat%2,score:seat%2?3:7,is_bot:seat!==0}))};
-    runtimeData.hub_snapshot={accounts:{"recovered-user":{coins:950,level:1,name:"Recovered"}},saved:{},tables:[{code:"RSM001",seats:[{id:"recovered-user",name:"Recovered"},{bot:true,name:"Bot 1"},{bot:true,name:"Bot 2"},{bot:true,name:"Bot 3"}],G:{phase:"over",matchRecorded:false,matchRecordPending:false,matchEvent:recoveryMatch,score:[7,3],no:9,winner:0,result:{kot:false}}}]};
+    runtimeData.hub_snapshot={accounts:{"recovered-user":{coins:950,level:1,name:"Recovered"}},saved:{},tables:[{code:"RSM001",league:true,leagueFixtureId:"fixture-recovery-001",seats:[{id:"recovered-user",name:"Recovered"},{bot:true,name:"Bot 1"},{bot:true,name:"Bot 2"},{bot:true,name:"Bot 3"}],G:{phase:"over",matchRecorded:false,matchRecordPending:false,matchEvent:recoveryMatch,score:[7,3],no:9,winner:0,result:{kot:false}}}]};
     child=startApi();
     try {
       let restarted;
@@ -353,6 +360,11 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       assert.ok(recovered,"unfinished match record must be retried after restart");
       assert.equal(recovered.body.p_winner_team,0);
       assert.equal(recovered.body.p_players[0].user_id,"recovered-user");
+      const recoveredLeague=rpcCalls.find(x=>x.url.endsWith("/rpc/hokm_league_record_result")&&x.body.p_match_id==="recovered-match-001");
+      assert.ok(recoveredLeague,"league fixture result must be retried after a Node restart using the persisted match ID");
+      assert.equal(recoveredLeague.body.p_room_code,"RSM001");
+      assert.ok(rpcCalls.some(x=>x.url.startsWith("/rest/v1/hokm_league_fixtures")&&x.url.includes("RSM001")),"duplicate league result recovery must reload the persisted fixture status");
+
       child.kill("SIGTERM");
       await new Promise(resolve=>child.once("exit",resolve));
       const payoutEvent={eventId:"hokm_prize_recovery_seat_0",userId:"recovered-user",amount:50,kind:"game_prize",reason:"recovery test"};
