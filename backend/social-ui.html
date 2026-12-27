@@ -27,6 +27,10 @@
  async function req(path,method='GET',body){const h={Authorization:'Bearer '+token()};if(body!==undefined)h['Content-Type']='application/json';const r=await fetch(api()+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body)});const d=await r.json().catch(()=>({error:'پاسخ سرور نامعتبر است'}));if(!r.ok)throw Error(d.error||'درخواست ناموفق بود');return d}
  function currentRoom(){try{const gameCode=typeof S!=='undefined'?S?.code:'';const roomText=document.querySelector('#hkR .hd small')?.textContent||'';const roomCode=(roomText.match(/[A-Z0-9]{6,8}/i)||[])[0]||'';return String(gameCode||roomCode||new URLSearchParams(location.search).get('code')||'').toUpperCase()}catch(e){return''}}
  function currentPlayers(){try{return typeof S!=='undefined'&&Array.isArray(S?.players)?S.players:[]}catch(e){return[]}}
+ let activeLogRoom='global';
+ function switchRoomLog(roomCode){const key=String(roomCode||'global').toUpperCase();if(key===activeLogRoom)return;activeLogRoom=key;const log=document.getElementById('log');if(!log)return;log.innerHTML='';let entries=[];try{entries=JSON.parse(localStorage.getItem('hkRoomChat:'+key)||'[]')}catch(e){}entries.slice(-100).forEach(x=>{const d=document.createElement('div'),b=document.createElement('b');b.textContent=String(x[0]||'بازیکن')+': ';d.append(b,document.createTextNode(String(x[1]||'')));log.append(d)});log.scrollTop=1e6}
+ function saveRoomLog(who,text){const key=currentRoom()||activeLogRoom||'global';if(key!==activeLogRoom)switchRoomLog(key);let entries=[];try{entries=JSON.parse(localStorage.getItem('hkRoomChat:'+key)||'[]')}catch(e){}entries.push([String(who||'بازیکن'),String(text||'')]);entries=entries.slice(-100);try{localStorage.setItem('hkRoomChat:'+key,JSON.stringify(entries))}catch(e){}const log=document.getElementById('log');if(log){const d=document.createElement('div'),b=document.createElement('b');b.textContent=String(who||'بازیکن')+': ';d.append(b,document.createTextNode(String(text||'')));log.append(d);while(log.children.length>50)log.firstChild.remove();log.scrollTop=1e6}}
+
  async function toggleFollow(id){const d=await req('/api/follow','POST',{userId:id,action:'toggle'});await load();return d.following}
  async function sendInvite(id){const roomCode=currentRoom();if(!roomCode)throw Error('برای دعوت بازی ابتدا وارد اتاق شوید');await req('/api/invite','POST',{userId:id,roomCode});alert('دعوت بازی برای دنبال‌کننده ارسال شد.')}
  window.hkToggleFollow=async id=>{try{const yes=await toggleFollow(id);return yes}catch(e){alert(e.message);return false}};
@@ -62,7 +66,13 @@
  });
  button.onclick=()=>{panel.hidden=false;load().catch(e=>content.innerHTML='<div class="empty">'+esc(e.message)+'</div>');clearInterval(timer);timer=setInterval(()=>{load().catch(()=>{})},12000)};
  document.getElementById('hkSocialClose').onclick=()=>{panel.hidden=true;clearInterval(timer);timer=null};
- const previousOnMessage=onMessage;onMessage=function(m){if(m?.t==='chat'&&(!Number.isInteger(m.seat)||m.seat<0)){try{addLog(m.name||'بازیکن',String(m.text||''))}catch(e){}return}return previousOnMessage(m)};
+ const previousAddLog=addLog;addLog=(who,text)=>saveRoomLog(who,text);
+ const roomApi=window.hkRoom;
+ if(roomApi?.show){const oldShow=roomApi.show.bind(roomApi);roomApi.show=(m,send)=>{oldShow(m,send);switchRoomLog(m?.code)}}
+ if(roomApi?.rout){const oldRout=roomApi.rout.bind(roomApi);roomApi.rout=m=>{oldRout(m);switchRoomLog('global')}}
+ const previousOnMessage=onMessage;onMessage=function(m){if(m?.t==='state'&&m.code)switchRoomLog(m.code);if(m?.t==='chat'&&(!Number.isInteger(m.seat)||m.seat<0)){try{addLog(m.name||'بازیکن',String(m.text||''))}catch(e){}return}return previousOnMessage(m)};
+ const roomsNode=document.getElementById('rooms');if(roomsNode)new MutationObserver(()=>{if(!roomsNode.hidden)switchRoomLog('global')}).observe(roomsNode,{attributes:true,attributeFilter:['hidden']});
+ switchRoomLog(currentRoom());
  setInterval(poll,12000);poll();
 })();
 </script>
