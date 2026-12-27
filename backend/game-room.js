@@ -12,9 +12,9 @@ const tables=new Map((snapshot.tables||[]).map(t=>[t.code,t])),where=new Map(),o
 for(const T of tables.values()){T.chestLoaded=false;T.chestLoading=false}
  for(const T of tables.values())for(const seat of T.seats||[])if(seat&&!seat.bot&&seat.id){if(where.has(seat.id))throw Error('duplicate_player_seat_in_snapshot');where.set(seat.id,T)}
 for(const T of tables.values()){T.watch=new Set();T.seats.forEach(s=>{if(s&&!s.bot)accounts[s.id] ||= {coins:0,level:1,name:s.name}})}
-let saveTimer=null,durableBusy=0,deferredPersist=false;const ledgerQueues=new Map();
+let saveTimer=null,durableBusy=0,deferredPersist=false,persistFailures=0,persistWrite=Promise.resolve();const ledgerQueues=new Map();
 const DURABLE_TYPES=new Set(['ready','start','vote','chat','pm','coinreq','report','trump','play']);
-const persist=()=>{if(durableBusy){deferredPersist=true;return}if(saveTimer)return;saveTimer=setTimeout(()=>{saveTimer=null;storage.put('hub_snapshot',{accounts,saved,tables:[...tables.values()].map(T=>({...T,watch:undefined,timer:undefined,fill:undefined}))}).catch(()=>{})},120)};
+const persist=()=>{if(durableBusy){deferredPersist=true;return}if(saveTimer)return;saveTimer=setTimeout(()=>{saveTimer=null;if(durableBusy){deferredPersist=true;return}persistWrite=persistWrite.catch(()=>{}).then(()=>storage.put('hub_snapshot',makeSnapshot())).then(()=>{persistFailures=0}).catch(e=>{persistFailures++;console.error('snapshot_persist_failed; retrying',String(e));if(!saveTimer)saveTimer=setTimeout(()=>{saveTimer=null;persist()},Math.min(30000,500*2**Math.min(persistFailures,6)))})},120)};
 const keep=()=>persist();
 const record=(id,amount,kind,reason,levelDelta=0)=>{
  const eventId=hexBytes(16);
@@ -176,7 +176,7 @@ function resume(){for(const T of tables.values()){for(const seat of T.seats)if(s
 const makeSnapshot=()=>({accounts,saved,tables:[...tables.values()].map(T=>({...T,watch:undefined,timer:undefined,fill:undefined}))});
 const beginDurableAction=()=>{durableBusy++;if(saveTimer){clearTimeout(saveTimer);saveTimer=null;deferredPersist=true}};
 const endDurableAction=committed=>{durableBusy=Math.max(0,durableBusy-1);if(!durableBusy&&deferredPersist&&committed){deferredPersist=false;persist()}};
-const flush=()=>{if(durableBusy){deferredPersist=true;return Promise.resolve()};clearTimeout(saveTimer);saveTimer=null;return storage.put('hub_snapshot',makeSnapshot())};
+const flush=()=>{if(durableBusy){deferredPersist=true;return Promise.resolve()};clearTimeout(saveTimer);saveTimer=null;persistWrite=persistWrite.catch(()=>{}).then(()=>storage.put('hub_snapshot',makeSnapshot()));return persistWrite};
 const claimRoomForClient=async(userId)=>{const T=where.get(userId);if(!T)return true;const lease=await storage.claimRoomEngine(T.code);return !!lease?.claimed};
 const commitAction=(code,sequence,result={status:'applied'})=>{const T=tables.get(code);if(!T)throw Error('room_missing_during_action_commit');return storage.commitRoomAction(code,sequence,makeSnapshot(),{...T,watch:undefined,timer:undefined,fill:undefined},result)};
 const processMessage=async(c,m)=>{const durable=DURABLE_TYPES.has(m.t)||!!m.__durableReplay;if(durable){beginDurableAction();c.durableActionActive=true;c.durableActionRejected=false}let committed=false;try{await handle(c,m);if(m.__durableSequence)await commitAction(m.__durableRoom,m.__durableSequence,c.durableActionRejected?{status:'rejected',reason:'handler_returned_error'}:{status:'applied'});committed=true}finally{if(durable){c.durableActionActive=false;endDurableAction(committed)}}};
