@@ -152,6 +152,12 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(serverSource,/hokm_league_fixture_mark_started/,"the final league seat must atomically transition the fixture to playing");
     assert.match(serverSource,/scheduled_at/,"fixture entry must load the scheduled start time");
     assert.match(serverSource,/f\.status==="scheduled"&&f\.scheduled_at&&Date\.parse\(f\.scheduled_at\)>Date\.now\(\)/,"scheduled fixtures must reject early starts while already-playing fixtures remain joinable");
+
+    const leagueSafetyMigration=await (await import("node:fs/promises")).readFile(new URL("../supabase/migrations/20261228130000_prevent_premature_league_champion_payout.sql",import.meta.url),"utf8");
+    assert.match(leagueSafetyMigration,/status<>'finished'/,"postponed fixtures must block season completion and champion payout");
+    assert.match(leagueSafetyMigration,/hands_per_match%2=1/,"league match length must be odd to prevent tied hand counts");
+    assert.match(leagueSafetyMigration,/hands_required%2=1/,"persisted fixtures must reject even hand counts");
+    assert.match(leagueSafetyMigration,/p_hands%2=0/,"manager configuration must reject even hand counts");
     assert.match(serverSource,/if\(leagueSchedulerRunning\)return;leagueSchedulerRunning=true/,"the automatic league scheduler must never overlap its own interval runs");
     assert.match(serverSource,/finally\{leagueSchedulerRunning=false\}/,"the scheduler overlap guard must release after both success and failure");
     const engine=await (await import("node:fs/promises")).readFile(new URL("../backend/game-room.js",import.meta.url),"utf8");
