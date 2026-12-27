@@ -32,6 +32,9 @@ jobs:
       - name: Check Node API syntax
         run: node --check server.js
         working-directory: node-api
+      - name: Check inline browser scripts
+        run: node ../tests/check-inline-scripts.mjs
+        working-directory: node-api
       - name: Install dependencies
         run: npm install
         working-directory: node-api
