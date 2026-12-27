@@ -149,6 +149,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(html.includes("e.code===4001"),"client must stop retrying when the session is revoked");
     const engine=await (await import("node:fs/promises")).readFile(new URL("../backend/game-room.js",import.meta.url),"utf8");
     assert.ok(engine.includes("room_timer_failed")&&engine.includes("Promise.resolve().then(fn)"),"room timers must catch async failures and safely recover the affected room");
+    assert.ok(engine.includes("snapshot_persist_failed; retrying")&&engine.includes("persistFailures")&&engine.includes("persistWrite"),"transient snapshot storage failures must be logged and retried instead of silently discarded");
     assert.ok(engine.includes("spectator:true")&&engine.includes("seat:-1,name:c.name,text")&&engine.includes("length+watchers(W).size>=20"),"room chat must isolate spectators and enforce a twenty-member capacity");
     assert.ok(serverSource.includes("p_preferred_seat")&&engine.includes("membership?.seat"),"room joins must honor database-assigned team seats");
     assert.ok(engine.includes("ensureLeagueRoom")&&serverSource.includes("engine.ensureLeagueRoom"),"league room requests must recover persisted rooms idempotently after a Node restart");
