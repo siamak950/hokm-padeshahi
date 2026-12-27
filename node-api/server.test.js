@@ -152,6 +152,18 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(serverSource,/hokm_league_fixture_mark_started/,"the final league seat must atomically transition the fixture to playing");
     assert.match(serverSource,/scheduled_at/,"fixture entry must load the scheduled start time");
     assert.match(serverSource,/f\.status==="scheduled"&&f\.scheduled_at&&Date\.parse\(f\.scheduled_at\)>Date\.now\(\)/,"scheduled fixtures must reject early starts while already-playing fixtures remain joinable");
+    const leagueAdminMigration=await (await import("node:fs/promises")).readFile(new URL("../supabase/migrations/20261228143000_admin_resolve_postponed_league_fixtures.sql",import.meta.url),"utf8");
+    assert.match(serverSource,/\/api\/league\/admin\/resolve-fixture/,"postponed fixture resolution must use a dedicated Node API route");
+    assert.match(serverSource,/u\.role!=="admin"/,"only authenticated administrators may resolve postponed fixtures");
+    assert.match(serverSource,/hokm_league_admin_resolve_fixture/,"admin resolution must be committed through the audited database RPC");
+    assert.match(leagueAdminMigration,/hokm_league_fixture_admin_actions/,"every admin resolution must have an audit record");
+    assert.match(leagueAdminMigration,/status='postponed'/,"admin actions must only target postponed fixtures");
+    assert.match(leagueAdminMigration,/points=points\+case when id=winner_id then 3 else 0 end/,"a technical win must award exactly three league points");
+    assert.match(leagueAdminMigration,/hokm_league_payout_champion/,"the champion payout must be triggered only after all fixtures are resolved");
+    assert.match(html,/data-action="reschedule-fixture"/,"the admin UI must expose fixture rescheduling");
+    assert.match(html,/data-action="forfeit-home"/,"the admin UI must expose a home-team technical forfeit action");
+    assert.match(html,/data-action="forfeit-away"/,"the admin UI must expose an away-team technical forfeit action");
+
 
     const leagueSafetyMigration=await (await import("node:fs/promises")).readFile(new URL("../supabase/migrations/20261228130000_prevent_premature_league_champion_payout.sql",import.meta.url),"utf8");
     assert.match(leagueSafetyMigration,/status<>'finished'/,"postponed fixtures must block season completion and champion payout");
