@@ -151,6 +151,14 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(engine,/if\(T\.league&&i>=0\)\{T\.seats\[i\]\.away=true;push\(T\)\}/,"disconnected league players must be marked away without releasing their reserved seats");
     assert.match(engine,/if\(seat>=0\)resumed\.seats\[seat\]\.away=false/,"reconnected league players must regain online presence");
     assert.match(engine,/if\(seat&&!seat\.bot&&seat\.id&&!online\.has\(seat\.id\)\)\{seat\.away=true;scheduleReconnectExpiry\(seat\.id,T,60000\)\}/,"engine recovery must mark every disconnected human seat offline before resuming timers");
+    const dealRecovery=engine.slice(engine.indexOf("async function deal(T,hakem)"),engine.indexOf("async function deal(T,hakem)")+5000);
+    assert.ok(dealRecovery.includes("G.feeBatch ||= ")&&dealRecovery.indexOf("await storage.put('hub_snapshot'")<dealRecovery.indexOf("const settled=await reserveFees(G.feeBatch)"),"fee event IDs must be persisted before the server-side deduction request so restart retries reuse the same IDs");
+    assert.ok(dealRecovery.includes("G.botFeeBatch ||=")&&dealRecovery.indexOf("await storage.put('hub_snapshot'")<dealRecovery.indexOf("await applyBotLedger(G.botFeeBatch)"),"bot fee batch IDs must be persisted before applying bot ledger deductions");
+    const settlementRecovery=engine.slice(engine.indexOf("async function settleHand(T,team,kot)"),engine.indexOf("async function settleHand(T,team,kot)")+7000);
+    assert.ok(settlementRecovery.includes("G.settlementId='hokm_prize_'+hexBytes(16)")&&settlementRecovery.indexOf("await storage.put('hub_snapshot'")<settlementRecovery.indexOf("const paid=await applyPayouts(G.payoutBatch||[])"),"human prize event IDs and payout batch must be persisted before payout execution");
+    assert.ok(settlementRecovery.includes("G.botPayoutBatch=")&&settlementRecovery.indexOf("await storage.put('hub_snapshot'")<settlementRecovery.indexOf("await applyBotLedger(G.botPayoutBatch||[])"),"bot prize event IDs must be persisted before bot payout execution");
+    const refundRecovery=engine.slice(engine.indexOf("async function destroy(T)"),engine.indexOf("async function destroy(T)")+5000);
+    assert.ok(refundRecovery.includes("G.refundInfo={")&&refundRecovery.indexOf("await storage.put('hub_snapshot'")<refundRecovery.indexOf("const paid=await applyRefunds(G.refundInfo.events)"),"refund event IDs must be persisted before refund execution");
     assert.match(html,/s\.champion_team_id/,"completed league must identify its champion in the standings");
     assert.match(html,/payout_completed_at/,"completed league must show the persisted prize payout status");
     assert.match(html,/goals_against/,"league standings must apply the official goal-difference tie-break");
