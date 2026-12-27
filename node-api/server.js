@@ -83,7 +83,7 @@ if(path==="/api/league"&&req.method==="GET"){
  if(te||fe)return out(500,{error:"دریافت جدول لیگ ناموفق بود"});
  const ids=[...new Set((teams||[]).flatMap(t=>[t.captain_id,t.partner_id]))];
  const {data:players}=await db.from("hokm_users").select("id,username,display_name,avatar_url").in("id",ids.length?ids:[""]);
- return out(200,{season,teams:(teams||[]).map(t=>({...t,players:(players||[]).filter(p=>p.id===t.captain_id||p.id===t.partner_id)})),fixtures:fixtures||[],myTeam:(teams||[]).find(t=>t.captain_id===u.id||t.partner_id===u.id)||null});
+ return out(200,{season,teams:(teams||[]).map(t=>({...t,players:(players||[]).filter(p=>p.id===t.captain_id||p.id===t.partner_id)})),fixtures:fixtures||[],myTeam:(teams||[]).find(t=>t.captain_id===u.id||t.partner_id===u.id)||null,isAdmin:u.role==="admin"});
 }
 if(path==="/api/league/followers"&&req.method==="GET"){
  if(!u)return out(401,{error:"ورود لازم است"});
