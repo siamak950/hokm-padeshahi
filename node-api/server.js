@@ -285,9 +285,25 @@ async function initRealtime(){
   if(runtimeRenewing)return;
   runtimeRenewing=true;
   try{
-   const {data,error}=await db.rpc("hokm_runtime_renew",{p_owner_token:runtimeOwner,p_lease_seconds:30});
-   if(error||data!==true)throw Error(error?.message||"runtime_lease_not_renewed");
-   runtimeLeaseExpiresAt=Date.now()+30000;
+   let renewed=false,lastError=null;
+   for(let attempt=0;attempt<4&&Date.now()<runtimeLeaseExpiresAt-5000;attempt++){
+    let timeout;
+    try{
+     const result=await Promise.race([
+      db.rpc("hokm_runtime_renew",{p_owner_token:runtimeOwner,p_lease_seconds:30}),
+      new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error("runtime_lease_renew_timeout")),4000)})
+     ]);
+     clearTimeout(timeout);
+     if(result.error)throw Error(result.error.message);
+     if(result.data!==true)throw Error("runtime_lease_not_renewed");
+     runtimeLeaseExpiresAt=Date.now()+30000;renewed=true;break;
+    }catch(error){
+     clearTimeout(timeout);lastError=error;
+     if(String(error?.message||error)==="runtime_lease_not_renewed")break;
+     await new Promise(resolve=>setTimeout(resolve,1200));
+    }
+   }
+   if(!renewed)throw lastError||Error("runtime_lease_renew_deadline_reached");
   }catch(e){
    runtimeLeaseHealthy=false;
    console.error("runtime_lease_lost; stopping Node runtime",String(e));
