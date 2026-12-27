@@ -159,6 +159,8 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(engine.includes("createLeagueRoom")&&engine.includes("T.league")&&engine.includes("markLeagueFixtureStarted"),"league rooms must be registered in the live engine and start only after all players are ready");
     
     assert.ok(serverSource.includes("/internal/room-chest-deposit")&&serverSource.includes("hokm_deposit_room_chest"),"Node must expose the signed internal chest deposit route");
+    assert.ok(serverSource.includes("/internal/bot-ledger")&&serverSource.includes("hokm_apply_bot_ledger_batch")&&serverSource.includes("async applyBotLedger"),"bot ledger writes must be restricted to the signed Node server path");
+    assert.ok(engine.includes("botIdFor")&&engine.includes("bot_ledger_storage_unavailable"),"bot identities must remain stable across snapshots and ledger failures must fail closed");
     assert.ok(serverSource.includes("hokm_room_chests")&&serverSource.includes("hokm_deposit_room_chest"),"room chest read and deposit must use Supabase storage and RPC");
     assert.doesNotMatch(engine,/supabase\.co\/functions|workers\.dev/);
     assert.ok(engine.includes("m.t==='rq'")&&engine.includes("m.t==='ra'"),"room fee requests must be handled server-side");
@@ -167,8 +169,8 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(engine.includes("m.t==='rcup'")&&engine.includes("m.t==='rcm'"),"room tournament creation and match start must be handled server-side");
     assert.ok(engine.includes("completeCupMatch"),"tournament winners must advance server-side");
     assert.ok(engine.includes("m.t==='rstop'"),"manager stop must use the server-side refund path");
-    assert.ok(engine.includes("G.botFeeBatch=T.seats.map")&&engine.includes("botEvents:(G.botFeeBatch||[])")&&engine.includes("G.botRefundApplied"),"cancelled hands must refund only bots actually charged, exactly once across snapshot recovery");
-    assert.ok(engine.includes("G.refundInfo.refundId+'_bot_seat_'+item.seat"),"bot refund identifiers must derive from the persisted refund id");
+    assert.ok(engine.includes("G.botFeeBatch ||=")&&engine.includes("botEvents:(G.botFeeBatch||[])")&&engine.includes("G.botRefundApplied")&&engine.includes("applyBotLedger(G.refundInfo.botEvents||[])"),"bot fees and refunds must use durable idempotent ledger events");
+    assert.ok(engine.includes("refundId+'_bot_seat_'+item.seat")&&engine.includes("G.botPayoutBatch")&&engine.includes("applyBotLedger(G.botPayoutBatch||[])"),"bot refund and prize IDs must remain stable across process restarts");
     assert.ok(engine.includes("m.t==='rd'")&&engine.includes("depositRoomChest"),"manager chest deposits must use the secure Node path");
     assert.ok(engine.includes("syncRoomChest(T)"),"room chest balance must be restored from Supabase on lobby load");
     assert.ok(serverSource.includes('select("id,room_code,user_id,action_id,action_type,payload")'),"pending action replay must load the stable action id");
