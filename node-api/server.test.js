@@ -19,6 +19,10 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     req.on("end",()=>{
       const call={url:req.url,body:body?JSON.parse(body):{}};
       if(req.url?.includes("/rpc/"))rpcCalls.push(call);
+      if(req.url?.startsWith("/rest/v1/hokm_league_fixtures")&&req.method==="GET"){
+        res.writeHead(200,{"content-type":"application/json"});
+        return res.end(JSON.stringify({hands_played:3,hands_required:3,status:"finished",team0_hands_won:1,team1_hands_won:2}));
+      }
       if(req.url?.startsWith("/rest/v1/hokm_room_actions")&&req.method==="GET"){
         res.writeHead(200,{"content-type":"application/json"});
         return res.end(JSON.stringify([]));
@@ -97,7 +101,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
         return res.end(JSON.stringify({ok:true,duplicate:payoutCalls.length>1,balances}));
       }
       res.writeHead(200, {"content-type":"application/json"});
-      res.end(JSON.stringify(req.url?.endsWith("/rpc/hokm_record_match")?{ok:true,duplicate:false}:{value:{key:"a".repeat(64)},key:"internal_game_key"}));
+      res.end(JSON.stringify(req.url?.endsWith("/rpc/hokm_record_match")?{ok:true,duplicate:false}:req.url?.endsWith("/rpc/hokm_league_record_result")?{ok:true,duplicate:true,fixtureId:"fixture-1",handsPlayed:2}:{value:{key:"a".repeat(64)},key:"internal_game_key"}));
     });
   });
   await new Promise(resolve => db.listen(0,"127.0.0.1",resolve));
@@ -269,7 +273,8 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     const matchRaw=JSON.stringify(matchPayload),matchSig=createHmac("sha256",secret).update(matchRaw).digest("hex");
     const matchResponse=await fetch(`http://127.0.0.1:${port}/internal/match-record`,{method:"POST",headers:{"content-type":"application/json","x-game-signature":matchSig},body:matchRaw});
     assert.equal(matchResponse.status,200);
-    assert.deepEqual(await matchResponse.json(),{ok:true,duplicate:false});
+    const matchBody=await matchResponse.json();
+    assert.deepEqual(matchBody,{ok:true,duplicate:false,leagueResult:{ok:true,duplicate:true,fixtureId:"fixture-1",handsPlayed:3,handsRequired:3,finished:true,winnerTeam:1}});
     const matchRpc=rpcCalls.find(x=>x.url.endsWith("/rpc/hokm_record_match"));
     assert.ok(matchRpc,"match completion must call the persistent Supabase RPC");
     assert.equal(matchRpc.body.p_match_id,"test-match-001");
