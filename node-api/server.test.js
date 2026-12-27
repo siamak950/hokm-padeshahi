@@ -123,6 +123,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.equal(body.realtime,true);
     const page=await fetch(`http://127.0.0.1:${port}/`);
     const html=await page.text();
+    const serverSource=await (await import("node:fs/promises")).readFile(new URL("./server.js",import.meta.url),"utf8");
     assert.equal(page.status,200,`Node page returned HTTP ${page.status}: ${html}; server stderr: ${childError}`);
     assert.match(html,/<html/i);
     assert.match(html,/id="hkR"/,"reference room panel must be included in the Node-hosted page");
@@ -151,7 +152,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(engine.includes("spectator:true")&&engine.includes("seat:-1,name:c.name,text")&&engine.includes("length+watchers(W).size>=20"),"room chat must isolate spectators and enforce a twenty-member capacity");
     assert.ok(serverSource.includes("p_preferred_seat")&&engine.includes("membership?.seat"),"room joins must honor database-assigned team seats");
     assert.ok(engine.includes("createLeagueRoom")&&engine.includes("T.league")&&engine.includes("markLeagueFixtureStarted"),"league rooms must be registered in the live engine and start only after all players are ready");
-    const serverSource=await (await import("node:fs/promises")).readFile(new URL("./server.js",import.meta.url),"utf8");
+    
     assert.ok(serverSource.includes("/internal/room-chest-deposit")&&serverSource.includes("hokm_deposit_room_chest"),"Node must expose the signed internal chest deposit route");
     assert.ok(serverSource.includes("hokm_room_chests")&&serverSource.includes("hokm_deposit_room_chest"),"room chest read and deposit must use Supabase storage and RPC");
     assert.doesNotMatch(engine,/supabase\.co\/functions|workers\.dev/);
