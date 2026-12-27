@@ -133,10 +133,10 @@ if(path==="/api/invites/respond"&&req.method==="POST"){
  const {data:invite,error}=await db.from("hokm_player_invites").select("id,room_code,expires_at").eq("id",id).eq("recipient_id",u.id).eq("status","pending").maybeSingle();
  if(error||!invite)return out(404,{error:"دعوت پیدا نشد یا قبلاً پاسخ داده شده است"});
  if(Date.parse(invite.expires_at)<=Date.now()){await db.from("hokm_player_invites").update({status:"expired",responded_at:new Date().toISOString()}).eq("id",id);await engine?.revokeRoomInvite?.(invite.room_code,u.id);return out(410,{error:"مهلت دعوت تمام شده است"});}
- const {error:ue}=await db.from("hokm_player_invites").update({status:accept?"accepted":"declined",responded_at:new Date().toISOString()}).eq("id",id).eq("status","pending");
- if(ue)return out(500,{error:"ثبت پاسخ دعوت ناموفق بود"});
  try{if(accept){if(!engine?.inviteToRoom)throw Error("room_invite_engine_unavailable");await engine.inviteToRoom(invite.room_code,u.id,invite.expires_at)}else await engine?.revokeRoomInvite?.(invite.room_code,u.id)}
  catch(err){return out(409,{error:"اتاق دیگر برای این دعوت در دسترس نیست"})}
+ const {error:ue}=await db.from("hokm_player_invites").update({status:accept?"accepted":"declined",responded_at:new Date().toISOString()}).eq("id",id).eq("status","pending");
+ if(ue)return out(500,{error:"ثبت پاسخ دعوت ناموفق بود"});
  return out(200,{ok:true,accepted:accept,roomCode:accept?invite.room_code:null});
 }
 if(path==="/api/logout"&&req.method==="POST"){if(u)await db.from("hokm_sessions").delete().eq("token_hash",hash(u.token));return out(200,{ok:true})}
