@@ -70,6 +70,47 @@ if(path==="/api/admin/users"&&req.method==="GET"){const {data,error}=await db.fr
 if(path==="/api/admin/ledger"&&req.method==="GET"){const {data,error}=await db.from("hokm_coin_ledger").select("id,user_id,amount,balance_after,kind,reason,created_at").order("created_at",{ascending:false}).limit(100);return error?out(500,{error:"دریافت دفتر تراکنش ناموفق بود"}):out(200,{entries:data||[]})}
 if(path==="/api/admin/coins"&&req.method==="POST"){const id=clean(input.userId,64),amount=Math.trunc(Number(input.amount));if(!id||!Number.isSafeInteger(amount)||!amount||Math.abs(amount)>1e8)return out(400,{error:"مقادیر نامعتبر است"});const {data,error}=await db.rpc("hokm_apply_coin_delta",{p_user_id:id,p_amount:amount,p_kind:amount>0?"admin_credit":"admin_debit",p_reason:clean(input.reason||"تغییر توسط مدیر"),p_actor_id:u.id});return error?out(400,{error:"کاربر پیدا نشد یا موجودی کافی نیست"}):out(200,{ok:true,balance:data})}
 if(path==="/api/admin/user-status"&&req.method==="POST"){const id=clean(input.userId,64),banned=!!input.banned;if(!id)return out(400,{error:"شناسه کاربر لازم است"});const {error}=await db.from("hokm_users").update({banned}).eq("id",id);if(error)return out(400,{error:"تغییر وضعیت ناموفق بود"});if(banned)await db.from("hokm_sessions").delete().eq("user_id",id);return out(200,{ok:true,banned})}}
+
+if(path==="/api/league"&&req.method==="GET"){
+ if(!u)return out(401,{error:"ورود لازم است"});
+ const {data:season,error:se}=await db.from("hokm_league_seasons").select("id,name,status,max_teams,created_at,started_at").in("status",["registration","active"]).order("created_at",{ascending:false}).limit(1).maybeSingle();
+ if(se)return out(500,{error:"دریافت لیگ ناموفق بود"});
+ if(!season)return out(200,{season:null,teams:[],fixtures:[]});
+ const [{data:teams,error:te},{data:fixtures,error:fe}]=await Promise.all([
+  db.from("hokm_league_teams").select("id,captain_id,partner_id,team_name,logo_url,played,wins,draws,losses,goals_for,goals_against,points,created_at").eq("season_id",season.id).order("points",{ascending:false}).order("goals_for",{ascending:false}),
+  db.from("hokm_league_fixtures").select("id,round_no,leg,home_team,away_team,status,room_code,home_score,away_score,scheduled_at,finished_at").eq("season_id",season.id).order("round_no").limit(400)
+ ]);
+ if(te||fe)return out(500,{error:"دریافت جدول لیگ ناموفق بود"});
+ const ids=[...new Set((teams||[]).flatMap(t=>[t.captain_id,t.partner_id]))];
+ const {data:players}=await db.from("hokm_users").select("id,username,display_name,avatar_url").in("id",ids.length?ids:[""]);
+ return out(200,{season,teams:(teams||[]).map(t=>({...t,players:(players||[]).filter(p=>p.id===t.captain_id||p.id===t.partner_id)})),fixtures:fixtures||[],myTeam:(teams||[]).find(t=>t.captain_id===u.id||t.partner_id===u.id)||null});
+}
+if(path==="/api/league/followers"&&req.method==="GET"){
+ if(!u)return out(401,{error:"ورود لازم است"});
+ const {data:f,error}=await db.from("hokm_user_follows").select("follower_id").eq("following_id",u.id).limit(200);
+ if(error)return out(500,{error:"دریافت دنبال‌کنندگان ناموفق بود"});
+ const ids=(f||[]).map(x=>x.follower_id);
+ const {data:users,error:e}=await db.from("hokm_users").select("id,username,display_name,avatar_url,level").in("id",ids.length?ids:[""]).order("display_name");
+ return e?out(500,{error:"دریافت فهرست هم‌تیمی‌ها ناموفق بود"}):out(200,{followers:users||[]});
+}
+if(path==="/api/league/register"&&req.method==="POST"){
+ if(!u)return out(401,{error:"ورود لازم است"});
+ const {data,error}=await db.rpc("hokm_league_register_team",{p_captain:u.id,p_partner:clean(input.partnerId,64),p_name:clean(input.teamName,32),p_logo:input.logoUrl?String(input.logoUrl).slice(0,200000):null});
+ if(error){const m=String(error.message||"");const messages={LEAGUE_CLOSED:"ثبت‌نام لیگ بسته است",INVALID_TEAM:"ترکیب تیم نامعتبر است",PARTNER_MUST_FOLLOW_CAPTAIN:"هم‌تیمی باید شما را دنبال کرده باشد",INVALID_TEAM_NAME:"نام تیم باید ۲ تا ۳۲ نویسه باشد",INVALID_TEAM_LOGO:"تصویر تیم معتبر نیست",PLAYER_ALREADY_REGISTERED:"شما یا هم‌تیمی‌تان قبلاً در لیگ ثبت‌نام کرده‌اید",LEAGUE_FULL:"ظرفیت لیگ تکمیل شده است"};const code=Object.keys(messages).find(k=>m.includes(k));return out(400,{error:messages[code]||"ثبت تیم انجام نشد"})}
+ return out(201,{ok:true,...data});
+}
+if(path==="/api/league/team"&&req.method==="PATCH"){
+ if(!u)return out(401,{error:"ورود لازم است"});
+ const {data,error}=await db.rpc("hokm_league_update_team",{p_user:u.id,p_team:clean(input.teamId,64),p_name:clean(input.teamName,32)||null,p_logo:input.logoUrl===undefined?null:String(input.logoUrl).slice(0,200000)});
+ return error?out(400,{error:"ویرایش تیم فقط توسط سرپرست و پیش از شروع لیگ ممکن است"}):out(200,{ok:true,...data});
+}
+if(path==="/api/league/start"&&req.method==="POST"){
+ if(!u||u.role!=="admin")return out(403,{error:"شروع لیگ فقط با دسترسی مدیر ممکن است"});
+ const {data:season}=await db.from("hokm_league_seasons").select("id").eq("status","registration").maybeSingle();
+ if(!season)return out(400,{error:"فصل آماده شروع نیست"});
+ const {data,error}=await db.rpc("hokm_league_start",{p_season:season.id});
+ return error?out(400,{error:error.message.includes("LEAGUE_NEEDS_20_TEAMS")?"برای شروع باید ۲۰ تیم ثبت‌نام کرده باشند":"شروع لیگ ناموفق بود"}):out(200,{ok:true,...data});
+}
 if(path==="/api/leaderboard"&&req.method==="GET"){if(!u)return out(401,{error:"ورود لازم است"});const {data,error}=await db.rpc("hokm_get_leaderboard",{p_limit:50});return error?out(500,{error:"دریافت جدول رتبه‌بندی ناموفق بود"}):out(200,{entries:data||[]})}
 if(path==="/api/rooms"&&req.method==="GET"){if(!u)return out(401,{error:"ورود لازم است"});const {data:r,error}=await db.from("hokm_rooms").select("code,title,rules,is_open,is_private,state,updated_at,owner_id").eq("is_open",true).eq("is_private",false).order("updated_at",{ascending:false}).limit(50);if(error)return out(500,{error:"دریافت اتاق‌ها ناموفق بود"});const codes=(r||[]).map(x=>x.code),{data:m}=await db.from("hokm_room_members").select("room_code,member_type,seat").in("room_code",codes.length?codes:[""]);return out(200,{rooms:(r||[]).map(x=>({...x,players:(m||[]).filter(y=>y.room_code===x.code&&y.member_type==="player").length,spectators:(m||[]).filter(y=>y.room_code===x.code&&y.member_type==="spectator").length}))})}
 if(path==="/api/rooms/create"&&req.method==="POST"){if(!u)return out(401,{error:"ورود لازم است"});const title=clean(input.title||"اتاق حکم",40),code=rand(4).slice(0,6).toUpperCase();const {error}=await db.from("hokm_rooms").insert({code,owner_id:u.id,title,rules:input.rules&&typeof input.rules==="object"?input.rules:{},is_open:true,is_private:!!input.isPrivate,state:{phase:"waiting",version:1}});if(error)return out(400,{error:"ساخت اتاق ناموفق بود"});const {data,error:e}=await db.rpc("hokm_room_join",{p_room_code:code,p_user_id:u.id,p_member_type:"player"});if(e){await db.from("hokm_rooms").delete().eq("code",code);return out(500,{error:"ورود به اتاق ناموفق بود"})}return out(201,{ok:true,room:{code,title,...data}})}
