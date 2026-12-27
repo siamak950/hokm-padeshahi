@@ -160,7 +160,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     
     assert.ok(serverSource.includes("/internal/room-chest-deposit")&&serverSource.includes("hokm_deposit_room_chest"),"Node must expose the signed internal chest deposit route");
     assert.ok(serverSource.includes("/internal/bot-ledger")&&serverSource.includes("hokm_apply_bot_ledger_batch")&&serverSource.includes("async applyBotLedger"),"bot ledger writes must be restricted to the signed Node server path");
-    assert.ok(engine.includes("botIdFor")&&engine.includes("bot_ledger_storage_unavailable"),"bot identities must remain stable across snapshots and ledger failures must fail closed");
+    assert.ok(engine.includes("botIdFor")&&engine.includes("bot_ledger_storage_unavailable")&&engine.includes("return{seat,eventId,botId:s.botId"),"bot identities and seat references must remain stable across snapshots and ledger failures must fail closed");
     assert.ok(serverSource.includes("hokm_room_chests")&&serverSource.includes("hokm_deposit_room_chest"),"room chest read and deposit must use Supabase storage and RPC");
     assert.doesNotMatch(engine,/supabase\.co\/functions|workers\.dev/);
     assert.ok(engine.includes("m.t==='rq'")&&engine.includes("m.t==='ra'"),"room fee requests must be handled server-side");
