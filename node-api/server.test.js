@@ -141,6 +141,9 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(html,/hkLeaderboardPanel/);
     assert.match(html,/id="hkLeagueButton"/,"the league entry point must be present in the Node-hosted page");
     assert.match(html,/id="hkLeaguePanel"/,"the dedicated league panel must be injected");
+    assert.match(html,/s\.champion_team_id/,"completed league must identify its champion in the standings");
+    assert.match(html,/payout_completed_at/,"completed league must show the persisted prize payout status");
+    assert.match(html,/goals_against/,"league standings must apply the official goal-difference tie-break");
     assert.match(html,/id="hkSocialButton"/,"global player profile and follow controls must be injected");
     assert.match(html,/hkRoomChat:/,"room chat history must be stored under a room-specific key");
     assert.match(html,/btn\('seat','🪑 ورود به صندلی'\)/,"room chat members must be able to claim an empty lobby seat");
