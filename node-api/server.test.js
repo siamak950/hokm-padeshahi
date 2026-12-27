@@ -150,6 +150,10 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(serverSource,/ensureFixtureStarted=async\(roomCode\)/,"league fixture activation must use the allocated room code");
     assert.match(serverSource,/\(members\|\|\[\]\)\.length===4/,"league fixture must activate only after all four player seats are occupied");
     assert.match(serverSource,/hokm_league_fixture_mark_started/,"the final league seat must atomically transition the fixture to playing");
+    assert.match(serverSource,/scheduled_at/,"fixture entry must load the scheduled start time");
+    assert.match(serverSource,/f\.status==="scheduled"&&f\.scheduled_at&&Date\.parse\(f\.scheduled_at\)>Date\.now\(\)/,"scheduled fixtures must reject early starts while already-playing fixtures remain joinable");
+    assert.match(serverSource,/if\(leagueSchedulerRunning\)return;leagueSchedulerRunning=true/,"the automatic league scheduler must never overlap its own interval runs");
+    assert.match(serverSource,/finally\{leagueSchedulerRunning=false\}/,"the scheduler overlap guard must release after both success and failure");
     const engine=await (await import("node:fs/promises")).readFile(new URL("../backend/game-room.js",import.meta.url),"utf8");
     const wsHandler=serverSource.slice(serverSource.indexOf('ws.on("message",data=>'),serverSource.indexOf('ws.on("close",()=>',serverSource.indexOf('ws.on("message",data=>')));
     assert.ok(engine.includes("storage.submitRoomAction(T.code,c.id,actionId,m.t,m)"),"durable room actions must be inserted into the persistent queue before state mutation");
