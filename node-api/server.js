@@ -155,6 +155,19 @@ if(path==="/api/league"&&req.method==="GET"){
  const {data:players}=await db.from("hokm_users").select("id,username,display_name,avatar_url").in("id",ids.length?ids:[""]);
  const myTeam=(teams||[]).find(t=>t.captain_id===u.id||t.partner_id===u.id)||null;return out(200,{season,teams:(teams||[]).map(t=>({...t,players:(players||[]).filter(p=>p.id===t.captain_id||p.id===t.partner_id)})),fixtures:fixtures||[],myTeam,canEditTeam:!!myTeam&&myTeam.captain_id===u.id,isAdmin:u.role==="admin"});
 }
+if(path==="/api/league/admin/resolve-fixture"&&req.method==="POST"){
+ if(!u||u.role!=="admin")return out(403,{error:"تعیین تکلیف مسابقه فقط برای مدیر برنامه مجاز است"});
+ const fixtureId=clean(input.fixtureId,64),action=input.action;
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(fixtureId))return out(400,{error:"شناسه مسابقه معتبر نیست"});
+ if(!["reschedule","forfeit"].includes(action))return out(400,{error:"نوع تعیین تکلیف معتبر نیست"});
+ const scheduledAt=action==="reschedule"?new Date(input.scheduledAt):null;
+ if(action==="reschedule"&&(!input.scheduledAt||!Number.isFinite(scheduledAt.getTime())||scheduledAt.getTime()<=Date.now()))return out(400,{error:"زمان جدید باید در آینده باشد"});
+ const forfeitTeamId=action==="forfeit"?clean(input.forfeitTeamId,64):null;
+ if(action==="forfeit"&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(forfeitTeamId||""))return out(400,{error:"تیم بازنده فنی را مشخص کنید"});
+ const {data,error}=await db.rpc("hokm_league_admin_resolve_fixture",{p_fixture:fixtureId,p_action:action,p_rescheduled_at:scheduledAt?.toISOString()||null,p_forfeit_team:forfeitTeamId,p_admin_id:u.id,p_reason:clean(input.reason,300)});
+ if(error){const m=String(error.message||"");const message=m.includes("FIXTURE_NOT_POSTPONED")?"این مسابقه دیگر در وضعیت عقب‌افتاده نیست":m.includes("INVALID_RESCHEDULE_TIME")?"زمان جدید معتبر نیست":m.includes("INVALID_FORFEIT_TEAM")?"تیم انتخاب‌شده متعلق به این مسابقه نیست":m.includes("LEAGUE_NOT_ACTIVE")?"فصل لیگ فعال نیست":"تعیین تکلیف مسابقه انجام نشد";return out(409,{error:message})}
+ return out(200,{ok:true,...data});
+}
 if(path==="/api/league/admin/config"&&req.method==="POST"){
  if(!u||u.role!=="admin")return out(403,{error:"تنظیمات لیگ فقط برای مدیر برنامه مجاز است"});
  const seasonId=clean(input.seasonId,64);
