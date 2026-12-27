@@ -223,11 +223,12 @@ if(path==="/api/league/fixture/start"&&req.method==="POST"){
  if(!u)return out(401,{error:"ورود لازم است"});
  if(!engine?.createLeagueRoom)return out(503,{error:"موتور بازی برای ساخت اتاق لیگ آماده نیست"});
  const id=clean(input.fixtureId,64);
- const {data:f,error:fe}=await db.from("hokm_league_fixtures").select("id,status,room_code,team0_id,team1_id,home_team,away_team").eq("id",id).maybeSingle();
+ const {data:f,error:fe}=await db.from("hokm_league_fixtures").select("id,status,room_code,team0_id,team1_id,home_team,away_team,scheduled_at").eq("id",id).maybeSingle();
  if(fe||!f)return out(404,{error:"مسابقه پیدا نشد"});
  const {data:teams}=await db.from("hokm_league_teams").select("id,captain_id,partner_id,team_name").in("id",[f.team0_id,f.team1_id]);
  const mine=(teams||[]).find(t=>t.captain_id===u.id||t.partner_id===u.id);
  if(!mine)return out(403,{error:"فقط اعضای دو تیم این مسابقه می‌توانند وارد اتاق شوند"});
+ if(f.scheduled_at&&Date.parse(f.scheduled_at)>Date.now())return out(409,{error:"زمان شروع این دور هنوز نرسیده است",scheduledAt:f.scheduled_at});
  const playerIds=(teams||[]).flatMap(t=>[t.captain_id,t.partner_id]);
  if(f.room_code&&["scheduled","playing"].includes(f.status)){
   const {data:existingRoom}=await db.from("hokm_rooms").select("owner_id,title,is_open").eq("code",f.room_code).maybeSingle();
