@@ -174,7 +174,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(engine.includes("completeCupMatch"),"tournament winners must advance server-side");
     assert.ok(engine.includes("m.t==='rstop'"),"manager stop must use the server-side refund path");
     assert.ok(engine.includes("G.botFeeBatch ||=")&&engine.includes("botEvents:(G.botFeeBatch||[])")&&engine.includes("G.botRefundApplied")&&engine.includes("applyBotLedger(G.refundInfo.botEvents||[])"),"bot fees and refunds must use durable idempotent ledger events");
-    assert.ok(engine.includes("refundId+'_bot_seat_'+item.seat")&&engine.includes("G.botPayoutBatch")&&engine.includes("applyBotLedger(G.botPayoutBatch||[])"),"bot refund and prize IDs must remain stable across process restarts");
+    assert.ok(engine.includes("refundId+'_bot_seat_'+item.seat")&&engine.includes("G.botPayoutBatch")&&engine.includes("if(!G.botPayoutApplied&&!Array.isArray(G.botPayoutBatch))")&&engine.includes("applyBotLedger(G.botPayoutBatch||[])"),"bot refund and prize IDs must remain stable across process restarts, including legacy snapshots");
     assert.ok(engine.includes("m.t==='rd'")&&engine.includes("depositRoomChest"),"manager chest deposits must use the secure Node path");
     assert.ok(engine.includes("syncRoomChest(T)"),"room chest balance must be restored from Supabase on lobby load");
     assert.ok(serverSource.includes('select("id,room_code,user_id,action_id,action_type,payload")'),"pending action replay must load the stable action id");
