@@ -30,7 +30,8 @@ const {data:s,error:se}=await db.from("hokm_sessions").select("user_id,expires_a
 const {data:u,error:ue}=await db.from("hokm_users").select("id,username,display_name,role,level,banned").eq("id",s.user_id).maybeSingle();if(ue||!u||u.banned)return null;
 const {data:w,error:we}=await db.from("hokm_wallets").select("balance").eq("user_id",u.id).maybeSingle();if(we)return null;return {...u,balance:Number(w?.balance||0),token}}
 async function auth(req){return authToken((req.headers.authorization||"").replace(/^Bearer\s+/i,""))}
-async function main(req,res){const requestOrigin=req.headers.origin||"",origin=requestOrigin||"*",ok=!requestOrigin||origins.includes("*")||origins.includes(requestOrigin);
+async function main(req,res){
+ if(!runtimeLeaseHealthy||Date.now()>=runtimeLeaseExpiresAt){send(res,503,{error:"runtime_unavailable"});return}const requestOrigin=req.headers.origin||"",origin=requestOrigin||"*",ok=!requestOrigin||origins.includes("*")||origins.includes(requestOrigin);
 if(req.method==="OPTIONS"){res.writeHead(204,{...cors,"access-control-allow-origin":ok?origin:"null"});return res.end()}
 if(!ok)return send(res,403,{error:"origin_not_allowed"},"null");
 const path=new URL(req.url,"http://localhost").pathname.replace(/\/+$/,"")||"/";
@@ -86,7 +87,7 @@ const wsTickets=new Map();
 function wsAdmission(ip){const now=Date.now(),x=wsPeers.get(ip)||{started:now,attempts:0,active:0};if(now-x.started>=60000){x.started=now;x.attempts=0}x.attempts++;if(x.attempts>60||x.active>=20){wsPeers.set(ip,x);return false}x.active++;wsPeers.set(ip,x);return true}
 function wsRelease(ip){const x=wsPeers.get(ip);if(x){x.active=Math.max(0,x.active-1);if(!x.active&&Date.now()-x.started>60000)wsPeers.delete(ip)}}
 setInterval(()=>{const now=Date.now();for(const [ip,x] of wsPeers)if(!x.active&&now-x.started>120000)wsPeers.delete(ip)},60000).unref();
-let engine,runtimeOwner="",runtimeLeaseTimer=null,runtimeLeaseHealthy=false;
+let engine,runtimeOwner="",runtimeLeaseTimer=null,runtimeLeaseHealthy=false,runtimeLeaseExpiresAt=0;
 async function initRealtime(){
  runtimeOwner=rand(32);
  const {data:lease,error:leaseError}=await db.rpc("hokm_runtime_claim",{p_owner_token:runtimeOwner,p_lease_seconds:30});
@@ -108,11 +109,12 @@ async function initRealtime(){
  const runtimeEnv={...process.env,HOKM_INTERNAL_KEY:INTERNAL,HOKM_NODE_API_URL:process.env.HOKM_NODE_API_URL||"http://127.0.0.1:"+PORT};
  engine=makeEngine(runtimeEnv,storage,state.hub_snapshot||{});
  engine.resume();
- runtimeLeaseHealthy=true;
+ runtimeLeaseHealthy=true;runtimeLeaseExpiresAt=Date.now()+30000;
  runtimeLeaseTimer=setInterval(async()=>{
   try{
    const {data,error}=await db.rpc("hokm_runtime_renew",{p_owner_token:runtimeOwner,p_lease_seconds:30});
    if(error||data!==true)throw Error(error?.message||"runtime_lease_not_renewed");
+   runtimeLeaseExpiresAt=Date.now()+30000;
   }catch(e){
    runtimeLeaseHealthy=false;
    console.error("runtime_lease_lost; stopping Node runtime",String(e));
@@ -123,7 +125,7 @@ async function initRealtime(){
  },8000);
  runtimeLeaseTimer.unref();
 }
-server.on("upgrade",(req,socket,head)=>{if(!runtimeLeaseHealthy){socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");socket.destroy();return}const peerIp=req.socket.remoteAddress||"unknown";if(!wsAdmission(peerIp)){socket.write("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");socket.destroy();return}(async()=>{const u=new URL(req.url,"http://localhost");if(u.pathname!=="/ws"){wsRelease(peerIp);socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");socket.destroy();return}
+server.on("upgrade",(req,socket,head)=>{if(!runtimeLeaseHealthy||Date.now()>=runtimeLeaseExpiresAt){socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");socket.destroy();return}const peerIp=req.socket.remoteAddress||"unknown";if(!wsAdmission(peerIp)){socket.write("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");socket.destroy();return}(async()=>{const u=new URL(req.url,"http://localhost");if(u.pathname!=="/ws"){wsRelease(peerIp);socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");socket.destroy();return}
 const wsOrigin=req.headers.origin||"";if(wsOrigin&&!origins.includes("*")&&!origins.includes(wsOrigin)){wsRelease(peerIp);socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");socket.destroy();return}
 const ticket=u.searchParams.get("ticket")||"",ticketData=wsTickets.get(hash(ticket));if(ticketData)wsTickets.delete(hash(ticket));const token=ticketData?.token||"",user=ticketData&&ticketData.expiresAt>Date.now()?await authToken(token):null;if(!user||user.id!==ticketData.userId){wsRelease(peerIp);socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");socket.destroy();return}
 wss.handleUpgrade(req,socket,head,ws=>{const c={id:null,user,token,authCheckedAt:Date.now(),ping:0,sock:{destroyed:false,destroy(){if(this.destroyed)return;this.destroyed=true;try{ws.close(4001,"session replaced")}catch{ws.terminate()}}},deliver(data){if(ws.readyState===WebSocket.OPEN)ws.send(data)}};
@@ -131,7 +133,7 @@ let pingAt=0,lastPongAt=Date.now(),messageWindow=Date.now(),messageCount=0;
 const heartbeat=setInterval(()=>{if(ws.readyState!==WebSocket.OPEN)return;if(Date.now()-lastPongAt>60000){ws.terminate();return}pingAt=Date.now();ws.ping()},20000);
 const sessionGuard=setInterval(async()=>{if(ws.readyState!==WebSocket.OPEN)return;try{const fresh=await authToken(token);if(!fresh||fresh.id!==user.id){ws.close(4001,"session expired or revoked");return}c.user=fresh;c.authCheckedAt=Date.now()}catch{ws.close(1011,"session validation unavailable")}},60000);
 ws.on("pong",()=>{lastPongAt=Date.now();if(pingAt)c.ping=lastPongAt-pingAt});
-ws.on("message",data=>{try{const now=Date.now();if(now-messageWindow>=10000){messageWindow=now;messageCount=0}if(++messageCount>120){ws.close(1008,"message rate exceeded");return}const m=JSON.parse(data.toString());if(!m||typeof m!=="object"||Array.isArray(m))throw Error("invalid_message");Promise.resolve(engine.handle(c,m)).catch(e=>{console.error("game_message_failed",String(e));c.sock.destroy()})}catch{c.sock.destroy()}});
+ws.on("message",data=>{try{if(!runtimeLeaseHealthy||Date.now()>=runtimeLeaseExpiresAt){ws.close(1012,"runtime lease expired");process.exit(1);return}const now=Date.now();if(now-messageWindow>=10000){messageWindow=now;messageCount=0}if(++messageCount>120){ws.close(1008,"message rate exceeded");return}const m=JSON.parse(data.toString());if(!m||typeof m!=="object"||Array.isArray(m))throw Error("invalid_message");Promise.resolve(engine.handle(c,m)).catch(e=>{console.error("game_message_failed",String(e));c.sock.destroy()})}catch{c.sock.destroy()}});
 ws.on("close",()=>{clearInterval(heartbeat);clearInterval(sessionGuard);wsRelease(peerIp);c.sock.destroyed=true;engine.close(c)});ws.on("error",()=>{clearInterval(heartbeat);clearInterval(sessionGuard);wsRelease(peerIp);c.sock.destroyed=true;engine.close(c)});});})().catch(e=>{wsRelease(peerIp);console.error("websocket_upgrade_failed",String(e));try{socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n")}catch{}socket.destroy()})});
 bootstrap().then(initRealtime).then(()=>server.listen(PORT,"0.0.0.0",()=>console.log("Hokm Padeshahi Node API and WebSocket listening on "+PORT))).catch(e=>{console.error("startup_failed",String(e));process.exit(1)});
 
