@@ -156,6 +156,13 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(serverSource,/\/api\/league\/admin\/resolve-fixture/,"postponed fixture resolution must use a dedicated Node API route");
     assert.match(serverSource,/u\.role!=="admin"/,"only authenticated administrators may resolve postponed fixtures");
     assert.match(serverSource,/hokm_league_admin_resolve_fixture/,"admin resolution must be committed through the audited database RPC");
+    assert.match(serverSource,/\/api\/league\/admin\/history/,"league audit and payout history must have a dedicated admin API");
+    assert.match(serverSource,/مشاهده سوابق لیگ فقط برای مدیر مجاز است/,"league audit history must be administrator-only");
+    assert.match(serverSource,/hokm_league_fixture_admin_actions/,"history API must read admin audit records");
+    assert.match(serverSource,/hokm_league_prize_payouts/,"history API must read prize payout records");
+    assert.match(html,/سوابق اقدامات مدیر و پرداخت جوایز/,"manager UI must display audit and payout history");
+    assert.match(html,/data\.adminHistory/,"manager UI must load history from the admin API");
+
     assert.match(leagueAdminMigration,/hokm_league_fixture_admin_actions/,"every admin resolution must have an audit record");
     assert.match(leagueAdminMigration,/f\.status<>'postponed'/,"admin actions must only target postponed fixtures");
     assert.match(leagueAdminMigration,/points=points\+case when id=winner_id then 3 else 0 end/,"a technical win must award exactly three league points");
