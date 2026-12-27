@@ -81,7 +81,7 @@ const why=(c,R)=>{const a=accounts[c.id];return !a?'حساب کاربری معت
 const watchers=T=>T.watch||(T.watch=new Set()),unwatch=id=>{const T=watching.get(id);if(T){watching.delete(id);watchers(T).delete(id);storage.roomLeave?.(T.code,id)?.catch(e=>console.error('spectator_membership_leave_failed',T.code,String(e)))}};
 const live=r=>r.open&&(!r.rules.personal||online.has(r.owner)),isFull=T=>!T.seats.some(s=>!s||(T.G&&s.bot));
 const clean=(s,n)=>String(s??'').replace(/[<>&"'`\\\u0000-\u001f]/g,'').trim().slice(0,n);
-const tx=(c,m)=>{if(!c||c.sock.destroyed)return;setTimeout(()=>c.deliver(JSON.stringify(m)),0);persist()},each=(T,m)=>{T.seats.forEach(s=>s&&tx(online.get(s.id),m));watchers(T).forEach(id=>tx(online.get(id),m))};
+const tx=(c,m)=>{if(!c||c.sock.destroyed)return;if(c.durableActionActive&&m?.t==='error')c.durableActionRejected=true;setTimeout(()=>c.deliver(JSON.stringify(m)),0);persist()},each=(T,m)=>{T.seats.forEach(s=>s&&tx(online.get(s.id),m));watchers(T).forEach(id=>tx(online.get(id),m))};
 const coins=(T,i)=>T.seats[i]?(T.seats[i].bot?T.seats[i].coins:accounts[T.seats[i].id].coins):0;
 const addCoins=(T,i,n)=>{const s=T.seats[i];if(!s||!n)return;if(s.bot)s.coins+=n;else{const a=accounts[s.id];if(a&&!a.walletError)record(s.id,n,n>0?'game_prize':'game_fee',n>0?'جایزه بازی حکم':'ورودی بازی حکم').catch(()=>{})}};
 const mk=(code,room,rules,custom)=>{const T={code,room,rules,fee:rules.fee,turn:rules.speed?Math.min(7000,TURN):rules.turn?rules.turn*1000:TURN,custom,private:rules.private,seats:[null,null,null,null]};tables.set(code,T);return T};
@@ -176,7 +176,7 @@ const endDurableAction=committed=>{durableBusy=Math.max(0,durableBusy-1);if(!dur
 const flush=()=>{if(durableBusy){deferredPersist=true;return Promise.resolve()};clearTimeout(saveTimer);saveTimer=null;return storage.put('hub_snapshot',snapshot())};
 const claimRoomForClient=async(userId)=>{const T=where.get(userId);if(!T)return true;const lease=await storage.claimRoomEngine(T.code);return !!lease?.claimed};
 const commitAction=(code,sequence,result={status:'applied'})=>{const T=tables.get(code);if(!T)throw Error('room_missing_during_action_commit');return storage.commitRoomAction(code,sequence,snapshot(),{...T,watch:undefined,timer:undefined,fill:undefined},result)};
-const processMessage=async(c,m)=>{const durable=DURABLE_TYPES.has(m.t)||!!m.__durableReplay;if(durable)beginDurableAction();let committed=false;try{await handle(c,m);if(m.__durableSequence)await commitAction(m.__durableRoom,m.__durableSequence,{status:'applied'});committed=true}finally{if(durable)endDurableAction(committed)}};
+const processMessage=async(c,m)=>{const durable=DURABLE_TYPES.has(m.t)||!!m.__durableReplay;if(durable){beginDurableAction();c.durableActionActive=true;c.durableActionRejected=false}let committed=false;try{await handle(c,m);if(m.__durableSequence)await commitAction(m.__durableRoom,m.__durableSequence,c.durableActionRejected?{status:'rejected',reason:'handler_returned_error'}:{status:'applied'});committed=true}finally{if(durable){c.durableActionActive=false;endDurableAction(committed)}}};
 const recoverPending=async(limit=1000)=>{
  const rows=await storage.listPendingRoomActions(limit);let processed=0,remaining=0;
  for(const row of rows){
