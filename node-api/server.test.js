@@ -169,6 +169,9 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(leagueAdminMigration,/hokm_league_fixture_admin_actions/,"every admin resolution must have an audit record");
     assert.match(leagueAdminMigration,/f\.status<>'postponed'/,"admin actions must only target postponed fixtures");
     assert.match(leagueAdminMigration,/points=points\+case when id=winner_id then 3 else 0 end/,"a technical win must award exactly three league points");
+    const forfeitGuardMigration=await (await import("node:fs/promises")).readFile(new URL("../supabase/migrations/20261228160000_require_valid_forfeit_team.sql",import.meta.url),"utf8");
+    assert.match(forfeitGuardMigration,/p_forfeit_team is null or f\.team0_id is null or f\.team1_id is null/,"a technical forfeit must reject a missing or unbound losing team");
+
     assert.match(leagueAdminMigration,/hokm_league_payout_champion/,"the champion payout must be triggered only after all fixtures are resolved");
     assert.match(html,/data-action="reschedule-fixture"/,"the admin UI must expose fixture rescheduling");
     assert.match(html,/data-action="forfeit-home"/,"the admin UI must expose a home-team technical forfeit action");
