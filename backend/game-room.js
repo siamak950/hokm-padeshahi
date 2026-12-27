@@ -180,7 +180,7 @@ const processMessage=async(c,m)=>{const durable=DURABLE_TYPES.has(m.t)||!!m.__du
 const recoverPending=async(limit=1000)=>{
  const rows=await storage.listPendingRoomActions(limit);let processed=0,remaining=0;
  for(const row of rows){
-  const T=tables.get(row.room_code);if(!T){remaining++;continue}
+  const T=tables.get(row.room_code);if(!T){await storage.rejectOrphanRoomAction(row.room_code,row.id,'room_state_not_found');processed++;continue}
   const lease=await storage.claimRoomEngine(row.room_code);if(!lease?.claimed){remaining++;continue}
   const account=accounts[row.user_id]||{name:'بازیکن'};
   const client={id:row.user_id,name:account.name||'بازیکن',user:{id:row.user_id,display_name:account.name||'بازیکن'},token:'',authCheckedAt:Date.now(),sock:{destroyed:false,destroy(){this.destroyed=true},deliver(){}}};
