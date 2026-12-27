@@ -198,7 +198,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     const closeLeagueSource=engine.slice(closeLeagueStart,resumeLeagueStart);
     assert.match(closeLeagueSource,/if\(T\.league&&i>=0\)\{T\.seats\[i\]\.away=true;push\(T\)\}scheduleReconnectExpiry\(c\.id,T,60000\)\s*;?persist\(\)/,"league disconnect must persist the occupied seat for reconnect");
     assert.match(engine,/const resumed=where\.get\(c\.id\);if\(resumed\)\{const seat=resumed\.seats\.findIndex\(x=>x\?\.id===c\.id\);if\(seat>=0\)resumed\.seats\[seat\]\.away=false/,"reconnected league players must reclaim their exact original seat");
-    assert.match(engine,/T\.seats\.findIndex\(s=>s\?\.id===c\.id\);if\(existingSeat>=0\)\{where\.set\(c\.id,T\);T\.seats\[existingSeat\]\.away=false/,"a rejoin after socket replacement must restore the existing league seat instead of allocating a new one");
+    assert.match(engine,/const existingSeat=T\?T\.seats\.findIndex\(s=>s\?\.id===c\.id\):-1;if\(existingSeat>=0\)\{where\.set\(c\.id,T\);T\.seats\[existingSeat\]\.away=false/,"joining again after socket replacement must restore the existing seat instead of allocating a new one");
     assert.match(engine,/if\(seat>=0\)resumed\.seats\[seat\]\.away=false/,"reconnected league players must regain online presence");
     assert.match(engine,/if\(seat&&!seat\.bot&&seat\.id&&!online\.has\(seat\.id\)\)\{seat\.away=true;scheduleReconnectExpiry\(seat\.id,T,60000\)\}/,"engine recovery must mark every disconnected human seat offline before resuming timers");
     const dealRecovery=engine.slice(engine.indexOf("async function deal(T,hakem)"),engine.indexOf("async function deal(T,hakem)")+5000);
