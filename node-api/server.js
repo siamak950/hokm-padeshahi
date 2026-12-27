@@ -113,7 +113,10 @@ if(path==="/api/invite"&&req.method==="POST"){
  const {data:member,error:me}=await db.from("hokm_room_members").select("user_id").eq("room_code",roomCode).eq("user_id",u.id).maybeSingle();
  if(me||(!member&&room.owner_id!==u.id))return out(403,{error:"برای دعوت باید عضو اتاق باشید"});
  const {data:invite,error}=await db.from("hokm_player_invites").insert({sender_id:u.id,recipient_id:recipient,room_code:roomCode}).select("id,recipient_id,room_code,status,created_at,expires_at").single();
- return error?out(409,{error:"دعوت قبلی هنوز در انتظار پاسخ است"}):out(201,{ok:true,invite});
+ if(error)return out(409,{error:"دعوت قبلی هنوز در انتظار پاسخ است"});
+ try{if(!engine?.inviteToRoom)throw Error("room_invite_engine_unavailable");await engine.inviteToRoom(roomCode,recipient,invite.expires_at)}
+ catch(err){await db.from("hokm_player_invites").delete().eq("id",invite.id);return out(409,{error:"ثبت دعوت برای اتاق ناموفق بود"})}
+ return out(201,{ok:true,invite});
 }
 if(path==="/api/invites"&&req.method==="GET"){
  if(!u)return out(401,{error:"ورود لازم است"});
@@ -129,9 +132,12 @@ if(path==="/api/invites/respond"&&req.method==="POST"){
  const id=clean(input.inviteId,64),accept=input.accept===true;
  const {data:invite,error}=await db.from("hokm_player_invites").select("id,room_code,expires_at").eq("id",id).eq("recipient_id",u.id).eq("status","pending").maybeSingle();
  if(error||!invite)return out(404,{error:"دعوت پیدا نشد یا قبلاً پاسخ داده شده است"});
- if(Date.parse(invite.expires_at)<=Date.now()){await db.from("hokm_player_invites").update({status:"expired",responded_at:new Date().toISOString()}).eq("id",id);return out(410,{error:"مهلت دعوت تمام شده است"});}
+ if(Date.parse(invite.expires_at)<=Date.now()){await db.from("hokm_player_invites").update({status:"expired",responded_at:new Date().toISOString()}).eq("id",id);await engine?.revokeRoomInvite?.(invite.room_code,u.id);return out(410,{error:"مهلت دعوت تمام شده است"});}
  const {error:ue}=await db.from("hokm_player_invites").update({status:accept?"accepted":"declined",responded_at:new Date().toISOString()}).eq("id",id).eq("status","pending");
- return ue?out(500,{error:"ثبت پاسخ دعوت ناموفق بود"}):out(200,{ok:true,accepted:accept,roomCode:accept?invite.room_code:null});
+ if(ue)return out(500,{error:"ثبت پاسخ دعوت ناموفق بود"});
+ try{if(accept){if(!engine?.inviteToRoom)throw Error("room_invite_engine_unavailable");await engine.inviteToRoom(invite.room_code,u.id,invite.expires_at)}else await engine?.revokeRoomInvite?.(invite.room_code,u.id)}
+ catch(err){return out(409,{error:"اتاق دیگر برای این دعوت در دسترس نیست"})}
+ return out(200,{ok:true,accepted:accept,roomCode:accept?invite.room_code:null});
 }
 if(path==="/api/logout"&&req.method==="POST"){if(u)await db.from("hokm_sessions").delete().eq("token_hash",hash(u.token));return out(200,{ok:true})}
 if(path.startsWith("/api/admin/")){if(!u||u.role!=="admin")return out(403,{error:"دسترسی مدیر لازم است"});
