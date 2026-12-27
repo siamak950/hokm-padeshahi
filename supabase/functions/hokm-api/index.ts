@@ -46,6 +46,14 @@ async function userFor(req: Request) {
   const { data: wallet } = await db.from("hokm_wallets").select("balance").eq("user_id", user.id).maybeSingle();
   return { ...user, balance: wallet?.balance ?? 0, token };
 }
+async function roomChannelKey(roomCode: string, userId: string) {
+  const { data, error } = await db.rpc("hokm_ensure_room_channel", {
+    p_room_code: roomCode, p_user_id: userId, p_channel_key: rand(32)
+  });
+  if (error || typeof data !== "string" || !/^[a-f0-9]{64}$/.test(data))
+    throw new Error("room_channel_unavailable");
+  return data;
+}
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (req.method !== "GET" && req.method !== "POST") return out({ error: "method_not_allowed" }, 405);
@@ -260,6 +268,15 @@ Deno.serve(async (req: Request) => {
       }
       return out({ error: "مسیر پیدا نشد" }, 404);
     }
+    if (path === "/api/rooms/channel" && req.method === "GET") {
+      if (!user) return out({ error: "ورود لازم است" }, 401);
+      const roomCode = clean(new URL(req.url).searchParams.get("roomCode"), 16).toUpperCase();
+      if (!/^[A-Z0-9]{4,16}$/.test(roomCode)) return out({ error: "کد اتاق نامعتبر است" }, 400);
+      const { data: membership } = await db.from("hokm_room_members").select("room_code").eq("room_code", roomCode).eq("user_id", user.id).maybeSingle();
+      if (!membership) return out({ error: "عضویت در اتاق لازم است" }, 403);
+      try { return out({ ok: true, roomCode, channelKey: await roomChannelKey(roomCode, user.id) }); }
+      catch { return out({ error: "دریافت کانال زنده اتاق ناموفق بود" }, 500); }
+    }
     if (path === "/api/rooms/action" && req.method === "POST") {
       if (!user) return out({ error: "ورود لازم است" }, 401);
       const roomCode = clean(body.roomCode, 16).toUpperCase();
@@ -312,7 +329,10 @@ Deno.serve(async (req: Request) => {
       if (error) return out({ error: "ساخت اتاق ناموفق بود" }, 400);
       const { data: joined, error: joinError } = await db.rpc("hokm_room_join", { p_room_code: code, p_user_id: user.id, p_member_type: "player" });
       if (joinError) { await db.from("hokm_rooms").delete().eq("code", code); return out({ error: "ورود به اتاق ناموفق بود" }, 500); }
-      return out({ ok: true, room: { code, title, ...joined } }, 201);
+      let channelKey: string;
+      try { channelKey = await roomChannelKey(code, user.id); }
+      catch { await db.from("hokm_rooms").delete().eq("code", code); return out({ error: "راه‌اندازی ارتباط زنده اتاق ناموفق بود" }, 500); }
+      return out({ ok: true, room: { code, title, ...joined, channelKey } }, 201);
     }
     if (path === "/api/rooms/join" && req.method === "POST") {
       if (!user) return out({ error: "ورود لازم است" }, 401);
@@ -321,7 +341,10 @@ Deno.serve(async (req: Request) => {
       if (!code) return out({ error: "کد اتاق لازم است" }, 400);
       const { data, error } = await db.rpc("hokm_room_join", { p_room_code: code, p_user_id: user.id, p_member_type: memberType });
       if (error) return out({ error: error.message === "ROOM_FULL" ? "اتاق ظرفیت ندارد" : "اتاق در دسترس نیست" }, 400);
-      return out({ ok: true, roomCode: code, ...data });
+      let channelKey: string;
+      try { channelKey = await roomChannelKey(code, user.id); }
+      catch { return out({ error: "راه‌اندازی ارتباط زنده اتاق ناموفق بود" }, 500); }
+      return out({ ok: true, roomCode: code, ...data, channelKey });
     }
     if (path === "/api/rooms/leave" && req.method === "POST") {
       if (!user) return out({ error: "ورود لازم است" }, 401);
