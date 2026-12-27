@@ -391,6 +391,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       assert.ok(recovered,"unfinished match record must be retried after restart");
       assert.equal(recovered.body.p_winner_team,0);
       assert.equal(recovered.body.p_players[0].user_id,"recovered-user");
+      for(let i=0;i<60&&!rpcCalls.some(x=>x.url.endsWith("/rpc/hokm_league_record_result")&&x.body.p_match_id==="recovered-match-001");i++)await new Promise(resolve=>setTimeout(resolve,150));
       const recoveredLeague=rpcCalls.find(x=>x.url.endsWith("/rpc/hokm_league_record_result")&&x.body.p_match_id==="recovered-match-001");
       assert.ok(recoveredLeague,"league fixture result must be retried after a Node restart using the persisted match ID");
       assert.equal(recoveredLeague.body.p_room_code,"RSM001");
