@@ -11,6 +11,8 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
   const payoutCalls=[];
   const runtimeData={};
   const roomActionRows=new Map();
+  const authSessions=new Map(),authUsers=new Map(),authWallets=new Map();
+  const leagueSeats=new Map([["ws-league-p1",0],["ws-league-p2",2],["ws-league-p3",1],["ws-league-p4",3]]);
   let runtimeOwner="",runtimeLeaseUntil=0,runtimeRevision=0;
   let holdNextPayout=false,releasePayout;
   const payoutHeld=new Promise(resolve=>{releasePayout=resolve});
@@ -20,6 +22,22 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     req.on("end",()=>{
       const call={url:req.url,body:body?JSON.parse(body):{}};
       if(req.url?.includes("/rpc/"))rpcCalls.push(call);
+      const requestUrl=new URL(req.url,"http://localhost");
+      if(req.method==="GET"&&requestUrl.pathname==="/rest/v1/hokm_sessions"){
+        const tokenHash=String(requestUrl.searchParams.get("token_hash")||"").replace(/^eq\\./,"");
+        res.writeHead(200,{"content-type":"application/json"});
+        return res.end(JSON.stringify(authSessions.get(tokenHash)||null));
+      }
+      if(req.method==="GET"&&requestUrl.pathname==="/rest/v1/hokm_users"){
+        const id=String(requestUrl.searchParams.get("id")||"").replace(/^eq\\./,"");
+        res.writeHead(200,{"content-type":"application/json"});
+        return res.end(JSON.stringify(authUsers.get(id)||null));
+      }
+      if(req.method==="GET"&&requestUrl.pathname==="/rest/v1/hokm_wallets"){
+        const id=String(requestUrl.searchParams.get("user_id")||"").replace(/^eq\\./,"");
+        res.writeHead(200,{"content-type":"application/json"});
+        return res.end(JSON.stringify(authWallets.get(id)||null));
+      }
       if(req.url?.startsWith("/rest/v1/hokm_room_actions")&&req.method==="GET"){
         res.writeHead(200,{"content-type":"application/json"});
         return res.end(JSON.stringify([]));
@@ -45,8 +63,14 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
         return res.end(JSON.stringify({ok:true,actionId:p.p_action_id,sequence,duplicate:!!old}));
       }
       if(req.url?.endsWith("/rpc/hokm_room_join")){
+        const userId=call.body.p_user_id;
         res.writeHead(200,{"content-type":"application/json"});
-        return res.end(JSON.stringify({ok:true,seat:0,memberType:call.body.p_member_type}));
+        return res.end(JSON.stringify({ok:true,seat:leagueSeats.get(userId)??0,memberType:call.body.p_member_type}));
+      }
+      if(req.url?.endsWith("/rpc/hokm_league_fixture_mark_started")){
+        const joins=rpcCalls.filter(x=>x.url.endsWith("/rpc/hokm_room_join")&&x.body.p_room_code===call.body.p_room_code);
+        res.writeHead(200,{"content-type":"application/json"});
+        return res.end(JSON.stringify({ok:true,started:joins.length===4}));
       }
       if(req.url?.endsWith("/rpc/hokm_room_leave")){
         res.writeHead(200,{"content-type":"application/json"});
@@ -326,6 +350,70 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       assert.ok(recoveredAttempts.length>=2,"settlement must retry after a crash");
       for(const retry of recoveredAttempts.slice(1))assert.deepEqual(retry.body.p_events,recoveredAttempts[0].body.p_events,"every retry must reuse the exact same idempotency event IDs and payload");
       assert.equal(recoveredAttempts.at(-1).body.p_events[0].eventId,payoutEvent.eventId);
+
+      child.kill("SIGTERM");
+      await new Promise(resolve=>child.once("exit",resolve));
+      runtimeOwner="";runtimeLeaseUntil=0;
+      const wsPlayerIds=["ws-league-p1","ws-league-p2","ws-league-p3","ws-league-p4"];
+      const wsTokens=wsPlayerIds.map((_,i)=>String(i+1).repeat(64));
+      for(let i=0;i<wsPlayerIds.length;i++){
+        const id=wsPlayerIds[i],token=wsTokens[i];
+        authSessions.set(createHash("sha256").update(token).digest("hex"),{user_id:id,expires_at:Date.now()+3600000});
+        authUsers.set(id,{id,username:id,display_name:"بازیکن لیگ "+(i+1),role:"player",level:1,banned:false});
+        authWallets.set(id,{user_id:id,balance:1000});
+      }
+      const wsRoom="WSL2026";
+      const wsRules={win:7,fee:0,private:true,chat:true,canEnd:false,canFold:false,minLevel:0,minCoins:0,league:true,leagueFixtureId:"ws-fixture-01"};
+      runtimeData.hub_snapshot={
+        accounts:Object.fromEntries(wsPlayerIds.map((id,i)=>[id,{coins:1000,level:1,name:"بازیکن لیگ "+(i+1)}])),
+        saved:{[wsRoom]:{owner:wsPlayerIds[0],title:"آزمون WebSocket لیگ",rules:wsRules,open:true,invited:wsPlayerIds}},
+        tables:[{code:wsRoom,room:"1",rules:wsRules,fee:0,custom:true,private:true,league:true,leagueFixtureId:"ws-fixture-01",seats:[null,null,null,null]}]
+      };
+      child=startApi();
+      let wsHealth;
+      for(let i=0;i<60;i++){if(child.exitCode!==null)throw new Error("WebSocket test API exited: "+childError);try{wsHealth=await fetch(`http://127.0.0.1:${port}/health`);break}catch{await new Promise(resolve=>setTimeout(resolve,150))}}
+      assert.equal(wsHealth?.status,200,"isolated WebSocket test runtime must start");
+      const waitFor=async(predicate,label)=>{
+        for(let i=0;i<100;i++){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,25))}
+        throw new Error("Timed out waiting for "+label);
+      };
+      const connectPlayer=async(index)=>{
+        const token=wsTokens[index],ticketResponse=await fetch(`http://127.0.0.1:${port}/api/ws-ticket`,{
+          method:"POST",headers:{Authorization:"Bearer "+token,Origin:"https://game.example"}
+        });
+        assert.equal(ticketResponse.status,201,"each independent account must receive its own one-use WebSocket ticket");
+        const {ticket}=await ticketResponse.json(),messages=[];
+        const ws=new WebSocket(`ws://127.0.0.1:${port}/ws?ticket=${encodeURIComponent(ticket)}`,{headers:{Origin:"https://game.example"}});
+        ws.on("message",raw=>messages.push(JSON.parse(raw.toString())));
+        await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error("WebSocket open timed out")),5000);ws.once("open",()=>{clearTimeout(timer);resolve()});ws.once("error",e=>{clearTimeout(timer);reject(e)})});
+        ws.send(JSON.stringify({t:"hello",name:"بازیکن لیگ "+(index+1)}));
+        await waitFor(()=>messages.some(m=>m.t==="welcome"),"authenticated WebSocket welcome");
+        return {ws,messages,index};
+      };
+      const livePlayers=[];
+      for(let i=0;i<4;i++)livePlayers.push(await connectPlayer(i));
+      for(const player of livePlayers)player.ws.send(JSON.stringify({t:"join",code:wsRoom}));
+      await waitFor(()=>livePlayers.every(p=>p.messages.some(m=>m.t==="lobby"&&m.code===wsRoom)),"four-player league lobby");
+      const wsJoins=()=>rpcCalls.filter(x=>x.url.endsWith("/rpc/hokm_room_join")&&x.body.p_room_code===wsRoom);
+      assert.equal(wsJoins().length,4,"four independent WebSocket sessions must create exactly four database memberships");
+      assert.deepEqual(wsJoins().map(x=>x.body.p_preferred_seat).sort(),[0,0,0,0],"the Node API must send a preferred seat while database results assign the authoritative seats");
+      for(const player of livePlayers)player.ws.send(JSON.stringify({t:"ready",actionId:("a"+player.index).padEnd(32,"0")}));
+      await waitFor(()=>rpcCalls.some(x=>x.url.endsWith("/rpc/hokm_league_fixture_mark_started")&&x.body.p_room_code===wsRoom),"league fixture start RPC");
+      await waitFor(()=>runtimeData.hub_snapshot?.tables?.some(t=>t.code===wsRoom&&t.G?.phase==="trump"),"first live hand state");
+      const startCalls=()=>rpcCalls.filter(x=>x.url.endsWith("/rpc/hokm_league_fixture_mark_started")&&x.body.p_room_code===wsRoom);
+      assert.equal(startCalls().length,1,"all-ready transition must start the fixture exactly once");
+      const oldPlayer=livePlayers[1],oldSeat=runtimeData.hub_snapshot.tables.find(t=>t.code===wsRoom).seats.findIndex(s=>s?.id===wsPlayerIds[1]);
+      await new Promise(resolve=>{oldPlayer.ws.once("close",resolve);oldPlayer.ws.close()});
+      const replacement=await connectPlayer(1);
+      await waitFor(()=>replacement.messages.some(m=>m.t==="lobby"||m.t==="game"||m.t==="state"),"reconnected player room state");
+      await new Promise(resolve=>setTimeout(resolve,100));
+      const wsRoomState=runtimeData.hub_snapshot.tables.find(t=>t.code===wsRoom);
+      assert.equal(wsRoomState.seats.findIndex(s=>s?.id===wsPlayerIds[1]),oldSeat,"reconnect must preserve the same assigned seat");
+      assert.equal(wsJoins().length,4,"reconnect must not create a duplicate membership");
+      assert.equal(startCalls().length,1,"reconnect must not start a second fixture");
+      for(const player of livePlayers)if(player.ws.readyState===WebSocket.OPEN)player.ws.close();
+      if(replacement.ws.readyState===WebSocket.OPEN)replacement.ws.close();
+      await new Promise(resolve=>setTimeout(resolve,100));
 
     } finally {
       child.kill("SIGTERM");
