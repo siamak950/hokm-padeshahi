@@ -158,6 +158,9 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(engine.includes("room_timer_failed")&&engine.includes("Promise.resolve().then(fn)"),"room timers must catch async failures and safely recover the affected room");
     assert.ok(engine.includes("spectator:true")&&engine.includes("seat:-1,name:c.name,text")&&engine.includes("length+watchers(W).size>=20"),"room chat must isolate spectators and enforce a twenty-member capacity");
     assert.ok(serverSource.includes("p_preferred_seat")&&engine.includes("membership?.seat"),"room joins must honor database-assigned team seats");
+    assert.ok(serverSource.includes('hokm_league_room_join",{p_room_code:code,p_user_id:u.id}')&&serverSource.includes('hokm_room_join",{p_room_code:code,p_user_id:u.id,p_member_type:"spectator"}'),"league room entry must derive identity from the session and restrict players to fixture rosters");
+    assert.ok(serverSource.includes('if(f&&!input.spectator)'),"the HTTP room-join route must use the league-specific membership gate");
+    assert.ok(engine.includes("storage.roomJoin?.(T.code,c.id,'player',i)")&&engine.includes("if(Number.isInteger(membership?.seat))i=membership.seat"),"the live game engine must use the database-authorized seat rather than trusting its local seat choice");
     assert.ok(engine.includes("createLeagueRoom")&&engine.includes("T.league")&&engine.includes("markLeagueFixtureStarted"),"league rooms must be registered in the live engine and start only after all players are ready");
     
     assert.ok(serverSource.includes("/internal/room-chest-deposit")&&serverSource.includes("hokm_deposit_room_chest"),"Node must expose the signed internal chest deposit route");
