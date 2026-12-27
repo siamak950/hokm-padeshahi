@@ -104,6 +104,22 @@ async function initRealtime(){
     state[k]=v;return data;
    });
    writeQueue=task;return task;
+  },
+  async ensureRoom(code,ownerId,title,rules,isOpen,isPrivate){
+   const {error}=await db.from("hokm_rooms").upsert({
+    code,owner_id:ownerId,title,rules,is_open:isOpen,is_private:isPrivate,
+    state:{phase:"waiting",version:1}
+   },{onConflict:"code",ignoreDuplicates:true});
+   if(error)throw Error("room_registry_write_failed: "+error.message);
+  },
+  async roomJoin(code,userId,memberType){
+   const {data,error}=await db.rpc("hokm_room_join",{p_room_code:code,p_user_id:userId,p_member_type:memberType});
+   if(error||!data?.ok)throw Error("room_membership_join_failed: "+(error?.message||"membership_rejected"));
+   return data;
+  },
+  async roomLeave(code,userId){
+   const {error}=await db.rpc("hokm_room_leave",{p_room_code:code,p_user_id:userId});
+   if(error)throw Error("room_membership_leave_failed: "+error.message);
   }
  };
  const runtimeEnv={...process.env,HOKM_INTERNAL_KEY:INTERNAL,HOKM_NODE_API_URL:process.env.HOKM_NODE_API_URL||"http://127.0.0.1:"+PORT};
