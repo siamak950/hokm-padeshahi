@@ -331,6 +331,7 @@ test("room membership and chat stay isolated between rooms", async () => {
     roomJoin: async (_code, _userId, _kind, seat) => ({ seat }),
     roomLeave: async () => {},
     submitRoomAction: async () => ({ sequence: 1, duplicate: false }),
+    commitRoomAction: async () => ({ committed: true }),
   };
   const engine = makeEngine({ HOKM_NODE_API_URL: "http://127.0.0.1:1", HOKM_INTERNAL_KEY: "test-key" }, storage, {
     accounts: {
@@ -345,6 +346,7 @@ test("room membership and chat stay isolated between rooms", async () => {
     const messages = [];
     const client = {
       user: { id, username: name, display_name: name, balance: 1000, level: 1 },
+      authCheckedAt: Date.now(),
       sock: { destroyed: false },
       deliver: raw => messages.push(JSON.parse(raw)),
       messages,
@@ -374,5 +376,4 @@ test("room membership and chat stay isolated between rooms", async () => {
   assert.ok(latestLobby, "remaining room members must receive an updated lobby after leave");
   assert.ok(!latestLobby.users.some(u => u.pid === "guestA"), "leaving player must be removed from room membership");
   await engine.flush?.();
-  await engine.close?.();
 });
