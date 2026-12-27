@@ -1,0 +1,67 @@
+<style>
+#hkSocialButton{position:fixed;top:10px;left:10px;z-index:100011;border:2px solid #85b7d8;border-radius:16px;background:linear-gradient(135deg,#243d5c,#17243d);color:#e8f4ff;padding:10px 14px;font:800 16px Vazirmatn,Tahoma;box-shadow:0 6px 24px #0008;cursor:pointer}
+#hkSocialBadge{display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:20px;background:#d84a55;color:#fff;font-size:10px;margin-right:5px}
+#hkSocialPanel[hidden],#hkSocialToast[hidden]{display:none}#hkSocialPanel{position:fixed;inset:0;z-index:100030;background:radial-gradient(circle at 50% 0,#294767,#0a1026 68%);color:#eef5ff;direction:rtl;font:14px Vazirmatn,Tahoma;overflow:auto;padding:calc(12px + env(safe-area-inset-top)) 12px calc(18px + env(safe-area-inset-bottom))}
+#hkSocialPanel *{box-sizing:border-box}#hkSocialPanel .wrap{max-width:760px;margin:0 auto}#hkSocialPanel .head{display:flex;align-items:center;gap:10px;padding:12px 4px 16px;border-bottom:1px solid #85b7d855}#hkSocialPanel h2{margin:0;color:#d9ecff;font-size:21px}#hkSocialPanel .head button{margin-right:auto}
+#hkSocialPanel button{border:1px solid #7eafd477;background:linear-gradient(135deg,#34577c,#20354f);color:#f2f8ff;border-radius:11px;padding:8px 12px;font:700 12px Vazirmatn,Tahoma;cursor:pointer}#hkSocialPanel button.primary{background:linear-gradient(135deg,#2476a7,#174b72);border-color:#9bd5f7}
+#hkSocialPanel .card{background:linear-gradient(145deg,#172d48,#111e33);border:1px solid #7eafd455;border-radius:15px;padding:13px;margin:12px 0}#hkSocialPanel h3{margin:0 0 10px;color:#cfe9ff;font-size:15px}
+#hkSocialPanel .profile{display:flex;align-items:center;gap:12px}#hkSocialPanel .avatar{width:58px;height:58px;border-radius:16px;background:#284563;object-fit:cover}#hkSocialPanel .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:12px}#hkSocialPanel .stat{background:#ffffff0b;border-radius:10px;padding:9px;text-align:center}#hkSocialPanel .stat b{display:block;color:#a8ddff;font-size:17px}#hkSocialPanel .stat span{font-size:10px;color:#aabdd0}
+#hkSocialPanel .tabs{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}#hkSocialPanel .tabs button.on{background:#24658d;border-color:#a6ddfa}
+#hkSocialPanel .row{display:flex;align-items:center;gap:9px;padding:9px 0;border-bottom:1px solid #ffffff12}#hkSocialPanel .row:last-child{border-bottom:0}#hkSocialPanel .row img{width:34px;height:34px;border-radius:11px;object-fit:cover}#hkSocialPanel .row .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#hkSocialPanel .muted{color:#a6b8cb;font-size:11px}
+#hkSocialPanel .empty{text-align:center;color:#aabdd0;padding:16px;font-size:12px}#hkSocialPanel .invite{border:1px solid #d6bd7966;border-radius:12px;padding:10px;margin:8px 0;background:#d9b86610}#hkSocialPanel .invite .actions{display:flex;gap:7px;margin-top:8px}
+#hkSocialToast{position:fixed;top:60px;left:10px;z-index:100040;max-width:min(340px,calc(100vw - 20px));background:#182f4b;border:1px solid #9ed5f3;border-radius:13px;padding:12px;color:#fff;box-shadow:0 8px 30px #0009;direction:rtl;font:13px Vazirmatn,Tahoma}
+@media(max-width:600px){#hkSocialPanel .stats{grid-template-columns:repeat(2,1fr)}#hkSocialPanel h2{font-size:18px}}
+</style>
+<button id="hkSocialButton" type="button">👤 اجتماعی <span id="hkSocialBadge" hidden>0</span></button>
+<div id="hkSocialToast" hidden></div>
+<section id="hkSocialPanel" hidden aria-label="پروفایل و دنبال‌کنندگان"><div class="wrap">
+<header class="head"><div style="font-size:30px">👥</div><div><h2>پروفایل و ارتباط بازیکنان</h2><div class="muted">دنبال‌کردن · دعوت بازی · اعلان‌ها</div></div><button id="hkSocialClose">بستن ✕</button></header>
+<div id="hkSocialContent"><div class="empty">در حال بارگذاری…</div></div>
+</div></section>
+<script>
+(()=> {
+ const panel=document.getElementById('hkSocialPanel'),button=document.getElementById('hkSocialButton'),content=document.getElementById('hkSocialContent'),badge=document.getElementById('hkSocialBadge'),toast=document.getElementById('hkSocialToast');
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const api=()=>window.HK_API||location.origin,token=()=>localStorage.getItem('hkSessionToken')||'';
+ const seen=new Set();let timer=null,followers=[],following=[],invites=[];
+ async function req(path,method='GET',body){const h={Authorization:'Bearer '+token()};if(body!==undefined)h['Content-Type']='application/json';const r=await fetch(api()+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body)});const d=await r.json().catch(()=>({error:'پاسخ سرور نامعتبر است'}));if(!r.ok)throw Error(d.error||'درخواست ناموفق بود');return d}
+ function currentRoom(){try{return typeof code!=='undefined'?String(code||''):''}catch(e){return''}}
+ function currentPlayers(){try{return typeof S!=='undefined'&&Array.isArray(S?.players)?S.players:[]}catch(e){return[]}}
+ async function toggleFollow(id){const d=await req('/api/follow','POST',{userId:id,action:'toggle'});await load();return d.following}
+ async function sendInvite(id){const roomCode=currentRoom();if(!roomCode)throw Error('برای دعوت بازی ابتدا وارد اتاق شوید');await req('/api/invite','POST',{userId:id,roomCode});alert('دعوت بازی برای دنبال‌کننده ارسال شد.')}
+ window.hkToggleFollow=async id=>{try{const yes=await toggleFollow(id);return yes}catch(e){alert(e.message);return false}};
+ window.hkInviteFollower=async id=>{try{await sendInvite(id)}catch(e){alert(e.message)}};
+ window.hkJoinInvitedRoom=async roomCode=>{if(!roomCode)throw Error('کد اتاق در دعوت وجود ندارد');if(typeof lobby!=='function')throw Error('اتصال لابی آماده نیست');code=roomCode;create=false;room='1';stake=0;document.getElementById('rooms').hidden=true;lobby()};
+ function row(u,action,label){return '<div class="row">'+(u.avatar_url?'<img src="'+esc(u.avatar_url)+'" alt="">':'<div class="avatar" style="width:34px;height:34px"></div>')+'<span class="name"><b>'+esc(u.display_name||u.username||'بازیکن')+'</b><small class="muted"> · سطح '+Number(u.level||1)+'</small></span>'+(action?'<button data-social="'+action+'" data-id="'+esc(u.id)+'">'+label+'</button>':'')+'</div>'}
+ function render(profile){
+  const me=profile.profile||{},st=profile.stats||{};
+  let html='<section class="card"><div class="profile">'+(me.avatar_url?'<img class="avatar" src="'+esc(me.avatar_url)+'">':'<div class="avatar" style="display:grid;place-items:center;font-size:28px">👤</div>')+'<div><b>'+esc(me.display_name||me.username)+'</b><div class="muted">@'+esc(me.username)+'</div><div class="muted">سطح '+Number(me.level||1)+'</div></div></div><div class="stats"><div class="stat"><b>'+Number(profile.followers||0)+'</b><span>دنبال‌کننده</span></div><div class="stat"><b>'+Number(profile.following||0)+'</b><span>دنبال‌شونده</span></div><div class="stat"><b>'+Number(st.wins||0)+'</b><span>برد</span></div><div class="stat"><b>'+Number(st.matches_played||0)+'</b><span>مسابقه</span></div></div></section>';
+  const players=currentPlayers().filter(p=>p&&p.id);
+  if(players.length){html+='<section class="card"><h3>🎮 بازیکنان همین بازی</h3>'+players.map(p=>row({id:p.id,display_name:p.name,level:p.level},'follow','دنبال‌کردن')).join('')+'</section>'}
+  html+='<section class="card"><h3>🔔 دعوت‌های دریافتی</h3>';
+  html+=invites.length?invites.map(x=>'<div class="invite"><b>'+esc(x.sender?.display_name||x.sender?.username||'بازیکن')+'</b> شما را به اتاق <b>'+esc(x.room_code||'—')+'</b> دعوت کرده است.<div class="actions"><button class="primary" data-social="accept" data-id="'+esc(x.id)+'">پذیرفتن و ورود</button><button data-social="decline" data-id="'+esc(x.id)+'">رد دعوت</button></div></div>').join(''):'<div class="empty">دعوت جدیدی ندارید.</div>';
+  html+='</section><section class="card"><div class="tabs"><button class="on" data-tab="followers">دنبال‌کنندگان ('+followers.length+')</button><button data-tab="following">دنبال‌شونده‌ها ('+following.length+')</button></div><div id="hkSocialList">';
+  html+=followers.length?followers.map(x=>row(x,'follow','دنبال‌کردن')).join(''):'<div class="empty">هنوز دنبال‌کننده‌ای ندارید.</div>';
+  html+='</div></section><section class="card"><h3>✉️ دعوت دنبال‌کننده به بازی</h3><div class="muted">دعوت به اتاقی ارسال می‌شود که اکنون داخل آن هستید.</div><div class="row"><select id="hkSocialInvite" style="flex:1;min-width:0;background:#0d1830;color:#fff;border:1px solid #7eafd4;border-radius:10px;padding:10px;font:13px Vazirmatn,Tahoma"><option value="">انتخاب دنبال‌کننده</option>'+followers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.display_name||x.username)+'</option>').join('')+'</select><button class="primary" data-social="invite">ارسال دعوت</button></div></section>';
+  content.innerHTML=html;
+  content.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{content.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('on',x===b));document.getElementById('hkSocialList').innerHTML=(b.dataset.tab==='followers'?followers:following).map(x=>row(x,b.dataset.tab==='followers'?'follow':'unfollow',b.dataset.tab==='followers'?'دنبال‌کردن':'لغو دنبال')).join('')||'<div class="empty">فهرست خالی است.</div>'});
+ }
+ async function load(){
+  const [p,f,g,i]=await Promise.all([req('/api/profile'),req('/api/followers'),req('/api/following'),req('/api/invites')]);
+  followers=f.users||[];following=g.users||[];invites=i.invites||[];badge.textContent=String(invites.length);badge.hidden=!invites.length;render(p);
+ }
+ async function poll(){
+  try{const d=await req('/api/invites');const fresh=(d.invites||[]).filter(x=>!seen.has(x.id));fresh.forEach(x=>seen.add(x.id));if(fresh.length){toast.textContent='🔔 دعوت بازی از طرف '+(fresh[0].sender?.display_name||fresh[0].sender?.username||'بازیکن')+' دریافت شد؛ برای پاسخ باز کنید.';toast.hidden=false;toast.onclick=()=>{panel.hidden=false;load();toast.hidden=true};setTimeout(()=>toast.hidden=true,9000);badge.textContent=String(d.invites.length);badge.hidden=!d.invites.length}}catch(e){}
+ }
+ content.addEventListener('click',async e=>{const b=e.target.closest('[data-social]');if(!b)return;const a=b.dataset.social,id=b.dataset.id;
+  try{if(a==='follow'){const yes=await toggleFollow(id);b.textContent=yes?'دنبال‌شده':'دنبال‌کردن'}
+   else if(a==='unfollow'){await req('/api/follow','POST',{userId:id,action:'unfollow'});await load()}
+   else if(a==='invite'){const id=document.getElementById('hkSocialInvite')?.value;if(!id)throw Error('یک دنبال‌کننده انتخاب کنید');await sendInvite(id)}
+   else if(a==='accept'||a==='decline'){const d=await req('/api/invites/respond','POST',{inviteId:id,accept:a==='accept'});await load();if(d.accepted&&d.roomCode)await window.hkJoinInvitedRoom(d.roomCode)}
+  }catch(err){alert(err.message||'عملیات انجام نشد')}
+ });
+ button.onclick=()=>{panel.hidden=false;load().catch(e=>content.innerHTML='<div class="empty">'+esc(e.message)+'</div>');clearInterval(timer);timer=setInterval(()=>{load().catch(()=>{})},12000)};
+ document.getElementById('hkSocialClose').onclick=()=>{panel.hidden=true;clearInterval(timer);timer=null};
+ setInterval(poll,12000);poll();
+})();
+</script>
