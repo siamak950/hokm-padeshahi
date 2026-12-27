@@ -218,10 +218,11 @@ if(path==="/api/league/fixture/start"&&req.method==="POST"){
  if(!u)return out(401,{error:"ورود لازم است"});
  if(!engine?.createLeagueRoom)return out(503,{error:"موتور بازی برای ساخت اتاق لیگ آماده نیست"});
  const id=clean(input.fixtureId,64);
- const {data:f,error:fe}=await db.from("hokm_league_fixtures").select("id,status,room_code,team0_id,team1_id,home_team,away_team").eq("id",id).maybeSingle();
+ const {data:f,error:fe}=await db.from("hokm_league_fixtures").select("id,status,room_code,team0_id,team1_id,home_team,away_team,scheduled_at").eq("id",id).maybeSingle();
  if(fe||!f)return out(404,{error:"مسابقه پیدا نشد"});
  if(!f.team0_id||!f.team1_id||f.team0_id===f.team1_id)return out(409,{error:"ترکیب تیم‌های مسابقه معتبر نیست"});
  if(!["scheduled","playing"].includes(f.status))return out(409,{error:"این مسابقه در وضعیت قابل ورود نیست"});
+ if(f.status==="scheduled"&&f.scheduled_at&&Date.parse(f.scheduled_at)>Date.now())return out(409,{error:"زمان شروع این مسابقه هنوز نرسیده است",scheduledAt:f.scheduled_at});
  const {data:teams,error:te}=await db.from("hokm_league_teams").select("id,captain_id,partner_id,team_name").in("id",[f.team0_id,f.team1_id]);
  if(te)return out(500,{error:"بررسی اعضای تیم‌های مسابقه ناموفق بود"});
  if(!Array.isArray(teams)||teams.length!==2||!teams.some(t=>t.id===f.team0_id)||!teams.some(t=>t.id===f.team1_id))return out(409,{error:"اطلاعات یکی از تیم‌های مسابقه ناقص است"});
@@ -387,7 +388,7 @@ async function initRealtime(){
  for(let attempt=0;recovery.remaining>0&&attempt<12;attempt++){await new Promise(resolve=>setTimeout(resolve,5000));recovery=await engine.recoverPending(1000)}
  if(recovery.remaining>0)throw Error("pending_room_actions_remain_unrecovered");
  engine.resume();
- const runLeagueScheduler=async()=>{try{const {error}=await db.rpc("hokm_league_start_due");if(error){console.error("league_scheduler_failed",String(error.message||error));return}const {data:expiredRooms}=await db.from("hokm_league_fixtures").select("room_code").eq("status","postponed").not("room_code","is",null).limit(100);for(const row of expiredRooms||[])await engine?.closeLeagueRoom?.(row.room_code)}catch(e){console.error("league_scheduler_failed",String(e))}};
+ let leagueSchedulerRunning=false;const runLeagueScheduler=async()=>{if(leagueSchedulerRunning)return;leagueSchedulerRunning=true;try{const {error}=await db.rpc("hokm_league_start_due");if(error){console.error("league_scheduler_failed",String(error.message||error));return}const {data:expiredRooms}=await db.from("hokm_league_fixtures").select("room_code").eq("status","postponed").not("room_code","is",null).limit(100);for(const row of expiredRooms||[])await engine?.closeLeagueRoom?.(row.room_code)}catch(e){console.error("league_scheduler_failed",String(e))}finally{leagueSchedulerRunning=false}};
  await runLeagueScheduler();leagueTimer=setInterval(runLeagueScheduler,30000);leagueTimer.unref?.();
  const recoveryTimer=setInterval(recover,5000);recoveryTimer.unref();
 
