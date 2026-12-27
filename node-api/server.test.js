@@ -7,6 +7,7 @@ import WebSocket from "ws";
 
 test("Node API boots with server-side Supabase credentials and enforces CORS", async () => {
   const rpcCalls=[];
+  const fixtureReads=[];
   const payoutCalls=[];
   const runtimeData={};
   const roomActionRows=new Map();
@@ -20,6 +21,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       const call={url:req.url,body:body?JSON.parse(body):{}};
       if(req.url?.includes("/rpc/"))rpcCalls.push(call);
       if(req.url?.startsWith("/rest/v1/hokm_league_fixtures")&&req.method==="GET"){
+        fixtureReads.push(req.url);
         res.writeHead(200,{"content-type":"application/json"});
         return res.end(JSON.stringify({hands_played:3,hands_required:3,status:"finished",team0_hands_won:1,team1_hands_won:2}));
       }
@@ -363,7 +365,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       const recoveredLeague=rpcCalls.find(x=>x.url.endsWith("/rpc/hokm_league_record_result")&&x.body.p_match_id==="recovered-match-001");
       assert.ok(recoveredLeague,"league fixture result must be retried after a Node restart using the persisted match ID");
       assert.equal(recoveredLeague.body.p_room_code,"RSM001");
-      assert.ok(rpcCalls.some(x=>x.url.startsWith("/rest/v1/hokm_league_fixtures")&&x.url.includes("RSM001")),"duplicate league result recovery must reload the persisted fixture status");
+      assert.ok(fixtureReads.some(url=>url.includes("RSM001")),"duplicate league result recovery must reload the persisted fixture status");
 
       child.kill("SIGTERM");
       await new Promise(resolve=>child.once("exit",resolve));
