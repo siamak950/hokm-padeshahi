@@ -160,6 +160,11 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(settlementRecovery.includes("G.botPayoutBatch=")&&settlementRecovery.indexOf("await storage.put('hub_snapshot'")<settlementRecovery.indexOf("await applyBotLedger(G.botPayoutBatch||[])"),"bot prize event IDs must be persisted before bot payout execution");
     const refundRecovery=engine.slice(engine.indexOf("async function destroy(T)"),engine.indexOf("async function destroy(T)")+5000);
     assert.ok(refundRecovery.includes("G.refundInfo={")&&refundRecovery.indexOf("await storage.put('hub_snapshot'")<refundRecovery.indexOf("const paid=await applyRefunds(G.refundInfo.events)"),"refund event IDs must be persisted before refund execution");
+    const resumeRecovery=engine.slice(engine.indexOf("function resume(){"),engine.indexOf("const makeSnapshot="));
+    assert.ok(resumeRecovery.includes("T.G.refundRunning=false;destroy(T)"),"a refund interrupted by a process crash must restart from its persisted idempotent refund batch");
+    assert.ok(resumeRecovery.includes("T.settlementRunning=false;settleHand(T,T.G.finishInfo.team,T.G.finishInfo.kot)"),"a settlement interrupted by a process crash must resume using its persisted finish info");
+    assert.ok(resumeRecovery.includes("T.G.feeRetryScheduled=false")&&resumeRecovery.includes("deal(T,Number.isInteger(T.G.pendingHakem)?T.G.pendingHakem:0)"),"fee reservation recovery must clear the in-flight retry marker and retry the same saved batch");
+    assert.ok(resumeRecovery.includes("T.G?.phase==='play'&&T.G.trick?.length===4&&T.G.turn===-1")&&resumeRecovery.includes("endTrick(T)"),"a fully played trick must resolve once after restart instead of scheduling another card turn");
     const matchRecovery=engine.slice(engine.indexOf("const recordMatch=async(T,G,team,kot)=>"),engine.indexOf("const finishLeagueFixtureHand="));
     assert.ok(matchRecovery.includes("if(G.matchRecorded&&G.matchRecordResult)return G.matchRecordResult"),"a completed match record must be returned without submitting a second result");
     assert.ok(matchRecovery.includes("G.matchEvent ||=")&&matchRecovery.indexOf("await storage.put('hub_snapshot'")<matchRecovery.indexOf("INTERNAL_API + '/internal/match-record'"),"the stable match ID and full result payload must be persisted before submitting a result");
