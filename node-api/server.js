@@ -307,6 +307,11 @@ async function initRealtime(){
    if(error||!data?.ok)throw Error("room_membership_join_failed: "+(error?.message||"membership_rejected"));
    return data;
   },
+  async markLeagueFixtureStarted(code){
+   const {data,error}=await db.rpc("hokm_league_fixture_mark_started",{p_room_code:code});
+   if(error||!data?.ok)throw Error("league_fixture_start_failed: "+(error?.message||"start_rejected"));
+   return data;
+  },
   async roomLeave(code,userId){
    const {error}=await db.rpc("hokm_room_leave",{p_room_code:code,p_user_id:userId});
    if(error)throw Error("room_membership_leave_failed: "+error.message);
