@@ -150,6 +150,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(engine.includes("room_timer_failed")&&engine.includes("Promise.resolve().then(fn)"),"room timers must catch async failures and safely recover the affected room");
     assert.ok(engine.includes("spectator:true")&&engine.includes("seat:-1,name:c.name,text")&&engine.includes("length+watchers(W).size>=20"),"room chat must isolate spectators and enforce a twenty-member capacity");
     assert.ok(serverSource.includes("p_preferred_seat")&&engine.includes("membership?.seat"),"room joins must honor database-assigned team seats");
+    assert.ok(engine.includes("createLeagueRoom")&&engine.includes("T.league")&&engine.includes("markLeagueFixtureStarted"),"league rooms must be registered in the live engine and start only after all players are ready");
     const serverSource=await (await import("node:fs/promises")).readFile(new URL("./server.js",import.meta.url),"utf8");
     assert.ok(serverSource.includes("/internal/room-chest-deposit")&&serverSource.includes("hokm_deposit_room_chest"),"Node must expose the signed internal chest deposit route");
     assert.ok(serverSource.includes("hokm_room_chests")&&serverSource.includes("hokm_deposit_room_chest"),"room chest read and deposit must use Supabase storage and RPC");
@@ -169,6 +170,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(serverSource.includes("/api/league/admin/config")&&serverSource.includes("/api/league/chat"),"league settings and isolated chat must use authenticated Node API routes");
     assert.ok(serverSource.includes("/api/profile")&&serverSource.includes("/api/follow")&&serverSource.includes("/api/invite"),"profiles, follows and room invitations must use authenticated Node API routes");
     assert.ok(serverSource.includes("hokm_league_start_due")&&serverSource.includes("league_scheduler_failed"),"the Node runtime must poll the automatic league scheduler");
+    assert.ok(serverSource.includes("engine.createLeagueRoom")&&serverSource.includes("leagueResult"),"league fixtures must create live rooms and return per-game progress to the engine");
 
     assert.ok(engine.includes("processMessage=async")&&engine.includes("beginDurableAction()"),"live game actions must use the durable processing guard");
     assert.ok(engine.includes("c.durableActionRejected?{status:'rejected',reason:'handler_returned_error'}:{status:'applied'}"),"handler errors must be durably recorded as rejected actions");
