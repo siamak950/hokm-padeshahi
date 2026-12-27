@@ -134,6 +134,14 @@ async function initRealtime(){
    if(error)throw Error("room_action_ingest_failed: "+error.message);
    if(data?.duplicate&&data?.conflict)throw Error("room_action_id_conflict");
    return data;
+  },
+  async commitRoomAction(code,sequence,runtimeSnapshot,roomState){
+   const {data,error}=await db.rpc("hokm_runtime_commit_room_action",{
+    p_owner_token:runtimeOwner,p_room_code:code,p_action_row_id:sequence,
+    p_runtime_snapshot:runtimeSnapshot,p_room_state:roomState
+   });
+   if(error||!data?.committed)throw Error("atomic_room_action_commit_failed: "+(error?.message||data?.reason||"not_committed"));
+   state.hub_snapshot=runtimeSnapshot;return data;
   }
  };
  const runtimeEnv={...process.env,HOKM_INTERNAL_KEY:INTERNAL,HOKM_NODE_API_URL:process.env.HOKM_NODE_API_URL||"http://127.0.0.1:"+PORT};
@@ -163,7 +171,7 @@ let pingAt=0,lastPongAt=Date.now(),messageWindow=Date.now(),messageCount=0;
 const heartbeat=setInterval(()=>{if(ws.readyState!==WebSocket.OPEN)return;if(Date.now()-lastPongAt>60000){ws.terminate();return}pingAt=Date.now();ws.ping()},20000);
 const sessionGuard=setInterval(async()=>{if(ws.readyState!==WebSocket.OPEN)return;try{const fresh=await authToken(token);if(!fresh||fresh.id!==user.id){ws.close(4001,"session expired or revoked");return}c.user=fresh;c.authCheckedAt=Date.now()}catch{ws.close(1011,"session validation unavailable")}},60000);
 ws.on("pong",()=>{lastPongAt=Date.now();if(pingAt)c.ping=lastPongAt-pingAt});
-ws.on("message",data=>{try{if(!runtimeLeaseHealthy||Date.now()>=runtimeLeaseExpiresAt){ws.close(1012,"runtime lease expired");process.exit(1);return}const now=Date.now();if(now-messageWindow>=10000){messageWindow=now;messageCount=0}if(++messageCount>120){ws.close(1008,"message rate exceeded");return}const m=JSON.parse(data.toString());if(!m||typeof m!=="object"||Array.isArray(m))throw Error("invalid_message");Promise.resolve(engine.handle(c,m)).catch(e=>{console.error("game_message_failed",String(e));c.sock.destroy()})}catch{c.sock.destroy()}});
+ws.on("message",data=>{try{if(!runtimeLeaseHealthy||Date.now()>=runtimeLeaseExpiresAt){ws.close(1012,"runtime lease expired");process.exit(1);return}const now=Date.now();if(now-messageWindow>=10000){messageWindow=now;messageCount=0}if(++messageCount>120){ws.close(1008,"message rate exceeded");return}const m=JSON.parse(data.toString());if(!m||typeof m!=="object"||Array.isArray(m))throw Error("invalid_message");(async()=>{await engine.handle(c,m);if(m.__durableSequence){const committed=await engine.commitAction(m.__durableRoom,m.__durableSequence);if(!committed?.committed)throw Error("durable_action_not_committed")}})().catch(e=>{runtimeLeaseHealthy=false;console.error("game_message_commit_failed; stopping runtime to prevent divergent state",String(e));for(const peer of wss.clients)try{peer.terminate()}catch{}server.close(()=>process.exit(1));setTimeout(()=>process.exit(1),1000)})}catch{c.sock.destroy()}});
 ws.on("close",()=>{clearInterval(heartbeat);clearInterval(sessionGuard);wsRelease(peerIp);c.sock.destroyed=true;engine.close(c)});ws.on("error",()=>{clearInterval(heartbeat);clearInterval(sessionGuard);wsRelease(peerIp);c.sock.destroyed=true;engine.close(c)});});})().catch(e=>{wsRelease(peerIp);console.error("websocket_upgrade_failed",String(e));try{socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n")}catch{}socket.destroy()})});
 bootstrap().then(initRealtime).then(()=>server.listen(PORT,"0.0.0.0",()=>console.log("Hokm Padeshahi Node API and WebSocket listening on "+PORT))).catch(e=>{console.error("startup_failed",String(e));process.exit(1)});
 
