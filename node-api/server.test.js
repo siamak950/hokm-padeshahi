@@ -206,7 +206,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(engine.includes("for(const T of tables.values())for(const seat of T.seats||[])"),"room indexes must be rebuilt from recovered snapshots");
     assert.ok(engine.includes("duplicate_player_seat_in_snapshot"),"ambiguous duplicate seats in a recovered snapshot must fail closed");
     assert.ok(engine.includes("scheduleReconnectExpiry"),"disconnected players must retain their seats during a reconnect grace period");
-    assert.ok(engine.includes("T.G&&!T.G.pot&&Array.isArray(T.G.feeBatch)")&&engine.includes("deal(T,Number.isInteger(T.G.pendingHakem)?T.G.pendingHakem:0)"),"restart after fee batch persistence must retry the exact idempotent reservation instead of leaving the room stuck");
+    assert.ok(engine.includes("T.G&&!T.G.pot&&!T.G.settlementDone&&['dealing','fee_pending'].includes(T.G.phase)&&Array.isArray(T.G.feeBatch)")&&engine.includes("deal(T,Number.isInteger(T.G.pendingHakem)?T.G.pendingHakem:0)"),"restart after fee batch persistence must retry the exact idempotent reservation instead of leaving the room stuck");
     assert.ok(engine.includes("T.G?.phase==='vasat'")&&engine.includes("vasat_resume_card_missing"),"restart during partner trump selection must resume trump selection, not auto-play a card");
     assert.ok(engine.includes("T.G?.phase==='play'&&T.G.trick?.length===4&&T.G.turn===-1")&&engine.includes("endTrick(T)"),"restart after the fourth card must resolve the completed trick instead of scheduling an invalid turn");
     assert.ok(engine.includes("clearReconnect(c.id)"),"successful reconnect must cancel seat expiry");
