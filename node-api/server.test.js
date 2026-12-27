@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { createHmac } from "node:crypto";
 import WebSocket from "ws";
+import { makeEngine } from "../backend/game-room.js";
 
 test("Node API boots with server-side Supabase credentials and enforces CORS", async () => {
   const rpcCalls=[];
@@ -320,4 +321,59 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       await new Promise(resolve=>db.close(resolve));
     }
   }
+});
+
+test("room membership and chat stay isolated between rooms", async () => {
+  const { makeEngine } = await import("../backend/game-room.js");
+  const snapshots = [];
+  const storage = {
+    put: async (_key, value) => { snapshots.push(structuredClone(value)); },
+    ensureRoom: async () => {},
+    roomJoin: async (_code, _userId, _kind, seat) => ({ seat }),
+    roomLeave: async () => {},
+    submitRoomAction: async () => ({ sequence: 1, duplicate: false }),
+  };
+  const engine = makeEngine({ HOKM_NODE_API_URL: "http://127.0.0.1:1", HOKM_INTERNAL_KEY: "test-key" }, storage, {
+    accounts: {
+      ownerA: { coins: 1000, level: 1, name: "مدیر اول" },
+      ownerB: { coins: 1000, level: 1, name: "مدیر دوم" },
+      guestA: { coins: 1000, level: 1, name: "بازیکن مهمان" },
+    },
+    saved: {},
+    tables: [],
+  });
+  const makeClient = (id, name) => {
+    const messages = [];
+    const client = {
+      user: { id, username: name, display_name: name, balance: 1000, level: 1 },
+      sock: { destroyed: false },
+      deliver: raw => messages.push(JSON.parse(raw)),
+      messages,
+    };
+    return client;
+  };
+  const ownerA = makeClient("ownerA", "مدیر اول");
+  const ownerB = makeClient("ownerB", "مدیر دوم");
+  const guestA = makeClient("guestA", "بازیکن مهمان");
+  for (const client of [ownerA, ownerB, guestA]) await engine.handle(client, { t: "hello" });
+  await engine.handle(ownerA, { t: "join", create: true, options: { fee: 50, title: "اتاق اول" } });
+  await engine.handle(ownerB, { t: "join", create: true, options: { fee: 50, title: "اتاق دوم" } });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  const roomA = ownerA.messages.find(m => m.t === "lobby")?.code;
+  const roomB = ownerB.messages.find(m => m.t === "lobby")?.code;
+  assert.ok(roomA && roomB && roomA !== roomB, "each owner must receive a distinct created room");
+  await engine.handle(guestA, { t: "join", code: roomA });
+  await engine.handle(guestA, { t: "chat", text: "پیام مخصوص اتاق اول" });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.ok(ownerA.messages.some(m => m.t === "chat" && m.text === "پیام مخصوص اتاق اول"));
+  assert.ok(guestA.messages.some(m => m.t === "chat" && m.text === "پیام مخصوص اتاق اول"));
+  assert.ok(!ownerB.messages.some(m => m.t === "chat" && m.text === "پیام مخصوص اتاق اول"),
+    "a different room must never receive this room's chat message");
+  await engine.handle(guestA, { t: "leave" });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  const latestLobby = ownerA.messages.filter(m => m.t === "lobby").at(-1);
+  assert.ok(latestLobby, "remaining room members must receive an updated lobby after leave");
+  assert.ok(!latestLobby.users.some(u => u.pid === "guestA"), "leaving player must be removed from room membership");
+  await engine.flush?.();
+  await engine.close?.();
 });
