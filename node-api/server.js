@@ -162,7 +162,7 @@ async function initRealtime(){
  engine=makeEngine(runtimeEnv,storage,state.hub_snapshot||{});
  engine.resume();
  runtimeLeaseHealthy=true;runtimeLeaseExpiresAt=Date.now()+30000;
- const recover=async()=>{if(!runtimeLeaseHealthy)return;const task=gameMessageQueue.catch(()=>{}).then(()=>engine.recoverPending(1000));gameMessageQueue=task.catch(e=>{console.error("pending_room_recovery_failed",String(e))});await gameMessageQueue};
+ const recover=async()=>{if(!runtimeLeaseHealthy)return;const task=gameMessageQueue.catch(()=>{}).then(()=>engine.recoverPending(1000));gameMessageQueue=task.catch(e=>{runtimeLeaseHealthy=false;console.error("pending_room_recovery_failed; stopping runtime to prevent divergent state",String(e));for(const peer of wss.clients)try{peer.terminate()}catch{}server.close(()=>process.exit(1));setTimeout(()=>process.exit(1),1000)});await gameMessageQueue};
  await recover();
  const recoveryTimer=setInterval(recover,5000);recoveryTimer.unref();
  runtimeLeaseTimer=setInterval(async()=>{
