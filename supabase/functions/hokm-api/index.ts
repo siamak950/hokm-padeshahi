@@ -272,6 +272,8 @@ Deno.serve(async (req: Request) => {
       if (!user) return out({ error: "ورود لازم است" }, 401);
       const roomCode = clean(new URL(req.url).searchParams.get("roomCode"), 16).toUpperCase();
       if (!/^[A-Z0-9]{4,16}$/.test(roomCode)) return out({ error: "کد اتاق نامعتبر است" }, 400);
+      const limit = await authAllowed("room_channel_read", user.id + ":" + roomCode, 30, 60);
+      if (!limit.allowed) return out({ error: "درخواست کلید کانال بیش از حد مجاز است", retryAfter: limit.retry_after_seconds }, 429);
       const { data: membership } = await db.from("hokm_room_members").select("room_code").eq("room_code", roomCode).eq("user_id", user.id).maybeSingle();
       if (!membership) return out({ error: "عضویت در اتاق لازم است" }, 403);
       try { return out({ ok: true, roomCode, channelKey: await roomChannelKey(roomCode, user.id) }); }
