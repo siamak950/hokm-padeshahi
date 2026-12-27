@@ -110,18 +110,18 @@ if(path==="/api/league/fixture/start"&&req.method==="POST"){
  const id=clean(input.fixtureId,64);
  const {data:f,error:fe}=await db.from("hokm_league_fixtures").select("id,status,room_code,team0_id,team1_id,home_team,away_team").eq("id",id).maybeSingle();
  if(fe||!f)return out(404,{error:"مسابقه پیدا نشد"});
- if(f.room_code&&f.status==="playing")return out(200,{ok:true,roomCode:f.room_code});
  const {data:teams}=await db.from("hokm_league_teams").select("id,captain_id,partner_id,team_name").in("id",[f.team0_id,f.team1_id]);
  const mine=(teams||[]).find(t=>t.captain_id===u.id||t.partner_id===u.id);
  if(!mine)return out(403,{error:"فقط اعضای دو تیم این مسابقه می‌توانند اتاق را بسازند"});
+ if(f.room_code&&f.status==="playing")return out(200,{ok:true,roomCode:f.room_code});
  if(f.status!=="scheduled")return out(409,{error:"این مسابقه قابل شروع نیست"});
  const code=rand(8).slice(0,8).toUpperCase();
  const {error:ce}=await db.from("hokm_rooms").insert({code,owner_id:u.id,title:"لیگ حکم · "+(teams||[]).map(t=>t.team_name).join(" مقابل "),rules:{leagueFixtureId:f.id,league:true,private:true},is_open:true,is_private:true,state:{phase:"waiting",version:1}});
  if(ce)return out(500,{error:"ساخت اتاق مسابقه ناموفق بود"});
  const {error:je}=await db.rpc("hokm_room_join",{p_room_code:code,p_user_id:u.id,p_member_type:"player"});
  if(je){await db.from("hokm_rooms").delete().eq("code",code);return out(500,{error:"ورود به اتاق مسابقه ناموفق بود"});}
- const {error:ue}=await db.from("hokm_league_fixtures").update({room_code:code,status:"playing"}).eq("id",f.id).eq("status","scheduled");
- if(ue){await db.from("hokm_rooms").delete().eq("code",code);return out(409,{error:"مسابقه هم‌زمان توسط کاربر دیگری شروع شده است"});}
+ const {data:updated,error:ue}=await db.from("hokm_league_fixtures").update({room_code:code,status:"playing"}).eq("id",f.id).eq("status","scheduled").select("id").maybeSingle();
+ if(ue||!updated){await db.from("hokm_rooms").delete().eq("code",code);return out(409,{error:"مسابقه هم‌زمان توسط کاربر دیگری شروع شده است"});}
  return out(201,{ok:true,roomCode:code});
 }
 if(path==="/api/league/start"&&req.method==="POST"){
