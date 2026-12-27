@@ -111,6 +111,8 @@ async function initRealtime(){
     state:{phase:"waiting",version:1}
    },{onConflict:"code",ignoreDuplicates:true});
    if(error)throw Error("room_registry_write_failed: "+error.message);
+   const {error:updateError}=await db.from("hokm_rooms").update({title,rules,is_open:isOpen,is_private:isPrivate}).eq("code",code);
+   if(updateError)throw Error("room_registry_update_failed: "+updateError.message);
   },
   async roomJoin(code,userId,memberType){
    const {data,error}=await db.rpc("hokm_room_join",{p_room_code:code,p_user_id:userId,p_member_type:memberType});
