@@ -178,10 +178,10 @@ const claimRoomForClient=async(userId)=>{const T=where.get(userId);if(!T)return 
 const commitAction=(code,sequence,result={status:'applied'})=>{const T=tables.get(code);if(!T)throw Error('room_missing_during_action_commit');return storage.commitRoomAction(code,sequence,snapshot(),{...T,watch:undefined,timer:undefined,fill:undefined},result)};
 const processMessage=async(c,m)=>{const durable=DURABLE_TYPES.has(m.t)||!!m.__durableReplay;if(durable)beginDurableAction();let committed=false;try{await handle(c,m);if(m.__durableSequence)await commitAction(m.__durableRoom,m.__durableSequence,{status:'applied'});committed=true}finally{if(durable)endDurableAction(committed)}};
 const recoverPending=async(limit=1000)=>{
- const rows=await storage.listPendingRoomActions(limit);let processed=0;
+ const rows=await storage.listPendingRoomActions(limit);let processed=0,remaining=0;
  for(const row of rows){
-  const T=tables.get(row.room_code);if(!T)continue;
-  const lease=await storage.claimRoomEngine(row.room_code);if(!lease?.claimed)continue;
+  const T=tables.get(row.room_code);if(!T){remaining++;continue}
+  const lease=await storage.claimRoomEngine(row.room_code);if(!lease?.claimed){remaining++;continue}
   const account=accounts[row.user_id]||{name:'بازیکن'};
   const client={id:row.user_id,name:account.name||'بازیکن',user:{id:row.user_id,display_name:account.name||'بازیکن'},token:'',authCheckedAt:Date.now(),sock:{destroyed:false,destroy(){this.destroyed=true},deliver(){}}};
   beginDurableAction();
@@ -195,6 +195,6 @@ const recoverPending=async(limit=1000)=>{
    endDurableAction(true);
   }catch(err){endDurableAction(false);console.error('pending_room_action_replay_failed',row.room_code,row.id,String(err));throw err}
  }
- return processed;
+ return {processed,remaining:remaining+(rows.length===limit?1:0)};
 };
 return{handle,close,resume,persist,flush,commitAction,recoverPending,claimRoomForClient,processMessage}}
