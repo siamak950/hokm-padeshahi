@@ -22,7 +22,7 @@ function draw(){const me=d.me,logo=d.logo?\`<img src="\${e(d.logo)}">\`:'🏰';
   $$('[data-a=ready]').textContent=me.ready?'✅ آماده‌ام (لغو)':'اعلام آمادگی';
   $$('#hkN').innerHTML=d.reqs.map(q=>\`<div class="hkc row">🔔 \${e(q.name)}: \${q.kind==='end'?'پایان بازی':'شرط '+q.amount+' سکه'} \${btn('yes','تأیید',q.id)}\${btn('no','رد',q.id)}</div>\`).join('');
   R._d=d;R._send=send;
-  const users=d.users.map(u=>\`<div class="row">\${u.boss?'👑':u.dep?'⭐':'👤'} \${e(u.name)} (\${u.coins}) \${u.ready?'✅':''}
+  const users=d.users.map(u=>\`<div class="row">\${u.boss?'👑':u.dep?'⭐':'👤'} \${e(u.name)} (\${u.coins}) \${u.ready?'✅':''} \${u.pid!==me.pid&&!String(u.pid).startsWith('bot:')?btn('follow','دنبال‌کردن',u.pid):''}
     \${u.muted?'🔇':''}\${me.mod&&u.pid!==me.pid&&!u.boss&&(me.boss||!u.dep)?(me.boss?btn('rg','🎁',u.pid):'')+btn('rmute',u.muted?'رفع سکوت':'ساکت',u.pid)+btn('rk','اخراج',u.pid)+btn('rban','مسدود',u.pid):''}\${me.boss&&!u.boss?btn('rdep',u.dep?'برکنار':'معاون',u.pid):''}</div>\`).join('');
   const ready=d.users.filter(u=>u.ready);
   const seats=pick.map((p,i)=>\`<label>\${['تیم ۱','تیم ۲','تیم ۱','تیم ۲'][i]}<select data-s="\${i}"><option value="">ربات</option>\${ready.map(u=>\`<option value="\${u.pid}" \${u.pid===p?'selected':''}>\${e(u.name)}</option>\`).join('')}</select></label>\`).join('');
@@ -44,6 +44,7 @@ function choose(i){const C=$$('#hkC'),free=d.users.filter(x=>x.ready&&!pick.incl
 R.onclick=ev=>{const seat=ev.target.closest('[data-seat]');if(seat&&d.me.mod&&!d.playing)return choose(+seat.dataset.seat);
   if(ev.target.closest('#hkT')){R.dataset.z=R.dataset.z==='0'?1:0;return}
   const b=ev.target.closest('button');if(!b)return;const a=b.dataset.a,v=b.dataset.v,I=$$('#hkI');
+  if(a==='follow'){Promise.resolve(window.hkToggleFollow?.(v)).then(ok=>{b.textContent=ok?'دنبال‌شده':'دنبال‌کردن'});return}
   if(a==='sit'){const [i,p]=v.split(':');pick[i]=p;$$('#hkC').hidden=true;draw()}
   else if(a==='cx')$$('#hkC').hidden=true;
   else if(a==='full')R.dataset.z=R.dataset.z==='2'?0:2;
