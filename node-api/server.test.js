@@ -148,6 +148,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(serverSource,/ensureFixtureStarted=async\(roomCode\)/,"league fixture activation must use the allocated room code");
     assert.match(serverSource,/\(members\|\|\[\]\)\.length===4/,"league fixture must activate only after all four player seats are occupied");
     assert.match(serverSource,/hokm_league_fixture_mark_started/,"the final league seat must atomically transition the fixture to playing");
+    const engine=await (await import("node:fs/promises")).readFile(new URL("../backend/game-room.js",import.meta.url),"utf8");
     assert.match(engine,/if\(T\.league&&i>=0\)\{T\.seats\[i\]\.away=true;push\(T\)\}/,"disconnected league players must be marked away without releasing their reserved seats");
     assert.match(engine,/if\(seat>=0\)resumed\.seats\[seat\]\.away=false/,"reconnected league players must regain online presence");
     assert.match(engine,/if\(seat&&!seat\.bot&&seat\.id&&!online\.has\(seat\.id\)\)\{seat\.away=true;scheduleReconnectExpiry\(seat\.id,T,60000\)\}/,"engine recovery must mark every disconnected human seat offline before resuming timers");
@@ -183,7 +184,6 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(html.includes("reconnectDelay=1000"),"client must use bounded automatic reconnect backoff");
     assert.ok(html.includes("ws.onclose=e=>"),"client must automatically reconnect after transient socket loss");
     assert.ok(html.includes("e.code===4001"),"client must stop retrying when the session is revoked");
-    const engine=await (await import("node:fs/promises")).readFile(new URL("../backend/game-room.js",import.meta.url),"utf8");
     const roomReference=await (await import('node:fs/promises')).readFile(new URL('../backend/room-reference.html',import.meta.url),'utf8');
     assert.ok(engine.includes("room_timer_failed")&&engine.includes("Promise.resolve().then(fn)"),"room timers must catch async failures and safely recover the affected room");
     assert.ok(engine.includes("snapshot_persist_failed; retrying")&&engine.includes("persistFailures")&&engine.includes("persistWrite"),"transient snapshot storage failures must be logged and retried instead of silently discarded");
