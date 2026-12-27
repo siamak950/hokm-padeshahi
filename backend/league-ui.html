@@ -1,4 +1,5 @@
 <style>
+#hkLeagueOpen,#hkLeague{display:none!important}
 #hkLeagueButton{position:fixed;top:10px;right:10px;z-index:100010;border:2px solid #e8c66c;border-radius:16px;background:linear-gradient(135deg,#253b68,#172446);color:#ffe7a0;padding:10px 18px;font:800 16px Vazirmatn,Tahoma;box-shadow:0 6px 24px #0008;cursor:pointer}
 #hkLeaguePanel[hidden]{display:none}#hkLeaguePanel{position:fixed;inset:0;z-index:100020;background:radial-gradient(circle at 50% 0,#263b67,#0a1026 65%);color:#f7f2e7;direction:rtl;font:14px Vazirmatn,Tahoma;overflow:auto;padding:calc(12px + env(safe-area-inset-top)) 12px calc(18px + env(safe-area-inset-bottom))}
 #hkLeaguePanel *{box-sizing:border-box}#hkLeaguePanel .wrap{max-width:980px;margin:0 auto}#hkLeaguePanel .head{display:flex;align-items:center;gap:12px;padding:12px 4px 18px;border-bottom:1px solid #d6b66b55}#hkLeaguePanel .crest{font-size:38px}#hkLeaguePanel h2{margin:0;color:#ffe4a0;font-size:22px}#hkLeaguePanel .sub{color:#bdc8dc;font-size:12px;margin-top:3px}#hkLeaguePanel .head button{margin-right:auto}
@@ -64,7 +65,7 @@
  content.addEventListener('click',e=>{const el=e.target.closest('[data-action]');if(el)action(el.dataset.action,el.dataset.id)});
  document.getElementById('hkLeagueClose').onclick=()=>{panel.hidden=true;clearInterval(chatTimer);chatTimer=null};
  button.onclick=()=>{panel.hidden=false;load();clearInterval(chatTimer);chatTimer=setInterval(()=>{if(!panel.hidden)loadChat()},7000)};
- window.hkJoinLeagueRoom=async fixtureId=>{const d=await req('/api/league/fixture/start','POST',{fixtureId});if(!d.roomCode)throw Error('اتاق مسابقه آماده نیست');if(typeof lobby!=='function')throw Error('اتصال لابی آماده نیست');code=d.roomCode;create=false;room='1';stake=0;document.getElementById('rooms').hidden=true;lobby()};
+ window.hkJoinLeagueRoom=async fixtureId=>{const d=await req('/api/league/fixture/start','POST',{fixtureId});if(!d.roomCode)throw Error('اتاق مسابقه آماده نیست');location.href='/?code='+encodeURIComponent(d.roomCode)};
  content.addEventListener('keydown',e=>{if(e.target?.id==='hkLeagueMessage'&&e.key==='Enter'){e.preventDefault();action('send-chat')}});
 })();
 </script>
