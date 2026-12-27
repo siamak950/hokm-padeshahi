@@ -70,7 +70,7 @@ R.onclick=ev=>{const seat=ev.target.closest('[data-seat]');if(seat&&d.me.mod&&!d
   else send({t:a})};
 document.getElementById('hkI').onkeydown=ev=>{if(ev.key==='Enter')$$('[data-a=say]').click()};
 B.onclick=()=>{const n=num('شرط جدید: 50، 100، 200، 500 یا 1000');if(n)send({t:'rq',kind:'bet',n})};
-return{show(m,s){d=m;send=s;R._d=m;R._send=s;window.hkMusic?.(m);document.getElementById('lobby').hidden=true;document.getElementById('rooms').hidden=true;B.hidden=!m.me.seated;P.innerHTML=m.me.seated?m.reqs.map(q=>\`<p style="background:#222b5c;padding:8px;border-radius:12px">🔔 \${e(q.name)}: \${q.kind==='end'?'پایان بازی':'شرط '+q.amount+' سکه'} \${btn('yes','تأیید',q.id)} \${btn('no','رد',q.id)}</p>\`).join(''):'';R.hidden=!m.me.seated;if(!R.hidden)draw()},game(){R.hidden=true},rout(m){hide();document.getElementById('rooms').hidden=false;alert(m.msg)}}})();
+return{show(m,s){d=m;send=s;R._d=m;R._send=s;window.hkMusic?.(m);document.getElementById('lobby').hidden=true;document.getElementById('rooms').hidden=true;B.hidden=!m.me.seated;P.innerHTML=m.me.seated?m.reqs.map(q=>\`<p style="background:#222b5c;padding:8px;border-radius:12px">🔔 \${e(q.name)}: \${q.kind==='end'?'پایان بازی':'شرط '+q.amount+' سکه'} \${btn('yes','تأیید',q.id)} \${btn('no','رد',q.id)}</p>\`).join(''):'';R.hidden=false;draw()},game(){R.hidden=true},rout(m){hide();document.getElementById('rooms').hidden=false;alert(m.msg)}}})();
 </script>
 <style>
 #hkLeagueOpen{position:fixed;z-index:99998;bottom:22px;left:5%;width:90%;padding:15px;border:2px solid #e8c66b;border-radius:18px;background:linear-gradient(120deg,#0e4037,#1c7658);color:#fff;font:bold 17px Tahoma;box-shadow:0 10px 35px #0009}
