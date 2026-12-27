@@ -15,7 +15,7 @@ on:
       - ".github/workflows/node-api-check.yml"
 
 concurrency:
-  group: node-api-check-${{ github.ref }}
+  group: node-api-check-${{ github.event.pull_request.head.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
