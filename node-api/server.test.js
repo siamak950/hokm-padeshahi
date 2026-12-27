@@ -150,6 +150,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(serverSource,/hokm_league_fixture_mark_started/,"the final league seat must atomically transition the fixture to playing");
     assert.match(engine,/if\(T\.league&&i>=0\)\{T\.seats\[i\]\.away=true;push\(T\)\}/,"disconnected league players must be marked away without releasing their reserved seats");
     assert.match(engine,/if\(seat>=0\)resumed\.seats\[seat\]\.away=false/,"reconnected league players must regain online presence");
+    assert.match(engine,/if\(seat&&!seat\.bot&&seat\.id&&!online\.has\(seat\.id\)\)\{seat\.away=true;scheduleReconnectExpiry\(seat\.id,T,60000\)\}/,"engine recovery must mark every disconnected human seat offline before resuming timers");
     assert.match(html,/s\.champion_team_id/,"completed league must identify its champion in the standings");
     assert.match(html,/payout_completed_at/,"completed league must show the persisted prize payout status");
     assert.match(html,/goals_against/,"league standings must apply the official goal-difference tie-break");
