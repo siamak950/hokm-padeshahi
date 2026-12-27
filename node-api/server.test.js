@@ -455,6 +455,24 @@ test("four independent league players receive database seats and start one leagu
     assert.deepEqual(table.seats.map(x => x?.id), ["league-p1", "league-p3", "league-p2", "league-p4"]);
     assert.equal(table.fee, 0, "league matches must not charge a room entry fee");
     assert.ok(table.G, "the first hand must be initialized after all four players are ready");
+    const reconnectingId = playerIds[1];
+    const originalSeat = table.seats.findIndex(seat => seat?.id === reconnectingId);
+    engine.close(clients[1]);
+    const reconnectMessages = [];
+    const reconnected = {
+      user: { id: reconnectingId, username: reconnectingId, display_name: "لیگ ۲", balance: 1000, level: 1 },
+      authCheckedAt: Date.now(),
+      sock: { destroyed: false, destroy() { this.destroyed = true; } },
+      deliver: raw => reconnectMessages.push(JSON.parse(raw)),
+      messages: reconnectMessages,
+    };
+    await engine.handle(reconnected, { t: "hello" });
+    assert.ok(reconnectMessages.some(message => message.t === "welcome"), "reconnect must re-authenticate and welcome the same account");
+    const resumed = snapshots.at(-1)?.tables?.find(x => x.code === roomCode);
+    assert.equal(resumed?.seats?.findIndex(seat => seat?.id === reconnectingId), originalSeat,
+      "reconnect must restore the original league seat instead of allocating a new one");
+    assert.equal(started.length, 1, "reconnect must not start the same fixture twice");
+    assert.equal(joined.length, 4, "reconnect must reuse the durable membership without inserting a fifth membership");
   } finally {
     await engine.closeLeagueRoom(roomCode);
     await engine.flush?.();
