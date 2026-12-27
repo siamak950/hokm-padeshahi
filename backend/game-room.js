@@ -193,7 +193,7 @@ const recoverPending=async(limit=1000)=>{
     await handle(client,message);await commitAction(row.room_code,row.id,{status:'replayed'});processed++;
    }
    endDurableAction(true);
-  }catch(err){endDurableAction(false);console.error('pending_room_action_replay_failed',row.room_code,row.id,String(err));break}
+  }catch(err){endDurableAction(false);console.error('pending_room_action_replay_failed',row.room_code,row.id,String(err));throw err}
  }
  return processed;
 };
