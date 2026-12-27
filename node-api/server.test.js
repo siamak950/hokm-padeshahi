@@ -9,6 +9,7 @@ import { makeEngine } from "../backend/game-room.js";
 test("Node API boots with server-side Supabase credentials and enforces CORS", async () => {
   const rpcCalls=[];
   const payoutCalls=[];
+  const matchRecords=new Map();
   const runtimeData={};
   const roomActionRows=new Map();
   const authSessions=new Map(),authUsers=new Map(),authWallets=new Map();
@@ -117,12 +118,22 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
         res.writeHead(200,{"content-type":"application/json"});
         return res.end(JSON.stringify({ok:true,duplicate:payoutCalls.length>1,balances}));
       }
+      if(req.url?.endsWith("/rpc/hokm_record_match")){
+        const p=call.body,old=matchRecords.get(p.p_match_id),payload=JSON.stringify(p);
+        if(old&&old!==payload){
+          res.writeHead(400,{"content-type":"application/json"});
+          return res.end(JSON.stringify({message:"MATCH_ID_PAYLOAD_CONFLICT"}));
+        }
+        matchRecords.set(p.p_match_id,payload);
+        res.writeHead(200,{"content-type":"application/json"});
+        return res.end(JSON.stringify({ok:true,duplicate:!!old}));
+      }
       if(req.url?.endsWith("/rpc/hokm_league_record_result")){
         res.writeHead(200,{"content-type":"application/json"});
         return res.end(JSON.stringify({ok:true,leagueFixture:false}));
       }
       res.writeHead(200, {"content-type":"application/json"});
-      res.end(JSON.stringify(req.url?.endsWith("/rpc/hokm_record_match")?{ok:true,duplicate:false}:{value:{key:"a".repeat(64)},key:"internal_game_key"}));
+      res.end(JSON.stringify({value:{key:"a".repeat(64)},key:"internal_game_key"}));
     });
   });
   await new Promise(resolve => db.listen(0,"127.0.0.1",resolve));
@@ -297,6 +308,16 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.equal(matchRpc.body.p_players.length,4);
     assert.equal(matchRpc.body.p_players.find(x=>x.seat===1).user_id,"user-one");
     assert.equal(matchRpc.body.p_players.find(x=>x.seat===0).user_id,null);
+    const duplicateRaw=JSON.stringify(matchPayload),duplicateSig=createHmac("sha256",secret).update(duplicateRaw).digest("hex");
+    const duplicateResponse=await fetch(`http://127.0.0.1:${port}/internal/match-record`,{method:"POST",headers:{"content-type":"application/json","x-game-signature":duplicateSig},body:duplicateRaw});
+    assert.equal(duplicateResponse.status,200,"a retry of the identical match event must be accepted");
+    assert.deepEqual(await duplicateResponse.json(),{ok:true,duplicate:true,leagueResult:{ok:true,leagueFixture:false}});
+    assert.equal(matchRecords.size,1,"an identical retry must not create a second match record");
+    const conflictingMatch={...matchPayload,result:{...matchPayload.result,score:[5,7]}};
+    const conflictingRaw=JSON.stringify(conflictingMatch),conflictingSig=createHmac("sha256",secret).update(conflictingRaw).digest("hex");
+    const conflictingResponse=await fetch(`http://127.0.0.1:${port}/internal/match-record`,{method:"POST",headers:{"content-type":"application/json","x-game-signature":conflictingSig},body:conflictingRaw});
+    assert.equal(conflictingResponse.status,400,"reusing a match ID with a different result must be rejected");
+    assert.equal(matchRecords.size,1,"a conflicting retry must not alter the original match record");
     const badMatch={...matchPayload,matchId:"bad-match",players:matchPayload.players.slice(0,3),ts:Date.now()};
     const badRaw=JSON.stringify(badMatch),badSig=createHmac("sha256",secret).update(badRaw).digest("hex");
     const badMatchResponse=await fetch(`http://127.0.0.1:${port}/internal/match-record`,{method:"POST",headers:{"content-type":"application/json","x-game-signature":badSig},body:badRaw});
