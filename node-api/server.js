@@ -220,10 +220,16 @@ if(path==="/api/league/fixture/start"&&req.method==="POST"){
  const id=clean(input.fixtureId,64);
  const {data:f,error:fe}=await db.from("hokm_league_fixtures").select("id,status,room_code,team0_id,team1_id,home_team,away_team").eq("id",id).maybeSingle();
  if(fe||!f)return out(404,{error:"مسابقه پیدا نشد"});
- const {data:teams}=await db.from("hokm_league_teams").select("id,captain_id,partner_id,team_name").in("id",[f.team0_id,f.team1_id]);
+ if(!f.team0_id||!f.team1_id||f.team0_id===f.team1_id)return out(409,{error:"ترکیب تیم‌های مسابقه معتبر نیست"});
+ if(!["scheduled","playing"].includes(f.status))return out(409,{error:"این مسابقه در وضعیت قابل ورود نیست"});
+ const {data:teams,error:te}=await db.from("hokm_league_teams").select("id,captain_id,partner_id,team_name").in("id",[f.team0_id,f.team1_id]);
+ if(te)return out(500,{error:"بررسی اعضای تیم‌های مسابقه ناموفق بود"});
+ if(!Array.isArray(teams)||teams.length!==2||!teams.some(t=>t.id===f.team0_id)||!teams.some(t=>t.id===f.team1_id))return out(409,{error:"اطلاعات یکی از تیم‌های مسابقه ناقص است"});
+ const playerIds=(teams||[]).flatMap(t=>[t.captain_id,t.partner_id]);
+ if(playerIds.length!==4||playerIds.some(x=>!x)||new Set(playerIds).size!==4)return out(409,{error:"فهرست چهار بازیکن مسابقه معتبر نیست"});
  const mine=(teams||[]).find(t=>t.captain_id===u.id||t.partner_id===u.id);
  if(!mine)return out(403,{error:"فقط اعضای دو تیم این مسابقه می‌توانند وارد اتاق شوند"});
- const title="لیگ حکم · "+(teams||[]).map(t=>t.team_name).join(" مقابل "),playerIds=(teams||[]).flatMap(t=>[t.captain_id,t.partner_id]);
+ const title="لیگ حکم · "+(teams||[]).map(t=>t.team_name).join(" مقابل ");
  if(f.room_code&&["scheduled","playing"].includes(f.status)){
   const {data:room}=await db.from("hokm_rooms").select("owner_id,title").eq("code",f.room_code).maybeSingle();
   if(!room&&f.status==="playing")return out(503,{error:"اطلاعات اتاق مسابقه ناقص است؛ برای جلوگیری از شروع مجدد بازی، اتاق بازسازی خودکار نشد"});
