@@ -62,6 +62,7 @@
  });
  button.onclick=()=>{panel.hidden=false;load().catch(e=>content.innerHTML='<div class="empty">'+esc(e.message)+'</div>');clearInterval(timer);timer=setInterval(()=>{load().catch(()=>{})},12000)};
  document.getElementById('hkSocialClose').onclick=()=>{panel.hidden=true;clearInterval(timer);timer=null};
+ const previousOnMessage=onMessage;onMessage=function(m){if(m?.t==='chat'&&(!Number.isInteger(m.seat)||m.seat<0)){try{addLog(m.name||'بازیکن',String(m.text||''))}catch(e){}return}return previousOnMessage(m)};
  setInterval(poll,12000);poll();
 })();
 </script>
