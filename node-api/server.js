@@ -99,7 +99,9 @@ if(path==="/api/league/admin/config"&&req.method==="POST"){
 if(path==="/api/league/admin/new"&&req.method==="POST"){
  if(!u||u.role!=="admin")return out(403,{error:"ساخت فصل لیگ فقط برای مدیر برنامه مجاز است"});
  const name=clean(input.name||"لیگ حکم",60);
- const {data,error}=await db.from("hokm_league_seasons").insert({name,min_teams:Math.max(2,Math.min(64,Number(input.minTeams)||2)),max_teams:Math.max(2,Math.min(64,Number(input.maxTeams)||20)),hands_per_match:3,entry_fee_per_player:0,auto_start:true,format:"double_round_robin"}).select("id,name,status,min_teams,max_teams,hands_per_match,entry_fee_per_player,prize_pool,auto_start,format").single();
+ const minTeams=Math.max(2,Math.min(64,Number(input.minTeams)||2));
+ const maxTeams=Math.max(minTeams,Math.min(64,Number(input.maxTeams)||20));
+ const {data,error}=await db.from("hokm_league_seasons").insert({name,min_teams:minTeams,max_teams:maxTeams,hands_per_match:3,entry_fee_per_player:0,auto_start:true,format:"double_round_robin"}).select("id,name,status,min_teams,max_teams,hands_per_match,entry_fee_per_player,prize_pool,auto_start,format").single();
  return error?out(409,{error:"فصل جدید ساخته نشد؛ ممکن است فصل دیگری در حال ثبت‌نام یا اجرا باشد"}):out(201,{ok:true,season:data});
 }
 if(path==="/api/league/chat"&&["GET","POST"].includes(req.method)){
