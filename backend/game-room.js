@@ -193,7 +193,9 @@ const recoverPending=async(limit=1000)=>{
     if(['chat','pm','coinreq'].includes(row.action_type)){
      await storage.commitRoomAction(row.room_code,row.id,snapshot(),{...T,watch:undefined,timer:undefined,fill:undefined},{status:'skipped_transient_replay'});
     }else{
-     await handle(client,message);await commitAction(row.room_code,row.id,{status:'replayed'});
+     client.durableActionActive=true;client.durableActionRejected=false;
+     try{await handle(client,message);await commitAction(row.room_code,row.id,client.durableActionRejected?{status:'rejected',reason:'replay_handler_returned_error'}:{status:'replayed'});}
+     finally{client.durableActionActive=false}
     }
     processed++;
    }
