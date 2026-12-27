@@ -111,7 +111,7 @@ function wire(d,followers,teams,fixtures){$('#lgRegister')?.addEventListener('cl
 $('#lgSaveTeam')?.addEventListener('click',async()=>{try{const logo=await imageData($('#lgEditLogo').files[0]);await api('/api/league/team','PATCH',{teamId:d.myTeam.id,teamName:$('#lgEditName').value,logoUrl:logo??undefined});await load()}catch(e){alert(e.message)}});
 $('#lgStart')?.addEventListener('click',async()=>{if(!confirm('با شروع لیگ، ثبت‌نام بسته و ۳۸ هفته رفت‌وبرگشت ساخته می‌شود. ادامه؟'))return;try{await api('/api/league/start','POST',{});await load()}catch(e){alert(e.message)}});
 $('#lgRound')?.addEventListener('change',ev=>{const n=ev.target.value;$('#lgFixtures').innerHTML=fixtures.filter(f=>!n||String(f.round_no)===n).map(f=>fixture(f,teams)).join('')})}
-async function load(){try{const [d,f]=await Promise.all([api('/api/league'),api('/api/league/followers')]);window.hkLeagueMe=d.myTeam?.captain_id;window.hkLeagueAdmin=!!window.hkLeagueAdmin;render(d,f.followers||[])}catch(e){body.innerHTML='<div class="lg-card">'+esc(e.message)+'</div>'}}
+async function load(){try{const [d,f]=await Promise.all([api('/api/league'),api('/api/league/followers')]);window.hkLeagueMe=d.myTeam?.captain_id;window.hkLeagueAdmin=!!d.isAdmin;render(d,f.followers||[])}catch(e){body.innerHTML='<div class="lg-card">'+esc(e.message)+'</div>'}}
 open.addEventListener('click',()=>{root.classList.add('open');load()});$('#hkLeagueClose').addEventListener('click',()=>root.classList.remove('open'));
 const rooms=$('#rooms');if(rooms){const obs=new MutationObserver(()=>{open.hidden=rooms.hidden});obs.observe(rooms,{attributes:true,attributeFilter:['hidden']});open.hidden=rooms.hidden}
 })();
