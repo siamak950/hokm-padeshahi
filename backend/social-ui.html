@@ -25,13 +25,13 @@
  const api=()=>window.HK_API||location.origin,token=()=>localStorage.getItem('hkSessionToken')||'';
  const seen=new Set();let timer=null,followers=[],following=[],invites=[];
  async function req(path,method='GET',body){const h={Authorization:'Bearer '+token()};if(body!==undefined)h['Content-Type']='application/json';const r=await fetch(api()+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body)});const d=await r.json().catch(()=>({error:'پاسخ سرور نامعتبر است'}));if(!r.ok)throw Error(d.error||'درخواست ناموفق بود');return d}
- function currentRoom(){try{return typeof code!=='undefined'?String(code||''):''}catch(e){return''}}
+ function currentRoom(){try{const gameCode=typeof S!=='undefined'?S?.code:'';const roomText=document.querySelector('#hkR .hd small')?.textContent||'';const roomCode=(roomText.match(/[A-Z0-9]{6,8}/i)||[])[0]||'';return String(gameCode||roomCode||new URLSearchParams(location.search).get('code')||'').toUpperCase()}catch(e){return''}}
  function currentPlayers(){try{return typeof S!=='undefined'&&Array.isArray(S?.players)?S.players:[]}catch(e){return[]}}
  async function toggleFollow(id){const d=await req('/api/follow','POST',{userId:id,action:'toggle'});await load();return d.following}
  async function sendInvite(id){const roomCode=currentRoom();if(!roomCode)throw Error('برای دعوت بازی ابتدا وارد اتاق شوید');await req('/api/invite','POST',{userId:id,roomCode});alert('دعوت بازی برای دنبال‌کننده ارسال شد.')}
  window.hkToggleFollow=async id=>{try{const yes=await toggleFollow(id);return yes}catch(e){alert(e.message);return false}};
  window.hkInviteFollower=async id=>{try{await sendInvite(id)}catch(e){alert(e.message)}};
- window.hkJoinInvitedRoom=async roomCode=>{if(!roomCode)throw Error('کد اتاق در دعوت وجود ندارد');if(typeof lobby!=='function')throw Error('اتصال لابی آماده نیست');code=roomCode;create=false;room='1';stake=0;document.getElementById('rooms').hidden=true;lobby()};
+ window.hkJoinInvitedRoom=async roomCode=>{if(!roomCode)throw Error('کد اتاق در دعوت وجود ندارد');location.href='/?code='+encodeURIComponent(roomCode)};
  function row(u,action,label){return '<div class="row">'+(u.avatar_url?'<img src="'+esc(u.avatar_url)+'" alt="">':'<div class="avatar" style="width:34px;height:34px"></div>')+'<span class="name"><b>'+esc(u.display_name||u.username||'بازیکن')+'</b><small class="muted"> · سطح '+Number(u.level||1)+'</small></span>'+(action?'<button data-social="'+action+'" data-id="'+esc(u.id)+'">'+label+'</button>':'')+'</div>'}
  function render(profile){
   const me=profile.profile||{},st=profile.stats||{};
