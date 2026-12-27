@@ -155,6 +155,18 @@ if(path==="/api/league"&&req.method==="GET"){
  const {data:players}=await db.from("hokm_users").select("id,username,display_name,avatar_url").in("id",ids.length?ids:[""]);
  const myTeam=(teams||[]).find(t=>t.captain_id===u.id||t.partner_id===u.id)||null;return out(200,{season,teams:(teams||[]).map(t=>({...t,players:(players||[]).filter(p=>p.id===t.captain_id||p.id===t.partner_id)})),fixtures:fixtures||[],myTeam,canEditTeam:!!myTeam&&myTeam.captain_id===u.id,isAdmin:u.role==="admin"});
 }
+if(path==="/api/league/admin/history"&&req.method==="GET"){
+ if(!u||u.role!=="admin")return out(403,{error:"مشاهده سوابق لیگ فقط برای مدیر مجاز است"});
+ const [{data:actions,error:ae},{data:payouts,error:pe}]=await Promise.all([
+  db.from("hokm_league_fixture_admin_actions").select("id,fixture_id,season_id,admin_user_id,action,forfeiting_team_id,old_scheduled_at,new_scheduled_at,reason,created_at").order("created_at",{ascending:false}).limit(100),
+  db.from("hokm_league_prize_payouts").select("season_id,user_id,amount,created_at").order("created_at",{ascending:false}).limit(100)
+ ]);
+ if(ae||pe)return out(500,{error:"دریافت سوابق مدیر یا پرداخت جوایز ناموفق بود"});
+ const ids=[...new Set([...(actions||[]).map(x=>x.admin_user_id),...(payouts||[]).map(x=>x.user_id)])];
+ const {data:users}=await db.from("hokm_users").select("id,username,display_name").in("id",ids.length?ids:[""]);
+ const names=Object.fromEntries((users||[]).map(x=>[x.id,x.display_name||x.username||x.id]));
+ return out(200,{actions:(actions||[]).map(x=>({...x,admin_name:names[x.admin_user_id]||x.admin_user_id})),payouts:(payouts||[]).map(x=>({...x,player_name:names[x.user_id]||x.user_id}))});
+}
 if(path==="/api/league/admin/resolve-fixture"&&req.method==="POST"){
  if(!u||u.role!=="admin")return out(403,{error:"تعیین تکلیف مسابقه فقط برای مدیر برنامه مجاز است"});
  const fixtureId=clean(input.fixtureId,64),action=input.action;
