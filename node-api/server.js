@@ -163,9 +163,17 @@ if(path==="/api/league/admin/history"&&req.method==="GET"){
  ]);
  if(ae||pe)return out(500,{error:"دریافت سوابق مدیر یا پرداخت جوایز ناموفق بود"});
  const ids=[...new Set([...(actions||[]).map(x=>x.admin_user_id),...(payouts||[]).map(x=>x.user_id)])];
- const {data:users}=await db.from("hokm_users").select("id,username,display_name").in("id",ids.length?ids:[""]);
+ const fixtureIds=[...new Set((actions||[]).map(x=>x.fixture_id))];
+ const [{data:users},{data:fixtures}]=await Promise.all([
+  db.from("hokm_users").select("id,username,display_name").in("id",ids.length?ids:[""]),
+  db.from("hokm_league_fixtures").select("id,team0_id,team1_id").in("id",fixtureIds.length?fixtureIds:[""])
+ ]);
+ const teamIds=[...new Set([...(actions||[]).map(x=>x.forfeiting_team_id),...(fixtures||[]).flatMap(x=>[x.team0_id,x.team1_id])].filter(Boolean))];
+ const {data:teams}=await db.from("hokm_league_teams").select("id,team_name").in("id",teamIds.length?teamIds:[""]);
  const names=Object.fromEntries((users||[]).map(x=>[x.id,x.display_name||x.username||x.id]));
- return out(200,{actions:(actions||[]).map(x=>({...x,admin_name:names[x.admin_user_id]||x.admin_user_id})),payouts:(payouts||[]).map(x=>({...x,player_name:names[x.user_id]||x.user_id}))});
+ const teamNames=Object.fromEntries((teams||[]).map(x=>[x.id,x.team_name]));
+ const fixtureNames=Object.fromEntries((fixtures||[]).map(x=>[x.id,[teamNames[x.team0_id]||"تیم",teamNames[x.team1_id]||"تیم"].join(" مقابل ")]));
+ return out(200,{actions:(actions||[]).map(x=>({...x,admin_name:names[x.admin_user_id]||x.admin_user_id,fixture_name:fixtureNames[x.fixture_id]||x.fixture_id,forfeiting_team_name:teamNames[x.forfeiting_team_id]||null})),payouts:(payouts||[]).map(x=>({...x,player_name:names[x.user_id]||x.user_id}))});
 }
 if(path==="/api/league/admin/resolve-fixture"&&req.method==="POST"){
  if(!u||u.role!=="admin")return out(403,{error:"تعیین تکلیف مسابقه فقط برای مدیر برنامه مجاز است"});
