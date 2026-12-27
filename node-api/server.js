@@ -64,6 +64,75 @@ if(typeof input.matchId!=="string"||!Array.isArray(input.players)||input.players
 const u=await auth(req);
 if(path==="/api/ws-ticket"&&req.method==="POST"){if(!u)return out(401,{error:"ورود لازم است"});for(const [k,v] of wsTickets)if(v.expiresAt<=Date.now())wsTickets.delete(k);const ticket=rand();wsTickets.set(hash(ticket),{token:u.token,userId:u.id,expiresAt:Date.now()+30000});return out(201,{ticket,expiresAt:Date.now()+30000})}
 if(["/api/me","/api/verify","/api/wallet"].includes(path))return u?out(200,{id:u.id,username:u.username,displayName:u.display_name,role:u.role,level:u.level,balance:u.balance}):out(401,{error:"ورود لازم است"});
+if(path==="/api/profile"&&req.method==="GET"){
+ if(!u)return out(401,{error:"ورود لازم است"});
+ const target=clean(new URL(req.url,"http://localhost").searchParams.get("userId"),64)||u.id;
+ const {data:profile,error}=await db.from("hokm_users").select("id,username,display_name,avatar_url,level,created_at").eq("id",target).maybeSingle();
+ if(error||!profile)return out(404,{error:"پروفایل بازیکن پیدا نشد"});
+ const [{count:followers,error:fe},{count:following,error:fo},{data:stats,error:st},{data:relation,error:re}]=await Promise.all([
+  db.from("hokm_user_follows").select("follower_id",{count:"exact",head:true}).eq("following_id",target),
+  db.from("hokm_user_follows").select("following_id",{count:"exact",head:true}).eq("follower_id",target),
+  db.from("hokm_player_stats").select("matches_played,wins,losses,total_score,kot_wins").eq("user_id",target).maybeSingle(),
+  db.from("hokm_user_follows").select("follower_id").eq("follower_id",u.id).eq("following_id",target).maybeSingle()
+ ]);
+ if(fe||fo||st||re)return out(500,{error:"دریافت اطلاعات پروفایل ناموفق بود"});
+ return out(200,{profile,stats:stats||{matches_played:0,wins:0,losses:0,total_score:0,kot_wins:0},followers:followers||0,following:following||0,isFollowing:!!relation,isSelf:target===u.id});
+}
+if(path==="/api/followers"&&req.method==="GET"||path==="/api/following"&&req.method==="GET"){
+ if(!u)return out(401,{error:"ورود لازم است"});
+ const followers=path==="/api/followers";
+ const {data:links,error}=await db.from("hokm_user_follows").select(followers?"follower_id":"following_id").eq(followers?"following_id":"follower_id",u.id).order("created_at",{ascending:false}).limit(300);
+ if(error)return out(500,{error:"دریافت فهرست دنبال‌کنندگان ناموفق بود"});
+ const ids=(links||[]).map(x=>followers?x.follower_id:x.following_id);
+ const {data:users,error:e}=await db.from("hokm_users").select("id,username,display_name,avatar_url,level").in("id",ids.length?ids:[""]);
+ return e?out(500,{error:"دریافت کاربران ناموفق بود"}):out(200,{users:users||[]});
+}
+if(path==="/api/follow"&&req.method==="POST"){
+ if(!u)return out(401,{error:"ورود لازم است"});
+ const target=clean(input.userId,64);if(!target||target===u.id)return out(400,{error:"نمی‌توانید خودتان را دنبال کنید"});
+ const {data:person,error:pe}=await db.from("hokm_users").select("id").eq("id",target).maybeSingle();
+ if(pe||!person)return out(404,{error:"بازیکن پیدا نشد"});
+ const {data:existing,error:ee}=await db.from("hokm_user_follows").select("follower_id").eq("follower_id",u.id).eq("following_id",target).maybeSingle();
+ if(ee)return out(500,{error:"بررسی دنبال‌کردن ناموفق بود"});
+ if(input.action==="unfollow"||input.action==="toggle"&&existing){
+  const {error}=await db.from("hokm_user_follows").delete().eq("follower_id",u.id).eq("following_id",target);
+  return error?out(500,{error:"لغو دنبال‌کردن ناموفق بود"}):out(200,{ok:true,following:false,userId:target});
+ }
+ if(!existing){const {error}=await db.from("hokm_user_follows").insert({follower_id:u.id,following_id:target});if(error)return out(409,{error:"دنبال‌کردن ثبت نشد"});}
+ return out(200,{ok:true,following:true,userId:target});
+}
+if(path==="/api/invite"&&req.method==="POST"){
+ if(!u)return out(401,{error:"ورود لازم است"});
+ const recipient=clean(input.userId,64),roomCode=clean(input.roomCode,16).toUpperCase();
+ if(!recipient||recipient===u.id||!roomCode)return out(400,{error:"بازیکن و کد اتاق معتبر لازم است"});
+ const {data:relation,error:re}=await db.from("hokm_user_follows").select("follower_id").eq("follower_id",recipient).eq("following_id",u.id).maybeSingle();
+ if(re)return out(500,{error:"بررسی دنبال‌کننده ناموفق بود"});
+ if(!relation)return out(403,{error:"فقط می‌توانید به دنبال‌کنندگان خود دعوت بفرستید"});
+ const {data:room,error:ro}=await db.from("hokm_rooms").select("code,owner_id,is_open").eq("code",roomCode).maybeSingle();
+ if(ro||!room||!room.is_open)return out(404,{error:"اتاق باز و فعالی پیدا نشد"});
+ const {data:member,error:me}=await db.from("hokm_room_members").select("user_id").eq("room_code",roomCode).eq("user_id",u.id).maybeSingle();
+ if(me||(!member&&room.owner_id!==u.id))return out(403,{error:"برای دعوت باید عضو اتاق باشید"});
+ const {data:invite,error}=await db.from("hokm_player_invites").insert({sender_id:u.id,recipient_id:recipient,room_code:roomCode}).select("id,recipient_id,room_code,status,created_at,expires_at").single();
+ return error?out(409,{error:"دعوت قبلی هنوز در انتظار پاسخ است"}):out(201,{ok:true,invite});
+}
+if(path==="/api/invites"&&req.method==="GET"){
+ if(!u)return out(401,{error:"ورود لازم است"});
+ const {data:invites,error}=await db.from("hokm_player_invites").select("id,sender_id,room_code,status,created_at,expires_at").eq("recipient_id",u.id).eq("status","pending").gt("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(50);
+ if(error)return out(500,{error:"دریافت دعوت‌ها ناموفق بود"});
+ const ids=[...new Set((invites||[]).map(x=>x.sender_id))];
+ const {data:users}=await db.from("hokm_users").select("id,username,display_name,avatar_url").in("id",ids.length?ids:[""]);
+ const byId=new Map((users||[]).map(x=>[x.id,x]));
+ return out(200,{invites:(invites||[]).map(x=>({...x,sender:byId.get(x.sender_id)||null}))});
+}
+if(path==="/api/invites/respond"&&req.method==="POST"){
+ if(!u)return out(401,{error:"ورود لازم است"});
+ const id=clean(input.inviteId,64),accept=input.accept===true;
+ const {data:invite,error}=await db.from("hokm_player_invites").select("id,room_code,expires_at").eq("id",id).eq("recipient_id",u.id).eq("status","pending").maybeSingle();
+ if(error||!invite)return out(404,{error:"دعوت پیدا نشد یا قبلاً پاسخ داده شده است"});
+ if(Date.parse(invite.expires_at)<=Date.now()){await db.from("hokm_player_invites").update({status:"expired",responded_at:new Date().toISOString()}).eq("id",id);return out(410,{error:"مهلت دعوت تمام شده است"});}
+ const {error:ue}=await db.from("hokm_player_invites").update({status:accept?"accepted":"declined",responded_at:new Date().toISOString()}).eq("id",id).eq("status","pending");
+ return ue?out(500,{error:"ثبت پاسخ دعوت ناموفق بود"}):out(200,{ok:true,accepted:accept,roomCode:accept?invite.room_code:null});
+}
 if(path==="/api/logout"&&req.method==="POST"){if(u)await db.from("hokm_sessions").delete().eq("token_hash",hash(u.token));return out(200,{ok:true})}
 if(path.startsWith("/api/admin/")){if(!u||u.role!=="admin")return out(403,{error:"دسترسی مدیر لازم است"});
 if(path==="/api/admin/users"&&req.method==="GET"){const {data,error}=await db.from("hokm_users").select("id,username,display_name,level,banned,role,created_at").order("created_at",{ascending:false}).limit(200);if(error)return out(500,{error:"دریافت کاربران ناموفق بود"});const ids=(data||[]).map(x=>x.id),{data:w}=await db.from("hokm_wallets").select("user_id,balance").in("user_id",ids.length?ids:[""]);return out(200,{users:(data||[]).map(x=>({...x,balance:Number(w?.find(y=>y.user_id===x.id)?.balance||0)}))})}
