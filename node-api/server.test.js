@@ -271,7 +271,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     child.kill("SIGTERM");
     await new Promise(resolve=>child.once("exit",resolve));
     const recoveryMatch={matchId:"recovered-match-001",roomCode:"RSM001",winnerTeam:0,result:{score:[7,3],rounds:9,kot:false},players:[0,1,2,3].map(seat=>({user_id:seat===0?"recovered-user":null,seat,team:seat%2,score:seat%2?3:7,is_bot:seat!==0}))};
-    runtimeData.hub_snapshot={accounts:{"recovered-user":{coins:950,level:1,name:"Recovered"}},saved:{},tables:[{code:"RSM001",seats:[{id:"recovered-user",name:"Recovered"},{bot:true,name:"Bot 1"},{bot:true,name:"Bot 2"},{bot:true,name:"Bot 3"}],G:{phase:"over",matchRecorded:false,matchRecordPending:false,matchEvent:recoveryMatch,score:[7,3],no:9,winner:0,result:{kot:false}}}]};
+    runtimeData.hub_snapshot={accounts:{"recovered-user":{coins:950,level:1,name:"Recovered"}},saved:{},tables:[{code:"RSM001",seats:[{id:"recovered-user",name:"Recovered"},{bot:true,name:"Bot 1"},{bot:true,name:"Bot 2"},{bot:true,name:"Bot 3"}],G:{phase:"over",matchRecorded:false,matchRecordPending:false,matchEvent:recoveryMatch,score:[7,3],no:9,winner:0,result:{kot:false}}},{code:"BOTTEST",seats:[{bot:true,name:"Bot A"},{bot:true,name:"Bot B"},{bot:true,name:"Bot C"},{bot:true,name:"Bot D"}],G:{phase:"play",hands:[[],[],[],[]],trick:[],turn:0,score:[0,0]}}]};
     child=startApi();
     try {
       let restarted;
@@ -282,6 +282,9 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       assert.ok(recovered,"unfinished match record must be retried after restart");
       assert.equal(recovered.body.p_winner_team,0);
       assert.equal(recovered.body.p_players[0].user_id,"recovered-user");
+      for(let i=0;i<60&&runtimeData.hub_snapshot?.tables?.some(t=>t.code==="BOTTEST");i++)await new Promise(resolve=>setTimeout(resolve,100));
+      assert.ok(!runtimeData.hub_snapshot?.tables?.some(t=>t.code==="BOTTEST"),"orphan bot-only test rooms must be removed from the restored snapshot");
+      assert.ok(runtimeData.hub_snapshot?.tables?.some(t=>t.code==="RSM001"),"rooms containing real players must be preserved during cleanup");
       child.kill("SIGTERM");
       await new Promise(resolve=>child.once("exit",resolve));
       const payoutEvent={eventId:"hokm_prize_recovery_seat_0",userId:"recovered-user",amount:50,kind:"game_prize",reason:"recovery test"};
