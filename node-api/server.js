@@ -126,6 +126,14 @@ async function initRealtime(){
   async setRoomOpen(code,isOpen){
    const {error}=await db.from("hokm_rooms").update({is_open:isOpen}).eq("code",code);
    if(error)throw Error("room_open_state_update_failed: "+error.message);
+  },
+  async submitRoomAction(code,userId,actionId,actionType,payload){
+   const {data,error}=await db.rpc("hokm_submit_room_action",{
+    p_room_code:code,p_user_id:userId,p_action_id:actionId,p_action_type:actionType,p_payload:payload
+   });
+   if(error)throw Error("room_action_ingest_failed: "+error.message);
+   if(data?.duplicate&&data?.conflict)throw Error("room_action_id_conflict");
+   return data;
   }
  };
  const runtimeEnv={...process.env,HOKM_INTERNAL_KEY:INTERNAL,HOKM_NODE_API_URL:process.env.HOKM_NODE_API_URL||"http://127.0.0.1:"+PORT};
