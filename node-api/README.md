@@ -48,6 +48,12 @@ npm start
 
 **محدودیت فعلی مقیاس‌پذیری:** snapshot اتاق‌ها و گزارش‌ها در جدول مشترک Supabase نگهداری می‌شوند. اجاره سراسری دیتابیس فقط یک پردازشگر Node.js را در هر لحظه مجاز می‌کند؛ این طراحی عمداً autoscaling چندنمونه‌ای را فعال نمی‌کند. خود پردازشگر Node.js همچنان باید روی یک میزبان دائمی موجود اجرا شود؛ این تغییر میزبان تازه‌ای ایجاد یا سرویس را مستقر نکرده است. تست CI، تست محلی است و به‌تنهایی استقرار Production را اثبات نمی‌کند.
 
+## لیگ خودکار و امتیازدهی
+
+زمان‌بند داخل پردازشگر Node.js بلافاصله پس از بازیابی موتور و سپس هر ۳۰ ثانیه تابع امن `hokm_league_start_due` را اجرا می‌کند. با رسیدن مهلت ثبت‌نام یا تکمیل ظرفیت، فصل واجد شرایط به‌صورت خودکار برنامه مسابقات را می‌سازد؛ زمان‌بندی هر دور از تنظیمات فصل خوانده می‌شود. ساخت اتاق زنده هر مسابقه فعلاً با ورود یکی از اعضای دو تیم انجام می‌شود و هر چهار بازیکن ثبت‌شده باید وارد اتاق شوند و آماده شوند تا دست اول آغاز شود؛ بنابراین تولید برنامه لیگ خودکار است، اما حضور بازیکنان و شروع عملی هر اتاق همچنان نیازمند ورود و آمادگی آن‌هاست.
+
+هر مسابقه تعداد دست تعیین‌شده در تنظیمات فصل را دارد. پس از تکمیل مسابقه، تیم برنده ۳ امتیاز و تیم بازنده صفر امتیاز می‌گیرد. ثبت هر دست و نتیجه نهایی با شناسه یکتا و قفل تراکنشی انجام می‌شود تا ارسال تکراری نتیجه امتیاز را دوباره افزایش ندهد.
+
 ## Durable runtime storage
 
 The Node.js WebSocket/game process stores its runtime snapshot and reports in Supabase table `hokm_runtime_store`, not a local JSON file. A single 30-second database lease prevents two Node runtime instances from simultaneously owning the game state. The lease is renewed every 8 seconds; if renewal fails, the process stops accepting gameplay and exits rather than continue with split-brain state. Graceful shutdown flushes the snapshot and releases the lease.
