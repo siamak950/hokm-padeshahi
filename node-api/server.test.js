@@ -141,6 +141,10 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(html,/hkLeaderboardPanel/);
     assert.match(html,/id="hkLeagueButton"/,"the league entry point must be present in the Node-hosted page");
     assert.match(html,/id="hkLeaguePanel"/,"the dedicated league panel must be injected");
+    assert.match(serverSource,/if\(!f\.team0_id\|\|!f\.team1_id\|\|f\.team0_id===f\.team1_id\)/,"league room access must reject malformed fixture team IDs");
+    assert.match(serverSource,/Array\.isArray\(teams\)\|\|teams\.length!==2/,"league room access must require both fixture teams to exist");
+    assert.match(serverSource,/new Set\(playerIds\)\.size!==4/,"league room access must reject duplicate or incomplete four-player rosters");
+    assert.match(serverSource,/hokm_league_room_join/,"league room entry must assign seats through the server-side membership RPC");
     assert.match(html,/s\.champion_team_id/,"completed league must identify its champion in the standings");
     assert.match(html,/payout_completed_at/,"completed league must show the persisted prize payout status");
     assert.match(html,/goals_against/,"league standings must apply the official goal-difference tie-break");
