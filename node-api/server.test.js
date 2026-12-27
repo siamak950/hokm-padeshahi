@@ -75,6 +75,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     const engine=await (await import("node:fs/promises")).readFile(new URL("../backend/game-room.js",import.meta.url),"utf8");
     const serverSource=await (await import("node:fs/promises")).readFile(new URL("./server.js",import.meta.url),"utf8");
     assert.ok(serverSource.includes("/internal/room-chest-deposit")&&serverSource.includes("hokm_deposit_room_chest"),"Node must expose the signed internal chest deposit route");
+    assert.ok(serverSource.includes("hokm_room_chests")&&serverSource.includes("hokm_deposit_room_chest"),"room chest read and deposit must use Supabase storage and RPC");
     assert.doesNotMatch(engine,/supabase\.co\/functions|workers\.dev/);
     assert.ok(engine.includes("m.t==='rq'")&&engine.includes("m.t==='ra'"),"room fee requests must be handled server-side");
     assert.ok(engine.includes("m.t==='rs'"),"manager seat assignment must be handled server-side");
@@ -84,7 +85,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(engine.includes("m.t==='rstop'"),"manager stop must use the server-side refund path");
     assert.ok(engine.includes("m.t==='rd'")&&engine.includes("depositRoomChest"),"manager chest deposits must use the secure Node path");
     assert.ok(engine.includes("syncRoomChest(T)"),"room chest balance must be restored from Supabase on lobby load");
-    assert.ok(engine.includes("hokm_deposit_room_chest"),"room chest deposits must use the atomic Supabase RPC");
+
     assert.ok(engine.includes("saved[code]?.rules?.private"),"private rooms must enforce invitation access");
     assert.match(engine,/INTERNAL_API.*api\/me/);
     assert.ok(engine.includes("for(const T of tables.values())for(const seat of T.seats||[])"),"room indexes must be rebuilt from recovered snapshots");
