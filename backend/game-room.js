@@ -172,6 +172,7 @@ function close(c){if(!c.id||online.get(c.id)!==c)return;online.delete(c.id);unwa
 function resume(){for(const T of tables.values()){for(const seat of T.seats)if(seat&&!seat.bot&&seat.id&&!online.has(seat.id))scheduleReconnectExpiry(seat.id,T,60000);if(T.G?.phase==='refund_pending'&&T.G.refundInfo){T.G.refundRunning=false;destroy(T)}else if(T.G?.phase==='fee_pending'){if(!T.G.feeRetryScheduled){T.G.feeRetryScheduled=true;setTimeout(()=>{T.G.feeRetryScheduled=false;if(T.G?.phase==='fee_pending')deal(T,Number.isInteger(T.G.pendingHakem)?T.G.pendingHakem:0)},10000)}}else if(T.G?.phase==='settling'&&T.G.finishInfo){T.settlementRunning=false;settleHand(T,T.G.finishInfo.team,T.G.finishInfo.kot)}else if(T.G&&['trump','play','vasat'].includes(T.G.phase))next(T);else if(T.G?.phase==='show')later(T,10000,()=>deal(T,T.G.winner===T.G.hakem%2?T.G.hakem:(T.G.hakem+1)%4));else if(T.G?.phase==='over'&&!T.G.matchRecorded)recordMatch(T,T.G,T.G.winner,!!T.G.result?.kot).catch(e=>{console.error('resume_match_record_failed',e);setTimeout(()=>{if(T.G?.phase==='over'&&!T.G.matchRecorded)recordMatch(T,T.G,T.G.winner,!!T.G.result?.kot).catch(()=>{})},30000)});else if(!T.G&&!T.fill)T.fill=setTimeout(()=>fillBots(T),BOTFILL)}}
 const snapshot=()=>({accounts,saved,tables:[...tables.values()].map(T=>({...T,watch:undefined,timer:undefined,fill:undefined}))});
 const flush=()=>{clearTimeout(saveTimer);saveTimer=null;return storage.put('hub_snapshot',snapshot())};
+const claimRoomForClient=async(userId)=>{const T=where.get(userId);if(!T)return true;const lease=await storage.claimRoomEngine(T.code);return !!lease?.claimed};
 const commitAction=(code,sequence,result={status:'applied'})=>{const T=tables.get(code);if(!T)throw Error('room_missing_during_action_commit');return storage.commitRoomAction(code,sequence,snapshot(),{...T,watch:undefined,timer:undefined,fill:undefined},result)};
 const recoverPending=async(limit=1000)=>{
  const rows=await storage.listPendingRoomActions(limit);let processed=0;
@@ -189,4 +190,4 @@ const recoverPending=async(limit=1000)=>{
  }
  return processed;
 };
-return{handle,close,resume,persist,flush,commitAction,recoverPending}}
+return{handle,close,resume,persist,flush,commitAction,recoverPending,claimRoomForClient}}
