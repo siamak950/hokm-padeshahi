@@ -157,7 +157,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(serverSource,/u\.role!=="admin"/,"only authenticated administrators may resolve postponed fixtures");
     assert.match(serverSource,/hokm_league_admin_resolve_fixture/,"admin resolution must be committed through the audited database RPC");
     assert.match(leagueAdminMigration,/hokm_league_fixture_admin_actions/,"every admin resolution must have an audit record");
-    assert.match(leagueAdminMigration,/status='postponed'/,"admin actions must only target postponed fixtures");
+    assert.match(leagueAdminMigration,/f\.status<>'postponed'/,"admin actions must only target postponed fixtures");
     assert.match(leagueAdminMigration,/points=points\+case when id=winner_id then 3 else 0 end/,"a technical win must award exactly three league points");
     assert.match(leagueAdminMigration,/hokm_league_payout_champion/,"the champion payout must be triggered only after all fixtures are resolved");
     assert.match(html,/data-action="reschedule-fixture"/,"the admin UI must expose fixture rescheduling");
