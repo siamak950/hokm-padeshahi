@@ -148,6 +148,8 @@ async function initRealtime(){
    return data;
   },
   async commitRoomAction(code,sequence,runtimeSnapshot,roomState,result={}){
+   const lease=await this.claimRoomEngine(code);
+   if(!lease?.claimed)throw Error("room_engine_lease_not_owned");
    const {data,error}=await db.rpc("hokm_runtime_commit_room_action",{
     p_owner_token:runtimeOwner,p_room_code:code,p_action_row_id:sequence,
     p_runtime_snapshot:runtimeSnapshot,p_room_state:roomState,p_result:result
