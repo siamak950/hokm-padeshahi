@@ -174,6 +174,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
 
     assert.match(leagueAdminMigration,/hokm_league_payout_champion/,"the champion payout must be triggered only after all fixtures are resolved");
     assert.match(html,/data-action="reschedule-fixture"/,"the admin UI must expose fixture rescheduling");
+    assert.match(html,/startsAt>Date\.now\(\).*شروع:/,"scheduled fixtures must show their local start time and block early entry");
     assert.match(html,/data-action="forfeit-home"/,"the admin UI must expose a home-team technical forfeit action");
     assert.match(html,/data-action="forfeit-away"/,"the admin UI must expose an away-team technical forfeit action");
 
