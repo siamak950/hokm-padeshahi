@@ -160,6 +160,9 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(serverSource,/مشاهده سوابق لیگ فقط برای مدیر مجاز است/,"league audit history must be administrator-only");
     assert.match(serverSource,/hokm_league_fixture_admin_actions/,"history API must read admin audit records");
     assert.match(serverSource,/hokm_league_prize_payouts/,"history API must read prize payout records");
+    assert.match(serverSource,/forfeiting_team_name/,"admin audit history must resolve technical-forfeit team names");
+    assert.match(html,/fixture_name/,"admin audit history must show readable fixture names");
+
     assert.match(html,/سوابق اقدامات مدیر و پرداخت جوایز/,"manager UI must display audit and payout history");
     assert.match(html,/data\.adminHistory/,"manager UI must load history from the admin API");
 
