@@ -40,7 +40,7 @@
  function render(profile){
   const me=profile.profile||{},st=profile.stats||{};
   let html='<section class="card"><div class="profile">'+(me.avatar_url?'<img class="avatar" src="'+esc(me.avatar_url)+'">':'<div class="avatar" style="display:grid;place-items:center;font-size:28px">👤</div>')+'<div><b>'+esc(me.display_name||me.username)+'</b><div class="muted">@'+esc(me.username)+'</div><div class="muted">سطح '+Number(me.level||1)+'</div></div></div><div class="stats"><div class="stat"><b>'+Number(profile.followers||0)+'</b><span>دنبال‌کننده</span></div><div class="stat"><b>'+Number(profile.following||0)+'</b><span>دنبال‌شونده</span></div><div class="stat"><b>'+Number(st.wins||0)+'</b><span>برد</span></div><div class="stat"><b>'+Number(st.matches_played||0)+'</b><span>مسابقه</span></div></div></section>';
-  const players=currentPlayers().filter(p=>p&&p.id);
+  const players=currentPlayers().filter(p=>p&&p.id&&p.id!==me.id);
   if(players.length){html+='<section class="card"><h3>🎮 بازیکنان همین بازی</h3>'+players.map(p=>row({id:p.id,display_name:p.name,level:p.level},'follow','دنبال‌کردن')).join('')+'</section>'}
   html+='<section class="card"><h3>🔔 دعوت‌های دریافتی</h3>';
   html+=invites.length?invites.map(x=>'<div class="invite"><b>'+esc(x.sender?.display_name||x.sender?.username||'بازیکن')+'</b> شما را به اتاق <b>'+esc(x.room_code||'—')+'</b> دعوت کرده است.<div class="actions"><button class="primary" data-social="accept" data-id="'+esc(x.id)+'">پذیرفتن و ورود</button><button data-social="decline" data-id="'+esc(x.id)+'">رد دعوت</button></div></div>').join(''):'<div class="empty">دعوت جدیدی ندارید.</div>';
