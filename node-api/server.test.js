@@ -188,6 +188,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(serverSource.includes("/api/profile")&&serverSource.includes("/api/follow")&&serverSource.includes("/api/invite"),"profiles, follows and room invitations must use authenticated Node API routes");
     assert.ok(serverSource.includes("hokm_league_start_due")&&serverSource.includes("league_scheduler_failed"),"the Node runtime must poll the automatic league scheduler");
     assert.ok(serverSource.includes("engine.createLeagueRoom")&&serverSource.includes("leagueResult"),"league fixtures must create live rooms and return per-game progress to the engine");
+    assert.ok(engine.includes("G.matchRecordResult=d")&&engine.includes("finishLeagueFixtureHand")&&engine.includes("resume_league_match_record_failed"),"league match completion must resume the post-result transition after a Node restart");
     assert.ok(serverSource.includes("entry_fee_per_team")&&!serverSource.includes("entry_fee_per_player"),"league entry fee must be charged once per team");
 
     assert.ok(engine.includes("processMessage=async")&&engine.includes("beginDurableAction()"),"live game actions must use the durable processing guard");
