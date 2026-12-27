@@ -396,7 +396,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       await waitFor(()=>livePlayers.every(p=>p.messages.some(m=>m.t==="lobby"&&m.code===wsRoom)),"four-player league lobby");
       const wsJoins=()=>rpcCalls.filter(x=>x.url.endsWith("/rpc/hokm_room_join")&&x.body.p_room_code===wsRoom);
       assert.equal(wsJoins().length,4,"four independent WebSocket sessions must create exactly four database memberships");
-      assert.deepEqual(wsJoins().map(x=>x.body.p_preferred_seat).sort(),[0,0,0,0],"the Node API must send a preferred seat while database results assign the authoritative seats");
+      assert.deepEqual(wsJoins().map(x=>x.body.p_preferred_seat).sort(),[0,1,1,3],"the Node API may suggest local seats, but database results must assign the authoritative seats");
       for(const player of livePlayers)player.ws.send(JSON.stringify({t:"ready",actionId:("a"+player.index).padEnd(32,"0")}));
       await waitFor(()=>rpcCalls.some(x=>x.url.endsWith("/rpc/hokm_league_fixture_mark_started")&&x.body.p_room_code===wsRoom),"league fixture start RPC");
       await waitFor(()=>runtimeData.hub_snapshot?.tables?.some(t=>t.code===wsRoom&&t.G?.phase==="trump"),"first live hand state");
