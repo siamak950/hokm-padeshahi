@@ -24,12 +24,12 @@ create or replace function public.hokm_league_admin_resolve_fixture(
 language plpgsql security definer set search_path=public,pg_temp as $function$
 declare f public.hokm_league_fixtures%rowtype;
  s public.hokm_league_seasons%rowtype;
- winner_id uuid;home_score integer;away_score integer;
+ winner_id uuid;v_home_score integer;v_away_score integer;
 begin
  if p_admin_id is null or not exists(select 1 from public.hokm_users where id=p_admin_id and role='admin' and banned=false) then
   raise exception 'LEAGUE_ADMIN_REQUIRED';
  end if;
- if p_action not in ('reschedule','forfeit') then raise exception 'INVALID_FIXTURE_ACTION';end if;
+ if p_action is null or p_action not in ('reschedule','forfeit') then raise exception 'INVALID_FIXTURE_ACTION';end if;
  select * into f from public.hokm_league_fixtures where id=p_fixture for update;
  if not found then raise exception 'FIXTURE_NOT_FOUND';end if;
  if f.status<>'postponed' then raise exception 'FIXTURE_NOT_POSTPONED';end if;
@@ -46,19 +46,19 @@ begin
  elsif p_action='forfeit' then
   if p_forfeit_team not in (f.team0_id,f.team1_id) then raise exception 'INVALID_FORFEIT_TEAM';end if;
   winner_id:=case when p_forfeit_team=f.team0_id then f.team1_id else f.team0_id end;
-  home_score:=case when p_forfeit_team=f.home_team then 0 else 1 end;
-  away_score:=case when p_forfeit_team=f.away_team then 0 else 1 end;
+  v_home_score:=case when p_forfeit_team=f.home_team then 0 else 1 end;
+  v_away_score:=case when p_forfeit_team=f.away_team then 0 else 1 end;
   update public.hokm_league_fixtures set status='finished',hands_played=hands_required,
    team0_hands_won=case when winner_id=team0_id then hands_required else 0 end,
    team1_hands_won=case when winner_id=team1_id then hands_required else 0 end,
-   home_score=home_score,away_score=away_score,finished_at=now(),match_id=null
+   home_score=v_home_score,away_score=v_away_score,finished_at=now(),match_id=null
   where id=f.id;
   update public.hokm_league_teams set played=played+1,
    wins=wins+case when id=winner_id then 1 else 0 end,
    losses=losses+case when id=p_forfeit_team then 1 else 0 end,
    points=points+case when id=winner_id then 3 else 0 end,
-   goals_for=goals_for+case when id=f.home_team then home_score else away_score end,
-   goals_against=goals_against+case when id=f.home_team then away_score else home_score end,
+   goals_for=goals_for+case when id=f.home_team then v_home_score else v_away_score end,
+   goals_against=goals_against+case when id=f.home_team then v_away_score else v_home_score end,
    updated_at=now() where id in (f.home_team,f.away_team);
  end if;
  insert into public.hokm_league_fixture_admin_actions
