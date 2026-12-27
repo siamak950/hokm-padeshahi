@@ -227,9 +227,10 @@ if(path==="/api/league/fixture/start"&&req.method==="POST"){
   const {data:room}=await db.from("hokm_rooms").select("owner_id,title").eq("code",f.room_code).maybeSingle();
   if(!room&&f.status==="playing")return out(503,{error:"اطلاعات اتاق مسابقه ناقص است؛ برای جلوگیری از شروع مجدد بازی، اتاق بازسازی خودکار نشد"});
   const ownerId=room?.owner_id||u.id,roomTitle=room?.title||title;
-  if(!room){const {error:re}=await db.from("hokm_rooms").insert({code:f.room_code,owner_id:ownerId,title:roomTitle,rules:{leagueFixtureId:f.id,league:true,private:true,fee:0,chat:true},is_open:true,is_private:true,state:{phase:"waiting",version:1}});if(re)return out(500,{error:"بازیابی اطلاعات اتاق لیگ ناموفق بود"})}
+  let roomInserted=false;
+  if(!room){const {error:re}=await db.from("hokm_rooms").insert({code:f.room_code,owner_id:ownerId,title:roomTitle,rules:{leagueFixtureId:f.id,league:true,private:true,fee:0,chat:true},is_open:true,is_private:true,state:{phase:"waiting",version:1}});if(re)return out(500,{error:"بازیابی اطلاعات اتاق لیگ ناموفق بود"});roomInserted=true}
   try{await engine.ensureLeagueRoom(f.room_code,ownerId,roomTitle,playerIds,f.id,f.status==="scheduled")}
-  catch(err){return out(503,{error:f.status==="playing"?"بازی در حال اجراست اما وضعیت موتور قابل بازیابی نیست؛ برای جلوگیری از از دست رفتن نتیجه، اتاق از نو ساخته نشد":"بازیابی اتاق لیگ ناموفق بود"})}
+  catch(err){if(roomInserted)await db.from("hokm_rooms").delete().eq("code",f.room_code);return out(503,{error:f.status==="playing"?"بازی در حال اجراست اما وضعیت موتور قابل بازیابی نیست؛ برای جلوگیری از از دست رفتن نتیجه، اتاق از نو ساخته نشد":"بازیابی اتاق لیگ ناموفق بود"})}
   const {error:joinError}=await db.rpc("hokm_league_room_join",{p_room_code:f.room_code,p_user_id:u.id});
   if(joinError)return out(403,{error:"تخصیص صندلی تیم لیگ ناموفق بود"});
   return out(200,{ok:true,roomCode:f.room_code,recovered:true});
