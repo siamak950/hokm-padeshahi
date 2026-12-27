@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { createHmac } from "node:crypto";
-import { writeFile, rm } from "node:fs/promises";
 import WebSocket from "ws";
 
 test("Node API boots with server-side Supabase credentials and enforces CORS", async () => {
   const rpcCalls=[];
   const payoutCalls=[];
+  const runtimeData={};
+  let runtimeOwner="",runtimeLeaseUntil=0,runtimeRevision=0;
   let holdNextPayout=false,releasePayout;
   const payoutHeld=new Promise(resolve=>{releasePayout=resolve});
   const db = createServer((req, res) => {
@@ -17,6 +18,32 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     req.on("end",()=>{
       const call={url:req.url,body:body?JSON.parse(body):{}};
       if(req.url?.includes("/rpc/"))rpcCalls.push(call);
+      if(req.url?.endsWith("/rpc/hokm_runtime_claim")){
+        const p=call.body;
+        if(runtimeLeaseUntil>Date.now()&&runtimeOwner!==p.p_owner_token){
+          res.writeHead(200,{"content-type":"application/json"});
+          return res.end(JSON.stringify({claimed:false,revision:runtimeRevision}));
+        }
+        runtimeOwner=p.p_owner_token;runtimeLeaseUntil=Date.now()+(p.p_lease_seconds||30)*1000;
+        res.writeHead(200,{"content-type":"application/json"});
+        return res.end(JSON.stringify({claimed:true,runtimeData,revision:runtimeRevision}));
+      }
+      if(req.url?.endsWith("/rpc/hokm_runtime_renew")){
+        const ok=runtimeOwner===call.body.p_owner_token&&runtimeLeaseUntil>Date.now();
+        if(ok)runtimeLeaseUntil=Date.now()+(call.body.p_lease_seconds||30)*1000;
+        res.writeHead(200,{"content-type":"application/json"});return res.end(JSON.stringify(ok));
+      }
+      if(req.url?.endsWith("/rpc/hokm_runtime_store_put")){
+        const p=call.body,ok=runtimeOwner===p.p_owner_token&&runtimeLeaseUntil>Date.now();
+        if(ok){runtimeData[p.p_key]=p.p_value;runtimeRevision++}
+        res.writeHead(200,{"content-type":"application/json"});
+        return res.end(JSON.stringify({saved:ok,revision:runtimeRevision}));
+      }
+      if(req.url?.endsWith("/rpc/hokm_runtime_release")){
+        const ok=runtimeOwner===call.body.p_owner_token;
+        if(ok){runtimeOwner="";runtimeLeaseUntil=0}
+        res.writeHead(200,{"content-type":"application/json"});return res.end(JSON.stringify(ok));
+      }
       if(req.url?.endsWith("/rpc/hokm_apply_payout_batch")){
         payoutCalls.push(call);
         if(holdNextPayout){holdNextPayout=false;releasePayout();return}
@@ -30,10 +57,9 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
   });
   await new Promise(resolve => db.listen(0,"127.0.0.1",resolve));
   const port = 20000 + Math.floor(Math.random() * 20000);
-  const stateFile=`/tmp/hokm-node-test-${process.pid}.json`;
   const startApi=()=>spawn(process.execPath,["server.js"],{
     cwd:new URL(".",import.meta.url),
-    env:{...process.env,PORT:String(port),SUPABASE_URL:`http://127.0.0.1:${db.address().port}`,SUPABASE_SECRET_KEY:"test-only-not-a-real-secret",ALLOWED_ORIGINS:"https://game.example",HOKM_STATE_FILE:stateFile},
+    env:{...process.env,PORT:String(port),SUPABASE_URL:`http://127.0.0.1:${db.address().port}`,SUPABASE_SECRET_KEY:"test-only-not-a-real-secret",ALLOWED_ORIGINS:"https://game.example"},
     stdio:["ignore","pipe","pipe"]
   });
   let child=startApi();
@@ -171,7 +197,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     child.kill("SIGTERM");
     await new Promise(resolve=>child.once("exit",resolve));
     const recoveryMatch={matchId:"recovered-match-001",roomCode:"RSM001",winnerTeam:0,result:{score:[7,3],rounds:9,kot:false},players:[0,1,2,3].map(seat=>({user_id:seat===0?"recovered-user":null,seat,team:seat%2,score:seat%2?3:7,is_bot:seat!==0}))};
-    await writeFile(stateFile,JSON.stringify({hub_snapshot:{accounts:{"recovered-user":{coins:950,level:1,name:"Recovered"}},saved:{},tables:[{code:"RSM001",seats:[{id:"recovered-user",name:"Recovered"},{bot:true,name:"Bot 1"},{bot:true,name:"Bot 2"},{bot:true,name:"Bot 3"}],G:{phase:"over",matchRecorded:false,matchRecordPending:false,matchEvent:recoveryMatch,score:[7,3],no:9,winner:0,result:{kot:false}}}]}}));
+    runtimeData.hub_snapshot={accounts:{"recovered-user":{coins:950,level:1,name:"Recovered"}},saved:{},tables:[{code:"RSM001",seats:[{id:"recovered-user",name:"Recovered"},{bot:true,name:"Bot 1"},{bot:true,name:"Bot 2"},{bot:true,name:"Bot 3"}],G:{phase:"over",matchRecorded:false,matchRecordPending:false,matchEvent:recoveryMatch,score:[7,3],no:9,winner:0,result:{kot:false}}}]};
     child=startApi();
     try {
       let restarted;
@@ -186,7 +212,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       await new Promise(resolve=>child.once("exit",resolve));
       const payoutEvent={eventId:"hokm_prize_recovery_seat_0",userId:"recovered-user",amount:50,kind:"game_prize",reason:"recovery test"};
       const payoutSnapshot={accounts:{"recovered-user":{coins:450,level:1,name:"Recovered"}},saved:{},tables:[{code:"PAY001",fee:10,room:"1",rules:{win:7,hakemKot:false},seats:[{id:"recovered-user",name:"Recovered"},{bot:true,name:"Bot 1",coins:100},{bot:true,name:"Bot 2",coins:100},{bot:true,name:"Bot 3",coins:100}],G:{phase:"settling",score:[0,0],pot:100,turn:-1,finishInfo:{team:0,kot:false,h:0,winners:[0,2],share:50},settlementId:"hokm_prize_recovery",payoutBatch:[payoutEvent],botPayoutApplied:false}}]};
-      await writeFile(stateFile,JSON.stringify({hub_snapshot:payoutSnapshot}));
+      runtimeData.hub_snapshot=payoutSnapshot;
       holdNextPayout=true;
       child=startApi();
       let payoutHealth;
@@ -197,6 +223,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       assert.ok(recoveryPayouts().length>=1,"first settlement attempt must reach the payout RPC");
       child.kill("SIGKILL");
       await new Promise(resolve=>child.once("exit",resolve));
+      runtimeOwner="";runtimeLeaseUntil=0;
       child=startApi();
       let retryHealth;
       for(let i=0;i<60;i++){try{retryHealth=await fetch(`http://127.0.0.1:${port}/health`);break}catch{await new Promise(resolve=>setTimeout(resolve,150))}}
@@ -210,7 +237,6 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     } finally {
       child.kill("SIGTERM");
       await new Promise(resolve=>child.once("exit",resolve));
-      await rm(stateFile,{force:true});
       db.closeAllConnections?.();
       await new Promise(resolve=>db.close(resolve));
     }
