@@ -124,12 +124,13 @@ async function destroy(T){
   if(!G.refundInfo){
    const feeEvents=G.feeBatchApplied===true&&Array.isArray(G.feeBatch)?G.feeBatch:[];
    const events=feeEvents.map(f=>({eventId:'hokm_refund_'+String(f.eventId),userId:String(f.userId),amount:Math.abs(Number(f.amount)),kind:'game_refund',reason:'بازپرداخت ورودی دست لغوشده'})).filter(e=>e.userId&&Number.isSafeInteger(e.amount)&&e.amount>0);
-   G.refundInfo={refundId:'hokm_refund_'+hexBytes(16),events};
+   G.refundInfo={refundId:'hokm_refund_'+hexBytes(16),events,botEvents:T.seats.map((s,seat)=>s?.bot?({seat,eventId:'hokm_bot_refund_'+G.refundId+'_seat_'+seat,amount:T.fee}):null).filter(Boolean)};
    G.phase='refund_pending';
    await storage.put('hub_snapshot',{accounts,saved,tables:[...tables.values()].map(X=>({...X,watch:undefined,timer:undefined,fill:undefined}))})
   }
   const paid=await applyRefunds(G.refundInfo.events);
   for(const [id,balance] of Object.entries(paid.balances))if(accounts[id]){accounts[id].coins=Number(balance);accounts[id].walletError=false}
+  if(!G.botRefundApplied){for(const item of G.refundInfo.botEvents||[]){const bot=T.seats[item.seat];if(bot?.bot&&Number.isSafeInteger(item.amount)&&item.amount>0)bot.coins=(Number(bot.coins)||0)+item.amount}G.botRefundApplied=true}
   G.pot=0;G.refundDone=true;
   await storage.put('hub_snapshot',{accounts,saved,tables:[...tables.values()].map(X=>({...X,watch:undefined,timer:undefined,fill:undefined}))});
   cleanupRoom(T)
