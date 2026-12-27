@@ -136,6 +136,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(html,/hkRoomChat:/,"room chat history must be stored under a room-specific key");
     assert.match(html,/btn\('seat','🪑 ورود به صندلی'\)/,"room chat members must be able to claim an empty lobby seat");
     assert.match(html,/R\.hidden=false;draw\(\)/,"room chat must stay visible for spectator members");
+    assert.match(html,/data-roomchat/,"players must be able to join room chat without taking a seat");
     assert.match(html,/گفت‌وگوی اختصاصی لیگ/,"league chat must be visibly separated from room chat");
 
     assert.match(html,/api\/leaderboard/);
