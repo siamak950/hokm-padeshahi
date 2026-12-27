@@ -336,6 +336,10 @@ async function initRealtime(){
    const {error}=await db.from("hokm_rooms").update({is_open:isOpen}).eq("code",code);
    if(error)throw Error("room_open_state_update_failed: "+error.message);
   },
+  async deleteRoom(code){
+   const {error}=await db.from("hokm_rooms").delete().eq("code",code);
+   if(error)throw Error("room_delete_failed: "+error.message);
+  },
   async submitRoomAction(code,userId,actionId,actionType,payload){
    const {data,error}=await db.rpc("hokm_submit_room_action",{
     p_room_code:code,p_user_id:userId,p_action_id:actionId,p_action_type:actionType,p_payload:payload
