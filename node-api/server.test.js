@@ -134,12 +134,15 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       ["/internal/reserve-fees",{events:[{eventId:"fee-test",userId:"user-test",amount:-50}],ts:Date.now()}],
       ["/internal/transfer",{transferId:"transfer-test",senderId:"sender-test",recipientId:"recipient-test",amount:5,ts:Date.now()}],
       ["/internal/refund",{events:[{eventId:"refund-test",userId:"user-test",amount:50}],ts:Date.now()}],
-      ["/internal/payout",{events:[{eventId:"payout-test",userId:"user-test",amount:50}],ts:Date.now()}]
+      ["/internal/payout",{events:[{eventId:"payout-test",userId:"user-test",amount:50}],ts:Date.now()}],
+      ["/internal/room-chest",{roomCode:"TST001",ts:Date.now()}],
+      ["/internal/room-chest-deposit",{eventId:"roomchesttest001",roomCode:"TST001",actorId:"user-test",ownerId:"user-test",amount:10,ts:Date.now()}]
     ]){
       const raw=JSON.stringify(payload),signature=createHmac("sha256",secret).update(raw).digest("hex");
       const result=await fetch(`http://127.0.0.1:${port}${route}`,{method:"POST",headers:{"content-type":"application/json","x-game-signature":signature},body:raw});
       assert.equal(result.status,200,route+" must accept a valid internal signature");
     }
+    assert.ok(rpcCalls.some(x=>x.url.endsWith("/rpc/hokm_deposit_room_chest")),"room chest deposit must call the atomic Supabase RPC");
     const denied=await fetch(`http://127.0.0.1:${port}/health`,{headers:{Origin:"https://evil.example"}});
     assert.equal(denied.status,403);
     const matchPayload={matchId:"test-match-001",roomCode:"ABCD",winnerTeam:1,result:{score:[4,7],rounds:11,kot:false},players:[0,1,2,3].map(seat=>({user_id:seat===1?"user-one":null,seat,team:seat%2,score:seat%2?7:4,is_bot:seat!==1})),ts:Date.now()};
