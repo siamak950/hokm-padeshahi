@@ -210,13 +210,28 @@ const recoverPending=async(limit=1000)=>{
 const createLeagueRoom=async(code,ownerId,title,playerIds,fixtureId)=>{
  const roomCode=clean(code,8).toUpperCase(),members=[...new Set((playerIds||[]).filter(Boolean).map(x=>String(x)))];
  if(!roomCode||members.length!==4||!members.includes(ownerId))throw new Error('invalid_league_room_members');
- if(tables.has(roomCode)||saved[roomCode])throw new Error('league_room_already_exists');
+ const active=tables.get(roomCode);
+ if(active){if(!active.league||active.leagueFixtureId!==fixtureId)throw new Error('league_room_fixture_mismatch');return {code:roomCode,league:true,fixtureId,reused:true}}
+ const prior=saved[roomCode];
+ if(prior){
+  if(prior.rules?.leagueFixtureId!==fixtureId||!members.every(id=>prior.invited?.includes(id)))throw new Error('league_room_snapshot_mismatch');
+  const rules=prior.rules,T=mk(roomCode,'1',rules,true);T.fee=0;T.league=true;T.leagueFixtureId=fixtureId;T.rules=rules;
+  await storage.put('hub_snapshot',makeSnapshot());
+  return {code:roomCode,league:true,fixtureId,recovered:true};
+ }
  const rules=rulesOf({win:7,fee:50,private:true,chat:true,canEnd:false,canFold:false});
  rules.fee=0;rules.league=true;rules.leagueFixtureId=fixtureId;rules.private=true;rules.chat=true;rules.canEnd=false;rules.canFold=false;
  saved[roomCode]={owner:ownerId,title:clean(title,32)||'مسابقه لیگ',rules,open:true,invited:members,deputies:[],muted:[],banned:[],createdAt:Date.now()};
  const T=mk(roomCode,'1',rules,true);T.fee=0;T.league=true;T.leagueFixtureId=fixtureId;T.rules=rules;
  await storage.put('hub_snapshot',makeSnapshot());
- return {code:roomCode,league:true,fixtureId};
+ return {code:roomCode,league:true,fixtureId,created:true};
+};
+const ensureLeagueRoom=async(code,ownerId,title,playerIds,fixtureId,allowCreate=true)=>{
+ const roomCode=clean(code,8).toUpperCase(),active=tables.get(roomCode),prior=saved[roomCode];
+ if(active){if(!active.league||active.leagueFixtureId!==fixtureId)throw new Error('league_room_fixture_mismatch');return {code:roomCode,league:true,fixtureId,reused:true}}
+ if(prior)return createLeagueRoom(roomCode,ownerId,title,playerIds,fixtureId);
+ if(!allowCreate)throw new Error('league_room_snapshot_missing');
+ return createLeagueRoom(roomCode,ownerId,title,playerIds,fixtureId);
 };
 const closeLeagueRoom=async(code)=>{const roomCode=clean(code,8).toUpperCase(),T=tables.get(roomCode);if(!T&&!saved[roomCode])return {closed:false,code:roomCode};if(T)cleanupRoom(T);delete saved[roomCode];await storage.put('hub_snapshot',makeSnapshot());return {closed:true,code:roomCode}};
-return{handle,close,resume,persist,flush,commitAction,recoverPending,claimRoomForClient,processMessage,createLeagueRoom,closeLeagueRoom}}
+return{handle,close,resume,persist,flush,commitAction,recoverPending,claimRoomForClient,processMessage,createLeagueRoom,ensureLeagueRoom,closeLeagueRoom}}
