@@ -148,6 +148,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(html.includes("ws.onclose=e=>"),"client must automatically reconnect after transient socket loss");
     assert.ok(html.includes("e.code===4001"),"client must stop retrying when the session is revoked");
     const engine=await (await import("node:fs/promises")).readFile(new URL("../backend/game-room.js",import.meta.url),"utf8");
+    const roomReference=await (await import('node:fs/promises')).readFile(new URL('../backend/room-reference.html',import.meta.url),'utf8');
     assert.ok(engine.includes("room_timer_failed")&&engine.includes("Promise.resolve().then(fn)"),"room timers must catch async failures and safely recover the affected room");
     assert.ok(engine.includes("snapshot_persist_failed; retrying")&&engine.includes("persistFailures")&&engine.includes("persistWrite"),"transient snapshot storage failures must be logged and retried instead of silently discarded");
     assert.ok(engine.includes("spectator:true")&&engine.includes("seat:-1,name:c.name,text")&&engine.includes("length+watchers(W).size>=20"),"room chat must isolate spectators and enforce a twenty-member capacity");
@@ -186,6 +187,10 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(engine.includes("DURABLE_TYPES=new Set(['ready','start','vote','chat','pm','coinreq','report','trump','play','gift'])"),"coin gifts must enter the durable room-action queue");
     assert.ok(engine.includes("String(actionId||'')")&&engine.includes("String(actionId).toLowerCase()"),"gift transfer retries and replay must reuse the durable action id as their idempotency key");
     assert.ok(engine.includes("m.__durableActionId=actionId")&&engine.includes("'hot','amount'"),"durable gift replay must retain its action id and amount");
+    assert.ok(engine.includes("'gift','rg','rd'")&&engine.includes("'pid','n'"),"room-manager gifts and chest deposits must be durably queued with recipient and amount");
+    assert.ok(engine.includes("transferCoins(c.id,pid,n,m.__durableActionId)"),"manager gifts must reuse the durable action ID for transfer idempotency");
+    assert.ok(engine.includes("eventId:'hokm_chest_'+stableId"),"room chest deposits must retain the same event ID on replay");
+    assert.ok(roomReference.includes("actionId:crypto.randomUUID().replace"),"room UI must generate a stable action ID for each financial command");
     assert.ok(engine.includes("pending_room_action_replay_failed"),"failed replay must fail closed instead of silently advancing the queue");
 
     assert.ok(engine.includes("saved[code]?.rules?.private"),"private rooms must enforce invitation access");

@@ -56,7 +56,7 @@ R.onclick=ev=>{const seat=ev.target.closest('[data-seat]');if(seat&&d.me.mod&&!d
   else if(a==='bots')window.hkAddBots?.(d.code);
   else if(a==='copy')navigator.clipboard?.writeText(d.code);
   else if(a==='yes'||a==='no')send({t:'ra',id:v,ok:a==='yes'});
-  else if(a==='rg'||a==='rd'){const n=num('چند سکه؟');if(n>0)send({t:a,pid:v,n})}
+  else if(a==='rg'||a==='rd'){const n=num('چند سکه؟');if(n>0)send({t:a,pid:v,n,actionId:crypto.randomUUID().replace(/-/g,'')})}
   else if(a==='rinv')send({t:a,user:v});
   else if(['rk','rban','rmute','rdep','ri'].includes(a)){if((a!=='rk'&&a!=='rban')||confirm(a==='rk'?'اخراج شود؟':'مسدود شود؟'))send({t:a,pid:v})}
   else if(a==='rname'){const name=prompt('نام اتاق',d.title);if(name)send({t:a,name})}
