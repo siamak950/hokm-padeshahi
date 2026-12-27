@@ -184,7 +184,8 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(engine.includes("skipped_transient_replay"),"transient chat and notifications must not be broadcast twice after restart");
     assert.ok(engine.includes("replay_handler_returned_error"),"replayed invalid actions must retain rejected status");
     assert.ok(engine.includes("reports.some(r=>r.actionId===m.__durableActionId)"),"report replay must be idempotent by action id");
-    assert.ok(engine.includes("DURABLE_TYPES=new Set(['ready','start','vote','chat','pm','coinreq','report','trump','play','gift'])"),"coin gifts must enter the durable room-action queue");
+    assert.ok(engine.includes("DURABLE_TYPES=new Set(['ready','start','vote','chat','pm','coinreq','report','trump','play','gift','rg','rd'])"),"coin gifts and manager financial actions must enter the durable room-action queue");
+    assert.ok(engine.includes("transferCoins(c.id,r.owner,n,actionId)"),"room gifts to the owner must pass the stable client action ID into the idempotent transfer");
     assert.ok(engine.includes("String(actionId||'')")&&engine.includes("String(actionId).toLowerCase()"),"gift transfer retries and replay must reuse the durable action id as their idempotency key");
     assert.ok(engine.includes("m.__durableActionId=actionId")&&engine.includes("'hot','amount'"),"durable gift replay must retain its action id and amount");
     assert.ok(engine.includes("'gift','rg','rd'")&&engine.includes("'pid','n'"),"room-manager gifts and chest deposits must be durably queued with recipient and amount");
