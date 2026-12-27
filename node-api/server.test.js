@@ -133,6 +133,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(html,/id="hkLeaguePanel"/,"the dedicated league panel must be injected");
     assert.match(html,/id="hkSocialButton"/,"global player profile and follow controls must be injected");
     assert.match(html,/hkRoomChat:/,"room chat history must be stored under a room-specific key");
+    assert.match(html,/btn\('seat','🪑 ورود به صندلی'\)/,"room chat members must be able to claim an empty lobby seat");
     assert.match(html,/گفت‌وگوی اختصاصی لیگ/,"league chat must be visibly separated from room chat");
 
     assert.match(html,/api\/leaderboard/);
