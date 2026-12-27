@@ -210,7 +210,8 @@ const recoverPending=async(limit=1000)=>{
 const createLeagueRoom=async(code,ownerId,title,playerIds,fixtureId)=>{
  const roomCode=clean(code,8).toUpperCase(),members=[...new Set((playerIds||[]).filter(Boolean).map(x=>String(x)))];
  if(!roomCode||members.length!==4||!members.includes(ownerId))throw new Error('invalid_league_room_members');
- if(tables.has(roomCode)||saved[roomCode])throw new Error('league_room_already_exists');
+ if(tables.has(roomCode)){const existing=tables.get(roomCode);if(existing.league&&String(existing.leagueFixtureId)===String(fixtureId))return {code:roomCode,league:true,fixtureId};throw new Error('league_room_already_exists')}
+ if(saved[roomCode]){const meta=saved[roomCode];if(String(meta.rules?.leagueFixtureId)!==String(fixtureId))throw new Error('league_room_already_exists');const restored=mk(roomCode,'1',meta.rules,true);restored.fee=0;restored.league=true;restored.leagueFixtureId=fixtureId;restored.rules=meta.rules;await storage.put('hub_snapshot',makeSnapshot());return {code:roomCode,league:true,fixtureId,restored:true}}
  const rules=rulesOf({win:7,fee:50,private:true,chat:true,canEnd:false,canFold:false});
  rules.fee=0;rules.league=true;rules.leagueFixtureId=fixtureId;rules.private=true;rules.chat=true;rules.canEnd=false;rules.canFold=false;
  saved[roomCode]={owner:ownerId,title:clean(title,32)||'مسابقه لیگ',rules,open:true,invited:members,deputies:[],muted:[],banned:[],createdAt:Date.now()};
