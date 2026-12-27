@@ -182,6 +182,8 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(serverSource.includes("hokm_league_start_due")&&serverSource.includes("league_scheduler_failed"),"the Node runtime must poll the automatic league scheduler");
     assert.ok(serverSource.includes("engine.createLeagueRoom")&&serverSource.includes("leagueResult"),"league fixtures must create live rooms and return per-game progress to the engine");
     assert.ok(serverSource.includes("entry_fee_per_team")&&!serverSource.includes("entry_fee_per_player"),"league entry fee must be charged once per team");
+    assert.match(serverSource,/hokm_league_register_team",\{p_captain:u\.id,p_partner:clean\(input\.partnerId,64\)/,"league registration must derive the captain from the authenticated session, never client input");
+    assert.ok(serverSource.includes('if(!u)return out(401,{error:"ورود لازم است"});')&&serverSource.includes("hokm_league_register_team"),"league registration must reject unauthenticated requests");
 
     assert.ok(engine.includes("processMessage=async")&&engine.includes("beginDurableAction()"),"live game actions must use the durable processing guard");
     assert.ok(engine.includes("c.durableActionRejected?{status:'rejected',reason:'handler_returned_error'}:{status:'applied'}"),"handler errors must be durably recorded as rejected actions");
