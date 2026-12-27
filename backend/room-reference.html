@@ -15,7 +15,7 @@
 window.hkRoom=(()=>{const R=document.getElementById('hkR'),B=document.getElementById('hkB'),$$=s=>R.querySelector(s);const prompt=window.prompt.bind(window);let d,send,pick=['','','',''],sel=[];
 const e=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),btn=(a,t,v='')=>\`<button data-a="\${a}" data-v="\${v}">\${t}</button>\`;
 function draw(){const me=d.me,logo=d.logo?\`<img src="\${e(d.logo)}">\`:'🏰';
-  $$('.hd').innerHTML=\`\${logo}<b>\${e(d.title)} <small>کد \${d.code}</small></b><span>🪙 \${d.chest}</span><small>👥 \${d.users.length}/20</small>\${!me.seated&&d.seats.some(x=>!x)?btn('seat','🪑 ورود به صندلی'):''}\${btn('set',$('#hkS').hidden?'⚙':'💬')}\${btn('out','خروج')}\`;
+  $$('.hd').innerHTML=\`\${logo}<b>\${e(d.title)} <small>کد \${d.code}</small></b><span>🪙 \${d.chest}</span><small>👥 \${d.users.filter(u=>!String(u.pid).startsWith('bot:')).length}/20</small>\${!me.seated&&d.seats.some(x=>!x)?btn('seat','🪑 ورود به صندلی'):''}\${btn('set',$('#hkS').hidden?'⚙':'💬')}\${btn('out','خروج')}\`;
   const can=me.mod&&!d.playing;pick=pick.map(p=>d.users.some(x=>x.pid===p&&x.ready)?p:'');
   $$('#hkT').innerHTML=d.seats.map((n,i)=>{const p=d.users.find(x=>x.pid===pick[i]);return \`<span data-seat="\${i}" style="left:\${[50,84,50,16][i]}%;top:\${[80,50,20,50][i]}%">\${e(n||(p&&p.name)||'＋ خالی')}</span>\`}).join('');
   $$('#hkGo').hidden=!(can&&pick.some(Boolean));if(!can)$$('#hkC').hidden=true;
