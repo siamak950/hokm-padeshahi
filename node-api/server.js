@@ -160,10 +160,12 @@ async function initRealtime(){
  };
  const runtimeEnv={...process.env,HOKM_INTERNAL_KEY:INTERNAL,HOKM_NODE_API_URL:process.env.HOKM_NODE_API_URL||"http://127.0.0.1:"+PORT};
  engine=makeEngine(runtimeEnv,storage,state.hub_snapshot||{});
- engine.resume();
  runtimeLeaseHealthy=true;runtimeLeaseExpiresAt=Date.now()+30000;
  const recover=async()=>{if(!runtimeLeaseHealthy)return;const task=gameMessageQueue.catch(()=>{}).then(()=>engine.recoverPending(1000));gameMessageQueue=task.catch(e=>{runtimeLeaseHealthy=false;console.error("pending_room_recovery_failed; stopping runtime to prevent divergent state",String(e));for(const peer of wss.clients)try{peer.terminate()}catch{}server.close(()=>process.exit(1));setTimeout(()=>process.exit(1),1000)});await gameMessageQueue};
- await recover();
+ let recovery=await engine.recoverPending(1000);
+ for(let attempt=0;recovery.remaining>0&&attempt<12;attempt++){await new Promise(resolve=>setTimeout(resolve,5000));recovery=await engine.recoverPending(1000)}
+ if(recovery.remaining>0)throw Error("pending_room_actions_remain_unrecovered");
+ engine.resume();
  const recoveryTimer=setInterval(recover,5000);recoveryTimer.unref();
  runtimeLeaseTimer=setInterval(async()=>{
   try{
