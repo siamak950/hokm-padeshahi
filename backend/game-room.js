@@ -12,8 +12,9 @@ const tables=new Map((snapshot.tables||[]).map(t=>[t.code,t])),where=new Map(),o
 for(const T of tables.values()){T.chestLoaded=false;T.chestLoading=false}
  for(const T of tables.values())for(const seat of T.seats||[])if(seat&&!seat.bot&&seat.id){if(where.has(seat.id))throw Error('duplicate_player_seat_in_snapshot');where.set(seat.id,T)}
 for(const T of tables.values()){T.watch=new Set();T.seats.forEach(s=>{if(s&&!s.bot)accounts[s.id] ||= {coins:0,level:1,name:s.name}})}
-let saveTimer=null;const ledgerQueues=new Map();
-const persist=()=>{if(saveTimer)return;saveTimer=setTimeout(()=>{saveTimer=null;storage.put('hub_snapshot',{accounts,saved,tables:[...tables.values()].map(T=>({...T,watch:undefined,timer:undefined,fill:undefined}))}).catch(()=>{})},120)};
+let saveTimer=null,durableBusy=0,deferredPersist=false;const ledgerQueues=new Map();
+const DURABLE_TYPES=new Set(['ready','start','vote','chat','pm','coinreq','report','trump','play']);
+const persist=()=>{if(durableBusy){deferredPersist=true;return}if(saveTimer)return;saveTimer=setTimeout(()=>{saveTimer=null;storage.put('hub_snapshot',{accounts,saved,tables:[...tables.values()].map(T=>({...T,watch:undefined,timer:undefined,fill:undefined}))}).catch(()=>{})},120)};
 const keep=()=>persist();
 const record=(id,amount,kind,reason,levelDelta=0)=>{
  const eventId=hexBytes(16);
@@ -151,8 +152,7 @@ async function join(c,m){unwatch(c.id);if(m.name){c.name=clean(m.name,20)||c.nam
 }catch(err){console.error('room_membership_sync_failed',T.code,String(err));return tx(c,{t:'error',msg:'ثبت عضویت در سرور انجام نشد؛ دوباره تلاش کنید'})}
 T.seats[i]={id:c.id,name:c.name,ready:false};where.set(c.id,T);T.G?push(T):lobby(T)}
 async function handle(c,m){if(c.id&&Date.now()-(c.authCheckedAt||0)>60000){try{const vr=await fetch('' + INTERNAL_API + '/api/me',{headers:{Authorization:'Bearer '+c.token},signal:AbortSignal.timeout(8000)});if(!vr.ok){leave(c.id);c.sock.destroy();return}const fresh=await vr.json();if(fresh.id!==c.id){leave(c.id);c.sock.destroy();return}c.user=fresh;c.authCheckedAt=Date.now();if(accounts[c.id]){accounts[c.id].coins=Number(fresh.balance)||0;accounts[c.id].level=Number(fresh.level)||1;accounts[c.id].walletError=false;persist()}}catch(e){c.sock.destroy();return}}if(!c.id){if(m.t!=='hello'||!c.user?.id)return c.sock.destroy();c.id=c.user.id;c.name=clean(c.user.display_name||c.user.username||m.name,20)||'بازیکن';clearReconnect(c.id);accounts[c.id]={...(accounts[c.id]||{}),coins:Number(c.user.balance)||0,level:Number(c.user.level)||1,name:c.name};unwatch(c.id);online.get(c.id)?.sock.destroy();online.set(c.id,c);persist();tx(c,{t:'welcome',coins:accounts[c.id].coins,level:accounts[c.id].level,online:online.size});const resumed=where.get(c.id);if(resumed){if(resumed.G){const seat=resumed.seats.findIndex(x=>x?.id===c.id),turn=resumed.G.phase==='trump'?resumed.G.hakem:resumed.G.turn;if(['trump','play'].includes(resumed.G.phase)&&seat===turn){clearTimeout(resumed.timer);next(resumed)}else push(resumed)}else lobby(resumed)}return}if(m.t==='join')return join(c,m);if(m.t==='list')return tx(c,{t:'rooms',rooms:list(c,m.mine)});if(m.t==='open'){const k=clean(m.code,8).toUpperCase(),r=saved[k];if(!r||r.owner!==c.id)return tx(c,{t:'error',msg:'فقط سازنده هر اتاق می‌تواند وضعیت آن را تغییر دهد'});try{await storage.setRoomOpen?.(k,!!m.open)}catch(err){return tx(c,{t:'error',msg:'تغییر وضعیت اتاق در سرور ثبت نشد'})}r.open=!!m.open;keep();const T=tables.get(k);if(T&&!r.open&&!T.G){each(T,{t:'error',msg:'سازنده اتاق را آفلاین کرد'});destroy(T)}return tx(c,{t:'rooms',rooms:list(c,m.mine)})}if(m.t==='giftroom'){const r=saved[clean(m.code,8)],a=accounts[c.id],n=Math.floor(+m.amount);if(!r||r.owner===c.id||!Number.isSafeInteger(n)||n<1||!a||a.walletError||a.coins<n)return tx(c,{t:'gifted',msg:'هدیه انجام نشد (سکه کافی یا اتاق معتبر نیست)'});if(!accounts[r.owner])return tx(c,{t:'gifted',msg:'مدیر اتاق باید یک‌بار آنلاین شود تا هدیه فعال شود'});try{await transferCoins(c.id,r.owner,n)}catch(e){return tx(c,{t:'gifted',msg:'انتقال سکه تأیید نشد؛ موجودی تغییر نکرده است'})}tx(online.get(r.owner),{t:'gifted',msg:c.name+' به اتاق شما '+n+' سکه هدیه داد'});return tx(c,{t:'gifted',msg:n+' سکه هدیه شد'})}if(m.t==='unwatch')return unwatch(c.id);if(m.t==='watch'){const W=tables.get(clean(m.code,8).toUpperCase());if(!W||watchers(W).size>=30)return tx(c,{t:'unwatched',msg:'تماشای این اتاق ممکن نیست'});leave(c.id);unwatch(c.id);try{const meta=saved[W.code]||{};await storage.ensureRoom?.(W.code,meta.owner||W.seats.find(s=>s&&!s.bot)?.id||c.id,meta.title||('اتاق '+W.code),W.rules,meta.open!==false,!!W.private);await storage.roomJoin?.(W.code,c.id,'spectator')}catch(err){console.error('room_spectator_sync_failed',W.code,String(err));return tx(c,{t:'unwatched',msg:'ثبت تماشاگر در سرور انجام نشد'})}watchers(W).add(c.id);watching.set(c.id,W);return W.G?push(W):lobby(W)}const T=where.get(c.id);if(!T)return;
-const durableTypes=new Set(['ready','start','vote','chat','pm','coinreq','report','trump','play']);
-if(durableTypes.has(m.t)&&!m.__durableReplay){
+if(DURABLE_TYPES.has(m.t)&&!m.__durableReplay){
  const payload={};
  for(const k of ['kind','ok','text','seat','reason','note','partner','mode','suit','card','hot'])if(m[k]!==undefined)payload[k]=m[k];
  const actionId=/^[a-f0-9]{16,64}$/i.test(String(m.actionId||''))?String(m.actionId):hexBytes(16);
@@ -171,9 +171,12 @@ if(m.t==='rstop'){if(!mod)return tx(c,{t:'error',msg:'فقط مدیر اتاق �
 function close(c){if(!c.id||online.get(c.id)!==c)return;online.delete(c.id);unwatch(c.id);const T=where.get(c.id);if(!T)return;if(T.G){const i=T.seats.findIndex(s=>s?.id===c.id);if(i<0)return}scheduleReconnectExpiry(c.id,T,60000);persist()}
 function resume(){for(const T of tables.values()){for(const seat of T.seats)if(seat&&!seat.bot&&seat.id&&!online.has(seat.id))scheduleReconnectExpiry(seat.id,T,60000);if(T.G?.phase==='refund_pending'&&T.G.refundInfo){T.G.refundRunning=false;destroy(T)}else if(T.G?.phase==='fee_pending'){if(!T.G.feeRetryScheduled){T.G.feeRetryScheduled=true;setTimeout(()=>{T.G.feeRetryScheduled=false;if(T.G?.phase==='fee_pending')deal(T,Number.isInteger(T.G.pendingHakem)?T.G.pendingHakem:0)},10000)}}else if(T.G?.phase==='settling'&&T.G.finishInfo){T.settlementRunning=false;settleHand(T,T.G.finishInfo.team,T.G.finishInfo.kot)}else if(T.G&&['trump','play','vasat'].includes(T.G.phase))next(T);else if(T.G?.phase==='show')later(T,10000,()=>deal(T,T.G.winner===T.G.hakem%2?T.G.hakem:(T.G.hakem+1)%4));else if(T.G?.phase==='over'&&!T.G.matchRecorded)recordMatch(T,T.G,T.G.winner,!!T.G.result?.kot).catch(e=>{console.error('resume_match_record_failed',e);setTimeout(()=>{if(T.G?.phase==='over'&&!T.G.matchRecorded)recordMatch(T,T.G,T.G.winner,!!T.G.result?.kot).catch(()=>{})},30000)});else if(!T.G&&!T.fill)T.fill=setTimeout(()=>fillBots(T),BOTFILL)}}
 const snapshot=()=>({accounts,saved,tables:[...tables.values()].map(T=>({...T,watch:undefined,timer:undefined,fill:undefined}))});
-const flush=()=>{clearTimeout(saveTimer);saveTimer=null;return storage.put('hub_snapshot',snapshot())};
+const beginDurableAction=()=>{durableBusy++;if(saveTimer){clearTimeout(saveTimer);saveTimer=null;deferredPersist=true}};
+const endDurableAction=committed=>{durableBusy=Math.max(0,durableBusy-1);if(!durableBusy&&deferredPersist&&committed){deferredPersist=false;persist()}};
+const flush=()=>{if(durableBusy){deferredPersist=true;return Promise.resolve()};clearTimeout(saveTimer);saveTimer=null;return storage.put('hub_snapshot',snapshot())};
 const claimRoomForClient=async(userId)=>{const T=where.get(userId);if(!T)return true;const lease=await storage.claimRoomEngine(T.code);return !!lease?.claimed};
 const commitAction=(code,sequence,result={status:'applied'})=>{const T=tables.get(code);if(!T)throw Error('room_missing_during_action_commit');return storage.commitRoomAction(code,sequence,snapshot(),{...T,watch:undefined,timer:undefined,fill:undefined},result)};
+const processMessage=async(c,m)=>{const durable=DURABLE_TYPES.has(m.t)||!!m.__durableReplay;if(durable)beginDurableAction();let committed=false;try{await handle(c,m);if(m.__durableSequence)await commitAction(m.__durableRoom,m.__durableSequence,{status:'applied'});committed=true}finally{if(durable)endDurableAction(committed)}};
 const recoverPending=async(limit=1000)=>{
  const rows=await storage.listPendingRoomActions(limit);let processed=0;
  for(const row of rows){
@@ -181,13 +184,17 @@ const recoverPending=async(limit=1000)=>{
   const lease=await storage.claimRoomEngine(row.room_code);if(!lease?.claimed)continue;
   const account=accounts[row.user_id]||{name:'بازیکن'};
   const client={id:row.user_id,name:account.name||'بازیکن',user:{id:row.user_id,display_name:account.name||'بازیکن'},token:'',authCheckedAt:Date.now(),sock:{destroyed:false,destroy(){this.destroyed=true},deliver(){}}};
-  if(where.get(row.user_id)!==T){
-   await storage.commitRoomAction(row.room_code,row.id,snapshot(),{...T,watch:undefined,timer:undefined,fill:undefined},{status:'rejected',reason:'player_not_in_restored_room'});processed++;continue;
-  }
-  const message={...row.payload,t:row.action_type,__durableReplay:true};
-  try{await handle(client,message);await commitAction(row.room_code,row.id,{status:'replayed'});processed++}
-  catch(err){console.error('pending_room_action_replay_failed',row.room_code,row.id,String(err));break}
+  beginDurableAction();
+  try{
+   if(where.get(row.user_id)!==T){
+    await storage.commitRoomAction(row.room_code,row.id,snapshot(),{...T,watch:undefined,timer:undefined,fill:undefined},{status:'rejected',reason:'player_not_in_restored_room'});processed++;
+   }else{
+    const message={...row.payload,t:row.action_type,__durableReplay:true};
+    await handle(client,message);await commitAction(row.room_code,row.id,{status:'replayed'});processed++;
+   }
+   endDurableAction(true);
+  }catch(err){endDurableAction(false);console.error('pending_room_action_replay_failed',row.room_code,row.id,String(err));break}
  }
  return processed;
 };
-return{handle,close,resume,persist,flush,commitAction,recoverPending,claimRoomForClient}}
+return{handle,close,resume,persist,flush,commitAction,recoverPending,claimRoomForClient,processMessage}}
