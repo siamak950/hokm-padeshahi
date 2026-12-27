@@ -155,6 +155,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(serverSource.includes('select("id,room_code,user_id,action_id,action_type,payload")'),"pending action replay must load the stable action id");
     assert.ok(serverSource.includes("hokm_runtime_commit_room_action")&&serverSource.includes("hokm_claim_room_engine"),"durable action commits must require an owned room lease");
     assert.ok(engine.includes("processMessage=async")&&engine.includes("beginDurableAction()"),"live game actions must use the durable processing guard");
+    assert.ok(engine.includes("c.durableActionRejected?{status:'rejected',reason:'handler_returned_error'}:{status:'applied'}"),"handler errors must be durably recorded as rejected actions");
     assert.ok(engine.includes("skipped_transient_replay"),"transient chat and notifications must not be broadcast twice after restart");
     assert.ok(engine.includes("reports.some(r=>r.actionId===m.__durableActionId)"),"report replay must be idempotent by action id");
     assert.ok(engine.includes("pending_room_action_replay_failed"),"failed replay must fail closed instead of silently advancing the queue");
