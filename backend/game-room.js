@@ -229,8 +229,8 @@ const createLeagueRoom=async(code,ownerId,title,playerIds,fixtureId)=>{
 const ensureLeagueRoom=async(code,ownerId,title,playerIds,fixtureId,allowCreate=true)=>{
  const roomCode=clean(code,8).toUpperCase(),active=tables.get(roomCode),prior=saved[roomCode];
  if(active){if(!active.league||active.leagueFixtureId!==fixtureId)throw new Error('league_room_fixture_mismatch');return {code:roomCode,league:true,fixtureId,reused:true}}
- if(prior)return createLeagueRoom(roomCode,ownerId,title,playerIds,fixtureId);
  if(!allowCreate)throw new Error('league_room_snapshot_missing');
+ if(prior)return createLeagueRoom(roomCode,ownerId,title,playerIds,fixtureId);
  return createLeagueRoom(roomCode,ownerId,title,playerIds,fixtureId);
 };
 const closeLeagueRoom=async(code)=>{const roomCode=clean(code,8).toUpperCase(),T=tables.get(roomCode);if(!T&&!saved[roomCode])return {closed:false,code:roomCode};if(T)cleanupRoom(T);delete saved[roomCode];await storage.put('hub_snapshot',makeSnapshot());return {closed:true,code:roomCode}};
