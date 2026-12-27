@@ -302,8 +302,8 @@ async function initRealtime(){
    const {error:updateError}=await db.from("hokm_rooms").update({title,rules,is_open:isOpen,is_private:isPrivate}).eq("code",code);
    if(updateError)throw Error("room_registry_update_failed: "+updateError.message);
   },
-  async roomJoin(code,userId,memberType){
-   const {data,error}=await db.rpc("hokm_room_join",{p_room_code:code,p_user_id:userId,p_member_type:memberType});
+  async roomJoin(code,userId,memberType,preferredSeat=null){
+   const {data,error}=await db.rpc("hokm_room_join",{p_room_code:code,p_user_id:userId,p_member_type:memberType,p_preferred_seat:preferredSeat});
    if(error||!data?.ok)throw Error("room_membership_join_failed: "+(error?.message||"membership_rejected"));
    return data;
   },
