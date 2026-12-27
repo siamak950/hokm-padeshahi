@@ -212,6 +212,10 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(engine.includes("const roomQueues=new WeakMap();const runRoomSerial="),"each room must have a shared serial execution queue");
     const putGuard=engine.slice(engine.indexOf("function put(T,i,card,hot){"),engine.indexOf("function endTrick(T){"));
     assert.ok(putGuard.includes("G.phase!=='play'")&&putGuard.includes("!Number.isInteger(i)")&&putGuard.includes("i<0||i>3")&&putGuard.includes("!Array.isArray(G.hands?.[i])")&&putGuard.includes("G.trick.length>=4")&&putGuard.includes("at<0||!legal(")&&putGuard.includes("G.hands[i].splice(at,1)"),"card mutation must reject invalid phase, seat, duplicate/missing cards and overfull tricks before changing hands");
+    const trumpGuard=engine.slice(engine.indexOf("function setTrump(T,x){"),engine.indexOf("function partner(T){"));
+    assert.ok(trumpGuard.includes("!['trump','vasat'].includes(G.phase)")&&trumpGuard.includes("!['S','H','D','C'].includes(x)")&&trumpGuard.includes("G.hands.length!==4")&&trumpGuard.includes("G.hands.some(h=>!Array.isArray(h))")&&trumpGuard.includes("!Array.isArray(G.deck)"),"trump selection must reject malformed or stale game state before dealing remaining cards");
+    const trickGuard=engine.slice(engine.indexOf("function endTrick(T){"),engine.indexOf("function completeCupMatch("));
+    assert.ok(trickGuard.includes("G.phase!=='play'")&&trickGuard.includes("G.trick.length!==4")&&trickGuard.includes("G.turn!==-1")&&trickGuard.includes("G.tricks.length!==2"),"trick settlement must reject incomplete or stale trick callbacks");
     assert.ok(engine.includes("runRoomSerial(T,fn).catch(e=>{"),"timer callbacks must execute through the same room queue as player actions");
     assert.ok(engine.includes("return T?runRoomSerial(T,()=>processMessageUnlocked(c,m)):processMessageUnlocked(c,m)"),"player actions must serialize with timer callbacks for the same room");
     const resumeRecovery=engine.slice(engine.indexOf("function resume(){"),engine.indexOf("const makeSnapshot="));
