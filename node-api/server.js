@@ -118,10 +118,10 @@ if(path==="/api/league/fixture/start"&&req.method==="POST"){
  const code=rand(8).slice(0,8).toUpperCase();
  const {error:ce}=await db.from("hokm_rooms").insert({code,owner_id:u.id,title:"لیگ حکم · "+(teams||[]).map(t=>t.team_name).join(" مقابل "),rules:{leagueFixtureId:f.id,league:true,private:true},is_open:true,is_private:true,state:{phase:"waiting",version:1}});
  if(ce)return out(500,{error:"ساخت اتاق مسابقه ناموفق بود"});
- const {error:je}=await db.rpc("hokm_league_room_join",{p_room_code:code,p_user_id:u.id});
- if(je){await db.from("hokm_rooms").delete().eq("code",code);return out(500,{error:"تخصیص صندلی تیم لیگ ناموفق بود"});}
  const {data:updated,error:ue}=await db.from("hokm_league_fixtures").update({room_code:code,status:"playing"}).eq("id",f.id).eq("status","scheduled").select("id").maybeSingle();
  if(ue||!updated){await db.from("hokm_rooms").delete().eq("code",code);return out(409,{error:"مسابقه هم‌زمان توسط کاربر دیگری شروع شده است"});}
+ const {error:je}=await db.rpc("hokm_league_room_join",{p_room_code:code,p_user_id:u.id});
+ if(je){await db.from("hokm_league_fixtures").update({room_code:null,status:"scheduled"}).eq("id",f.id).eq("room_code",code);await db.from("hokm_rooms").delete().eq("code",code);return out(500,{error:"تخصیص صندلی تیم لیگ ناموفق بود"});}
  return out(201,{ok:true,roomCode:code});
 }
 if(path==="/api/league/start"&&req.method==="POST"){
