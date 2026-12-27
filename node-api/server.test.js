@@ -400,6 +400,9 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       for(const player of livePlayers)player.ws.send(JSON.stringify({t:"ready",actionId:("a"+player.index).padEnd(32,"0")}));
       await waitFor(()=>rpcCalls.some(x=>x.url.endsWith("/rpc/hokm_league_fixture_mark_started")&&x.body.p_room_code===wsRoom),"league fixture start RPC");
       await waitFor(()=>runtimeData.hub_snapshot?.tables?.some(t=>t.code===wsRoom&&t.G?.phase==="trump"),"first live hand state");
+      const liveSeatOrder=runtimeData.hub_snapshot.tables.find(t=>t.code===wsRoom).seats.map(s=>s?.id);
+      assert.deepEqual(liveSeatOrder,["ws-league-p1","ws-league-p3","ws-league-p2","ws-league-p4"],
+        "four real WebSocket sessions must occupy the database-authorized seats");
       const startCalls=()=>rpcCalls.filter(x=>x.url.endsWith("/rpc/hokm_league_fixture_mark_started")&&x.body.p_room_code===wsRoom);
       assert.equal(startCalls().length,1,"all-ready transition must start the fixture exactly once");
       const oldPlayer=livePlayers[1],oldSeat=runtimeData.hub_snapshot.tables.find(t=>t.code===wsRoom).seats.findIndex(s=>s?.id===wsPlayerIds[1]);
