@@ -144,7 +144,7 @@ if(path==="/api/league"&&req.method==="GET"){
  if(!u)return out(401,{error:"ورود لازم است"});
  const {data:season,error:se}=await db.from("hokm_league_seasons").select("id,name,status,min_teams,max_teams,hands_per_match,registration_deadline,duration_hours,match_interval_minutes,entry_fee_per_player,prize_pool,auto_start,format,champion_team_id,payout_completed_at,created_at,started_at,ends_at,completed_at").in("status",["registration","active","completed"]).order("created_at",{ascending:false}).limit(1).maybeSingle();
  if(se)return out(500,{error:"دریافت لیگ ناموفق بود"});
- if(!season)return out(200,{season:null,teams:[],fixtures:[]});
+ if(!season)return out(200,{season:null,teams:[],fixtures:[],isAdmin:u.role==="admin"});
  const [{data:teams,error:te},{data:fixtures,error:fe}]=await Promise.all([
   db.from("hokm_league_teams").select("id,captain_id,partner_id,team_name,logo_url,ready,entry_paid,played,wins,draws,losses,goals_for,goals_against,points,created_at").eq("season_id",season.id).order("points",{ascending:false}).order("goals_for",{ascending:false}),
   db.from("hokm_league_fixtures").select("id,round_no,leg,home_team,away_team,team0_id,team1_id,status,room_code,home_score,away_score,hands_required,hands_played,team0_hands_won,team1_hands_won,scheduled_at,started_at,finished_at").eq("season_id",season.id).order("round_no").limit(5000)
