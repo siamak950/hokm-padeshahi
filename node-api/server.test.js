@@ -249,6 +249,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(engine.includes("league_room_snapshot_missing")&&serverSource.includes('f.status==="playing"'),"a playing fixture must never be silently reset when its durable room snapshot is missing");
     assert.ok(serverSource.includes("let roomInserted=false")&&serverSource.includes("if(roomInserted)await db.from(\"hokm_rooms\").delete()"),"failed scheduled-room recovery must roll back only the room row created by that request");
     assert.ok(engine.includes("createLeagueRoom")&&engine.includes("T.league")&&engine.includes("markLeagueFixtureStarted"),"league rooms must be registered in the live engine and start only after all players are ready");
+    assert.match(engine,/function newGame\(T\)\{if\(T\.starting\)return;if\(T\.league&&\(T\.seats\.length!==4\|\|T\.seats\.some\(s=>!s\|\|s\.bot\|\|!s\.id\|\|!s\.ready\)\|\|new Set\(T\.seats\.map\(s=>s\.id\)\)\.size!==4\)\)\{lobby\(T\);return\}/,"league start must independently require four unique, ready human seats even if another code path calls newGame");
     
     assert.ok(serverSource.includes("/internal/room-chest-deposit")&&serverSource.includes("hokm_deposit_room_chest"),"Node must expose the signed internal chest deposit route");
     assert.ok(serverSource.includes("/internal/bot-ledger")&&serverSource.includes("hokm_apply_bot_ledger_batch")&&engine.includes("applyBotLedger=async")&&engine.includes("internalPost('/internal/bot-ledger'"),"bot ledger writes must be restricted to the signed Node server path");
