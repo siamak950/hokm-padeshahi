@@ -2,7 +2,7 @@ import http from "node:http";
 import {isIP} from "node:net";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {mkdir,readFile,writeFile,rename} from "node:fs/promises";
+import {readFile} from "node:fs/promises";
 import {createHash,randomBytes,pbkdf2Sync,timingSafeEqual,createHmac} from "node:crypto";
 import {WebSocketServer,WebSocket} from "ws";
 import {createClient} from "@supabase/supabase-js";
@@ -78,7 +78,7 @@ return out(404,{error:"not_found"});
 }catch(e){console.error("request_failed",path,String(e));return out(e.status||500,{error:e.status?e.message:"خطای داخلی سرویس"})}}
 async function bootstrap(){if(!INTERNAL){const {data,error}=await db.from("hokm_service_settings").select("value").eq("key","internal_game_key").single();if(error||!/^[a-f0-9]{64}$/i.test(data?.value?.key||""))throw Error("A valid internal_game_key must be configured in Supabase");INTERNAL=data.value.key}if(!/^[a-f0-9]{64}$/i.test(INTERNAL))throw Error("HOKM_INTERNAL_KEY must be 64 hexadecimal characters");const {error}=await db.from("hokm_service_settings").select("key").eq("key","internal_game_key").single();if(error)throw Error("Supabase service connection check failed: "+error.message)}
 const pathnameIndex=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..","index.html");
-const stateFile=path.resolve(process.env.HOKM_STATE_FILE||path.join(path.dirname(fileURLToPath(import.meta.url)),"data","hub_snapshot.json"));
+
 const server=http.createServer((req,res)=>main(req,res).catch(e=>{console.error("request_failed",String(e));if(!res.headersSent)send(res,500,{error:"internal_error"});else res.destroy()}));
 const wss=new WebSocketServer({noServer:true,maxPayload:300000,perMessageDeflate:false});
 const wsPeers=new Map();
@@ -86,15 +86,44 @@ const wsTickets=new Map();
 function wsAdmission(ip){const now=Date.now(),x=wsPeers.get(ip)||{started:now,attempts:0,active:0};if(now-x.started>=60000){x.started=now;x.attempts=0}x.attempts++;if(x.attempts>60||x.active>=20){wsPeers.set(ip,x);return false}x.active++;wsPeers.set(ip,x);return true}
 function wsRelease(ip){const x=wsPeers.get(ip);if(x){x.active=Math.max(0,x.active-1);if(!x.active&&Date.now()-x.started>60000)wsPeers.delete(ip)}}
 setInterval(()=>{const now=Date.now();for(const [ip,x] of wsPeers)if(!x.active&&now-x.started>120000)wsPeers.delete(ip)},60000).unref();
-let engine;
+let engine,runtimeOwner="",runtimeLeaseTimer=null,runtimeLeaseHealthy=false;
 async function initRealtime(){
- let state={};try{state=JSON.parse(await readFile(stateFile,"utf8"))}catch(e){if(e.code!=="ENOENT")throw e}
+ runtimeOwner=rand(32);
+ const {data:lease,error:leaseError}=await db.rpc("hokm_runtime_claim",{p_owner_token:runtimeOwner,p_lease_seconds:30});
+ if(leaseError||!lease?.claimed)throw Error("Another Hokm Node runtime owns the durable state lease");
+ const state=lease.runtimeData||{};
  let writeQueue=Promise.resolve();
- const storage={async get(k){return state[k]},async put(k,v){state[k]=v;const task=writeQueue.catch(()=>{}).then(async()=>{await mkdir(path.dirname(stateFile),{recursive:true});const tmp=stateFile+".tmp";await writeFile(tmp,JSON.stringify(state),"utf8");await rename(tmp,stateFile)});writeQueue=task;return task}};
+ const storage={
+  async get(k){return state[k]},
+  async put(k,v){
+   const task=writeQueue.catch(()=>{}).then(async()=>{
+    const {data,error}=await db.rpc("hokm_runtime_store_put",{p_owner_token:runtimeOwner,p_key:k,p_value:v});
+    if(error)throw Error("durable_runtime_write_failed: "+error.message);
+    if(!data?.saved)throw Error("durable_runtime_lease_lost");
+    state[k]=v;return data;
+   });
+   writeQueue=task;return task;
+  }
+ };
  const runtimeEnv={...process.env,HOKM_INTERNAL_KEY:INTERNAL,HOKM_NODE_API_URL:process.env.HOKM_NODE_API_URL||"http://127.0.0.1:"+PORT};
- engine=makeEngine(runtimeEnv,storage,state.hub_snapshot||{});engine.resume();
+ engine=makeEngine(runtimeEnv,storage,state.hub_snapshot||{});
+ engine.resume();
+ runtimeLeaseHealthy=true;
+ runtimeLeaseTimer=setInterval(async()=>{
+  try{
+   const {data,error}=await db.rpc("hokm_runtime_renew",{p_owner_token:runtimeOwner,p_lease_seconds:30});
+   if(error||data!==true)throw Error(error?.message||"runtime_lease_not_renewed");
+  }catch(e){
+   runtimeLeaseHealthy=false;
+   console.error("runtime_lease_lost; stopping Node runtime",String(e));
+   for(const ws of wss.clients)try{ws.terminate()}catch{}
+   server.close(()=>process.exit(1));
+   setTimeout(()=>process.exit(1),1000);
+  }
+ },8000);
+ runtimeLeaseTimer.unref();
 }
-server.on("upgrade",(req,socket,head)=>{const peerIp=req.socket.remoteAddress||"unknown";if(!wsAdmission(peerIp)){socket.write("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");socket.destroy();return}(async()=>{const u=new URL(req.url,"http://localhost");if(u.pathname!=="/ws"){wsRelease(peerIp);socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");socket.destroy();return}
+server.on("upgrade",(req,socket,head)=>{if(!runtimeLeaseHealthy){socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");socket.destroy();return}const peerIp=req.socket.remoteAddress||"unknown";if(!wsAdmission(peerIp)){socket.write("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");socket.destroy();return}(async()=>{const u=new URL(req.url,"http://localhost");if(u.pathname!=="/ws"){wsRelease(peerIp);socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");socket.destroy();return}
 const wsOrigin=req.headers.origin||"";if(wsOrigin&&!origins.includes("*")&&!origins.includes(wsOrigin)){wsRelease(peerIp);socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");socket.destroy();return}
 const ticket=u.searchParams.get("ticket")||"",ticketData=wsTickets.get(hash(ticket));if(ticketData)wsTickets.delete(hash(ticket));const token=ticketData?.token||"",user=ticketData&&ticketData.expiresAt>Date.now()?await authToken(token):null;if(!user||user.id!==ticketData.userId){wsRelease(peerIp);socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");socket.destroy();return}
 wss.handleUpgrade(req,socket,head,ws=>{const c={id:null,user,token,authCheckedAt:Date.now(),ping:0,sock:{destroyed:false,destroy(){if(this.destroyed)return;this.destroyed=true;try{ws.close(4001,"session replaced")}catch{ws.terminate()}}},deliver(data){if(ws.readyState===WebSocket.OPEN)ws.send(data)}};
@@ -106,5 +135,5 @@ ws.on("message",data=>{try{const now=Date.now();if(now-messageWindow>=10000){mes
 ws.on("close",()=>{clearInterval(heartbeat);clearInterval(sessionGuard);wsRelease(peerIp);c.sock.destroyed=true;engine.close(c)});ws.on("error",()=>{clearInterval(heartbeat);clearInterval(sessionGuard);wsRelease(peerIp);c.sock.destroyed=true;engine.close(c)});});})().catch(e=>{wsRelease(peerIp);console.error("websocket_upgrade_failed",String(e));try{socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n")}catch{}socket.destroy()})});
 bootstrap().then(initRealtime).then(()=>server.listen(PORT,"0.0.0.0",()=>console.log("Hokm Padeshahi Node API and WebSocket listening on "+PORT))).catch(e=>{console.error("startup_failed",String(e));process.exit(1)});
 
-async function shutdown(){try{await engine?.flush()}catch(e){console.error("snapshot_flush_failed",String(e))}for(const ws of wss.clients)try{ws.close(1001,"server shutdown")}catch{}server.close(()=>process.exit(0));setTimeout(()=>process.exit(0),5000).unref()}
+async function shutdown(){clearInterval(runtimeLeaseTimer);try{await engine?.flush()}catch(e){console.error("snapshot_flush_failed",String(e))}for(const ws of wss.clients)try{ws.close(1001,"server shutdown")}catch{}try{if(runtimeOwner)await db.rpc("hokm_runtime_release",{p_owner_token:runtimeOwner})}catch(e){console.error("runtime_lease_release_failed",String(e))}server.close(()=>process.exit(0));setTimeout(()=>process.exit(0),5000).unref()}
 process.once("SIGTERM",shutdown);process.once("SIGINT",shutdown);
