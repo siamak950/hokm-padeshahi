@@ -15,14 +15,14 @@
 window.hkRoom=(()=>{const R=document.getElementById('hkR'),B=document.getElementById('hkB'),$$=s=>R.querySelector(s);const prompt=window.prompt.bind(window);let d,send,pick=['','','',''],sel=[];
 const e=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),btn=(a,t,v='')=>\`<button data-a="\${a}" data-v="\${v}">\${t}</button>\`;
 function draw(){const me=d.me,logo=d.logo?\`<img src="\${e(d.logo)}">\`:'🏰';
-  $$('.hd').innerHTML=\`\${logo}<b>\${e(d.title)} <small>کد \${d.code}</small></b><span>🪙 \${d.chest}</span>\${!me.seated&&d.seats.some(x=>!x)?btn('seat','🪑 ورود به صندلی'):''}\${btn('set',$('#hkS').hidden?'⚙':'💬')}\${btn('out','خروج')}\`;
+  $$('.hd').innerHTML=\`\${logo}<b>\${e(d.title)} <small>کد \${d.code}</small></b><span>🪙 \${d.chest}</span><small>👥 \${d.users.length}/20</small>\${!me.seated&&d.seats.some(x=>!x)?btn('seat','🪑 ورود به صندلی'):''}\${btn('set',$('#hkS').hidden?'⚙':'💬')}\${btn('out','خروج')}\`;
   const can=me.mod&&!d.playing;pick=pick.map(p=>d.users.some(x=>x.pid===p&&x.ready)?p:'');
   $$('#hkT').innerHTML=d.seats.map((n,i)=>{const p=d.users.find(x=>x.pid===pick[i]);return \`<span data-seat="\${i}" style="left:\${[50,84,50,16][i]}%;top:\${[80,50,20,50][i]}%">\${e(n||(p&&p.name)||'＋ خالی')}</span>\`}).join('');
   $$('#hkGo').hidden=!(can&&pick.some(Boolean));if(!can)$$('#hkC').hidden=true;
   $$('[data-a=ready]').textContent=me.ready?'✅ آماده‌ام (لغو)':'اعلام آمادگی';
   $$('#hkN').innerHTML=d.reqs.map(q=>\`<div class="hkc row">🔔 \${e(q.name)}: \${q.kind==='end'?'پایان بازی':'شرط '+q.amount+' سکه'} \${btn('yes','تأیید',q.id)}\${btn('no','رد',q.id)}</div>\`).join('');
   R._d=d;R._send=send;
-  const users=d.users.map(u=>\`<div class="row">\${u.boss?'👑':u.dep?'⭐':'👤'} \${e(u.name)} (\${u.coins}) \${u.ready?'✅':''} \${u.pid!==me.pid&&!String(u.pid).startsWith('bot:')?btn('follow','دنبال‌کردن',u.pid):''}
+  const users=d.users.map(u=>\`<div class="row">\${u.boss?'👑':u.dep?'⭐':'👤'} \${e(u.name)} (\${u.coins}) \${u.ready?'✅':''} \${u.away?'📴':''} \${u.pid!==me.pid&&!String(u.pid).startsWith('bot:')?btn('follow','دنبال‌کردن',u.pid):''}
     \${u.muted?'🔇':''}\${me.mod&&u.pid!==me.pid&&!u.boss&&(me.boss||!u.dep)?(me.boss?btn('rg','🎁',u.pid):'')+btn('rmute',u.muted?'رفع سکوت':'ساکت',u.pid)+btn('rk','اخراج',u.pid)+btn('rban','مسدود',u.pid):''}\${me.boss&&!u.boss?btn('rdep',u.dep?'برکنار':'معاون',u.pid):''}</div>\`).join('');
   const ready=d.users.filter(u=>u.ready);
   const seats=pick.map((p,i)=>\`<label>\${['تیم ۱','تیم ۲','تیم ۱','تیم ۲'][i]}<select data-s="\${i}"><option value="">ربات</option>\${ready.map(u=>\`<option value="\${u.pid}" \${u.pid===p?'selected':''}>\${e(u.name)}</option>\`).join('')}</select></label>\`).join('');
