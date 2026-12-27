@@ -142,7 +142,7 @@ if(path==="/api/admin/user-status"&&req.method==="POST"){const id=clean(input.us
 
 if(path==="/api/league"&&req.method==="GET"){
  if(!u)return out(401,{error:"ورود لازم است"});
- const {data:season,error:se}=await db.from("hokm_league_seasons").select("id,name,status,min_teams,max_teams,hands_per_match,registration_deadline,duration_hours,match_interval_minutes,entry_fee_per_player,prize_pool,auto_start,format,champion_team_id,payout_completed_at,created_at,started_at,completed_at").in("status",["registration","active","completed"]).order("created_at",{ascending:false}).limit(1).maybeSingle();
+ const {data:season,error:se}=await db.from("hokm_league_seasons").select("id,name,status,min_teams,max_teams,hands_per_match,registration_deadline,duration_hours,match_interval_minutes,entry_fee_per_player,prize_pool,auto_start,format,champion_team_id,payout_completed_at,created_at,started_at,ends_at,completed_at").in("status",["registration","active","completed"]).order("created_at",{ascending:false}).limit(1).maybeSingle();
  if(se)return out(500,{error:"دریافت لیگ ناموفق بود"});
  if(!season)return out(200,{season:null,teams:[],fixtures:[]});
  const [{data:teams,error:te},{data:fixtures,error:fe}]=await Promise.all([
