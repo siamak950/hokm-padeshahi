@@ -9,12 +9,15 @@ const TURN=15000,PAUSE=1,BOTFILL=30000;
 const pick=(v,l,d)=>l.includes(+v)?+v:d,int=(v,a,b)=>Math.min(b,Math.max(a,Math.floor(+v)||0));
 let accounts=snapshot.accounts||{},saved=snapshot.saved||{};
 const tables=new Map((snapshot.tables||[]).map(t=>[t.code,t])),where=new Map(),online=new Map(),watching=new Map(),reconnectTimers=new Map();
+let prunedOrphanTestRooms=false;
+for(const [code,T] of tables){const seats=Array.isArray(T.seats)?T.seats:[];const hasHuman=seats.some(s=>s&&!s.bot&&s.id);if(!saved[code]&&!hasHuman&&!T.league){tables.delete(code);prunedOrphanTestRooms=true}}
 for(const T of tables.values()){T.chestLoaded=false;T.chestLoading=false}
  for(const T of tables.values())for(const seat of T.seats||[])if(seat&&!seat.bot&&seat.id){if(where.has(seat.id))throw Error('duplicate_player_seat_in_snapshot');where.set(seat.id,T)}
 for(const T of tables.values()){T.watch=new Set();T.seats.forEach(s=>{if(s&&!s.bot)accounts[s.id] ||= {coins:0,level:1,name:s.name}})}
 let saveTimer=null,durableBusy=0,deferredPersist=false;const ledgerQueues=new Map();
 const DURABLE_TYPES=new Set(['ready','start','vote','chat','pm','coinreq','report','trump','play']);
 const persist=()=>{if(durableBusy){deferredPersist=true;return}if(saveTimer)return;saveTimer=setTimeout(()=>{saveTimer=null;storage.put('hub_snapshot',{accounts,saved,tables:[...tables.values()].map(T=>({...T,watch:undefined,timer:undefined,fill:undefined}))}).catch(()=>{})},120)};
+if(prunedOrphanTestRooms)persist();
 const keep=()=>persist();
 const record=(id,amount,kind,reason,levelDelta=0)=>{
  const eventId=hexBytes(16);
