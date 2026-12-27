@@ -130,6 +130,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     const serverSource=await (await import("node:fs/promises")).readFile(new URL("./server.js",import.meta.url),"utf8");
     assert.equal(page.status,200,`Node page returned HTTP ${page.status}: ${html}; server stderr: ${childError}`);
     assert.match(html,/<html/i);
+    assert.match(html,/t:'giftroom',code:d\.gift,amount:n,actionId:crypto\.randomUUID\(\)\.replace/,"room gifts must receive a client-generated idempotency key before reaching the server");
     assert.match(html,/id="hkR"/,"reference room panel must be included in the Node-hosted page");
     assert.match(html,/window\.hkRoom=/,"reference room controller must load");
     assert.match(html,/window\.hkRoom\.show\(m,out\)/,"lobby messages must be routed to the copied room UI");
