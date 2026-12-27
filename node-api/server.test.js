@@ -152,8 +152,8 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     const wsHandler=serverSource.slice(serverSource.indexOf('ws.on("message",data=>'),serverSource.indexOf('ws.on("close",()=>',serverSource.indexOf('ws.on("message",data=>')));
     assert.ok(engine.includes("storage.submitRoomAction(T.code,c.id,actionId,m.t,m)"),"durable room actions must be inserted into the persistent queue before state mutation");
     assert.ok(engine.includes("sequence:Number(queued.sequence)")&&engine.includes("duplicate:!!queued.duplicate"),"the engine must retain the database sequence and suppress duplicate action IDs");
-    assert.ok(wsHandler.includes("engine.submitAction(c,m)")&&wsHandler.includes("if(queued?.duplicate)return"),"WebSocket messages must pass through durable action ingestion and skip duplicate submissions");
-    assert.ok(wsHandler.includes("__durableRoom:queued.room,__durableSequence:queued.sequence"),"the committed state snapshot must be atomically paired with its exact queued action row");
+    assert.ok(wsHandler.includes("await engine.processMessage(c,m)")&&!wsHandler.includes("engine.submitAction(c,m)"),"WebSocket must not enqueue before the room handler because the handler already persists the action");
+    assert.ok(engine.includes("storage.submitRoomAction?.(T.code,c.id,actionId,m.t,payload)")&&engine.includes("if(accepted?.duplicate)"),"the room handler must persist actions once and reject duplicate action IDs before mutation");
 
     assert.match(engine,/if\(T\.league&&i>=0\)\{T\.seats\[i\]\.away=true;push\(T\)\}/,"disconnected league players must be marked away without releasing their reserved seats");
     assert.match(engine,/if\(seat>=0\)resumed\.seats\[seat\]\.away=false/,"reconnected league players must regain online presence");
