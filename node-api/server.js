@@ -73,17 +73,54 @@ if(path==="/api/admin/user-status"&&req.method==="POST"){const id=clean(input.us
 
 if(path==="/api/league"&&req.method==="GET"){
  if(!u)return out(401,{error:"ورود لازم است"});
- const {data:season,error:se}=await db.from("hokm_league_seasons").select("id,name,status,max_teams,created_at,started_at").in("status",["registration","active"]).order("created_at",{ascending:false}).limit(1).maybeSingle();
+ const {data:season,error:se}=await db.from("hokm_league_seasons").select("id,name,status,min_teams,max_teams,hands_per_match,registration_deadline,duration_hours,match_interval_minutes,entry_fee_per_player,prize_pool,auto_start,format,champion_team_id,payout_completed_at,created_at,started_at,completed_at").in("status",["registration","active"]).order("created_at",{ascending:false}).limit(1).maybeSingle();
  if(se)return out(500,{error:"دریافت لیگ ناموفق بود"});
  if(!season)return out(200,{season:null,teams:[],fixtures:[]});
  const [{data:teams,error:te},{data:fixtures,error:fe}]=await Promise.all([
   db.from("hokm_league_teams").select("id,captain_id,partner_id,team_name,logo_url,played,wins,draws,losses,goals_for,goals_against,points,created_at").eq("season_id",season.id).order("points",{ascending:false}).order("goals_for",{ascending:false}),
-  db.from("hokm_league_fixtures").select("id,round_no,leg,home_team,away_team,team0_id,team1_id,status,room_code,home_score,away_score,scheduled_at,finished_at").eq("season_id",season.id).order("round_no").limit(400)
+  db.from("hokm_league_fixtures").select("id,round_no,leg,home_team,away_team,team0_id,team1_id,status,room_code,home_score,away_score,hands_required,hands_played,team0_hands_won,team1_hands_won,scheduled_at,started_at,finished_at").eq("season_id",season.id).order("round_no").limit(400)
  ]);
  if(te||fe)return out(500,{error:"دریافت جدول لیگ ناموفق بود"});
  const ids=[...new Set((teams||[]).flatMap(t=>[t.captain_id,t.partner_id]))];
  const {data:players}=await db.from("hokm_users").select("id,username,display_name,avatar_url").in("id",ids.length?ids:[""]);
  const myTeam=(teams||[]).find(t=>t.captain_id===u.id||t.partner_id===u.id)||null;return out(200,{season,teams:(teams||[]).map(t=>({...t,players:(players||[]).filter(p=>p.id===t.captain_id||p.id===t.partner_id)})),fixtures:fixtures||[],myTeam,canEditTeam:!!myTeam&&myTeam.captain_id===u.id,isAdmin:u.role==="admin"});
+}
+if(path==="/api/league/admin/config"&&req.method==="POST"){
+ if(!u||u.role!=="admin")return out(403,{error:"تنظیمات لیگ فقط برای مدیر برنامه مجاز است"});
+ const seasonId=clean(input.seasonId,64);
+ const {data:season,error:se}=await db.from("hokm_league_seasons").select("id").eq("status","registration").order("created_at",{ascending:false}).limit(1).maybeSingle();
+ if(se)return out(500,{error:"دریافت فصل لیگ ناموفق بود"});
+ const target=seasonId||season?.id;if(!target)return out(404,{error:"فصل قابل تنظیم پیدا نشد"});
+ const deadline=input.registrationDeadline?new Date(input.registrationDeadline):null;
+ if(deadline&&!Number.isFinite(deadline.getTime()))return out(400,{error:"زمان پایان ثبت‌نام معتبر نیست"});
+ const {data,error}=await db.rpc("hokm_league_admin_config",{p_season:target,p_name:clean(input.name,60)||null,p_min_teams:Number(input.minTeams),p_max_teams:Number(input.maxTeams),p_hands:Number(input.handsPerMatch),p_deadline:deadline?deadline.toISOString():null,p_duration_hours:Number(input.durationHours),p_match_interval:Number(input.matchIntervalMinutes),p_entry_fee:Number(input.entryFeePerPlayer),p_format:input.format==="single_round_robin"?"single_round_robin":"double_round_robin",p_auto_start:input.autoStart!==false});
+ return error?out(400,{error:error.message.includes("LEAGUE_NOT_CONFIGURABLE")?"تنظیمات فقط پیش از شروع لیگ قابل تغییر است":"مقادیر تنظیمات لیگ معتبر نیست"}):out(200,{ok:true,season:data});
+}
+if(path==="/api/league/admin/new"&&req.method==="POST"){
+ if(!u||u.role!=="admin")return out(403,{error:"ساخت فصل لیگ فقط برای مدیر برنامه مجاز است"});
+ const name=clean(input.name||"لیگ حکم",60);
+ const {data,error}=await db.from("hokm_league_seasons").insert({name,min_teams:Math.max(2,Math.min(64,Number(input.minTeams)||2)),max_teams:Math.max(2,Math.min(64,Number(input.maxTeams)||20)),hands_per_match:3,entry_fee_per_player:0,auto_start:true,format:"double_round_robin"}).select("id,name,status,min_teams,max_teams,hands_per_match,entry_fee_per_player,prize_pool,auto_start,format").single();
+ return error?out(409,{error:"فصل جدید ساخته نشد؛ ممکن است فصل دیگری در حال ثبت‌نام یا اجرا باشد"}):out(201,{ok:true,season:data});
+}
+if(path==="/api/league/chat"&&["GET","POST"].includes(req.method)){
+ if(!u)return out(401,{error:"ورود لازم است"});
+ const {data:season,error:se}=await db.from("hokm_league_seasons").select("id").in("status",["registration","active"]).order("created_at",{ascending:false}).limit(1).maybeSingle();
+ if(se)return out(500,{error:"دریافت فصل لیگ ناموفق بود"});
+ if(!season)return out(404,{error:"لیگ فعالی وجود ندارد"});
+ const {data:membership,error:me}=await db.from("hokm_league_teams").select("id").eq("season_id",season.id).or("captain_id.eq."+u.id+",partner_id.eq."+u.id).maybeSingle();
+ if(me)return out(500,{error:"بررسی عضویت لیگ ناموفق بود"});
+ if(!membership)return out(403,{error:"برای استفاده از گفت‌وگوی لیگ باید عضو یکی از تیم‌ها باشید"});
+ if(req.method==="POST"){
+  const message=clean(input.message,500);if(!message)return out(400,{error:"پیام خالی است"});
+  const {data,error}=await db.from("hokm_league_chat_messages").insert({season_id:season.id,user_id:u.id,message}).select("id,user_id,message,created_at").single();
+  return error?out(400,{error:"ارسال پیام لیگ ناموفق بود"}):out(201,{ok:true,message:{...data,display_name:u.display_name||u.username}});
+ }
+ const {data:messages,error}=await db.from("hokm_league_chat_messages").select("id,user_id,message,created_at").eq("season_id",season.id).order("id",{ascending:false}).limit(100);
+ if(error)return out(500,{error:"دریافت گفت‌وگوی لیگ ناموفق بود"});
+ const ids=[...new Set((messages||[]).map(x=>x.user_id))];
+ const {data:users}=await db.from("hokm_users").select("id,username,display_name,avatar_url").in("id",ids.length?ids:[""]);
+ const byId=new Map((users||[]).map(x=>[x.id,x]));
+ return out(200,{messages:(messages||[]).reverse().map(x=>({...x,display_name:byId.get(x.user_id)?.display_name||byId.get(x.user_id)?.username||"بازیکن"}))});
 }
 if(path==="/api/league/followers"&&req.method==="GET"){
  if(!u)return out(401,{error:"ورود لازم است"});
@@ -129,7 +166,7 @@ if(path==="/api/league/start"&&req.method==="POST"){
  const {data:season}=await db.from("hokm_league_seasons").select("id").eq("status","registration").maybeSingle();
  if(!season)return out(400,{error:"فصل آماده شروع نیست"});
  const {data,error}=await db.rpc("hokm_league_start",{p_season:season.id});
- return error?out(400,{error:error.message.includes("LEAGUE_NEEDS_20_TEAMS")?"برای شروع باید ۲۰ تیم ثبت‌نام کرده باشند":"شروع لیگ ناموفق بود"}):out(200,{ok:true,...data});
+ return error?out(400,{error:error.message.includes("LEAGUE_NEEDS_MORE_TEAMS")?"تعداد تیم‌های آماده برای شروع لیگ کافی نیست":error.message.includes("LEAGUE_EXCEEDS_MAX_TEAMS")?"تعداد تیم‌ها از ظرفیت تعیین‌شده بیشتر است":"شروع لیگ ناموفق بود"}):out(200,{ok:true,...data});
 }
 if(path==="/api/leaderboard"&&req.method==="GET"){if(!u)return out(401,{error:"ورود لازم است"});const {data,error}=await db.rpc("hokm_get_leaderboard",{p_limit:50});return error?out(500,{error:"دریافت جدول رتبه‌بندی ناموفق بود"}):out(200,{entries:data||[]})}
 if(path==="/api/rooms"&&req.method==="GET"){if(!u)return out(401,{error:"ورود لازم است"});const {data:r,error}=await db.from("hokm_rooms").select("code,title,rules,is_open,is_private,state,updated_at,owner_id").eq("is_open",true).eq("is_private",false).order("updated_at",{ascending:false}).limit(50);if(error)return out(500,{error:"دریافت اتاق‌ها ناموفق بود"});const codes=(r||[]).map(x=>x.code),{data:m}=await db.from("hokm_room_members").select("room_code,member_type,seat").in("room_code",codes.length?codes:[""]);return out(200,{rooms:(r||[]).map(x=>({...x,players:(m||[]).filter(y=>y.room_code===x.code&&y.member_type==="player").length,spectators:(m||[]).filter(y=>y.room_code===x.code&&y.member_type==="spectator").length}))})}
@@ -149,7 +186,7 @@ const wsTickets=new Map();
 function wsAdmission(ip){const now=Date.now(),x=wsPeers.get(ip)||{started:now,attempts:0,active:0};if(now-x.started>=60000){x.started=now;x.attempts=0}x.attempts++;if(x.attempts>60||x.active>=20){wsPeers.set(ip,x);return false}x.active++;wsPeers.set(ip,x);return true}
 function wsRelease(ip){const x=wsPeers.get(ip);if(x){x.active=Math.max(0,x.active-1);if(!x.active&&Date.now()-x.started>60000)wsPeers.delete(ip)}}
 setInterval(()=>{const now=Date.now();for(const [ip,x] of wsPeers)if(!x.active&&now-x.started>120000)wsPeers.delete(ip)},60000).unref();
-let engine,runtimeOwner="",runtimeLeaseTimer=null,runtimeLeaseHealthy=false,runtimeLeaseExpiresAt=0;
+let engine,runtimeOwner="",runtimeLeaseTimer=null,runtimeLeaseHealthy=false,runtimeLeaseExpiresAt=0,leagueTimer=null;
 async function initRealtime(){
  runtimeOwner=rand(32);
  const {data:lease,error:leaseError}=await db.rpc("hokm_runtime_takeover",{p_owner_token:runtimeOwner,p_lease_seconds:30});
@@ -249,6 +286,8 @@ async function initRealtime(){
  for(let attempt=0;recovery.remaining>0&&attempt<12;attempt++){await new Promise(resolve=>setTimeout(resolve,5000));recovery=await engine.recoverPending(1000)}
  if(recovery.remaining>0)throw Error("pending_room_actions_remain_unrecovered");
  engine.resume();
+ const runLeagueScheduler=async()=>{try{const {error}=await db.rpc("hokm_league_start_due");if(error)console.error("league_scheduler_failed",String(error.message||error))}catch(e){console.error("league_scheduler_failed",String(e))}};
+ await runLeagueScheduler();leagueTimer=setInterval(runLeagueScheduler,30000);leagueTimer.unref?.();
  const recoveryTimer=setInterval(recover,5000);recoveryTimer.unref();
 
 }
@@ -264,5 +303,5 @@ ws.on("message",data=>{try{if(!runtimeLeaseHealthy||Date.now()>=runtimeLeaseExpi
 ws.on("close",()=>{clearInterval(heartbeat);clearInterval(sessionGuard);wsRelease(peerIp);c.sock.destroyed=true;engine.close(c)});ws.on("error",()=>{clearInterval(heartbeat);clearInterval(sessionGuard);wsRelease(peerIp);c.sock.destroyed=true;engine.close(c)});});})().catch(e=>{wsRelease(peerIp);console.error("websocket_upgrade_failed",String(e));try{socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n")}catch{}socket.destroy()})});
 bootstrap().then(initRealtime).then(()=>server.listen(PORT,"0.0.0.0",()=>console.log("Hokm Padeshahi Node API and WebSocket listening on "+PORT))).catch(e=>{console.error("startup_failed",String(e));process.exit(1)});
 
-async function shutdown(){clearInterval(runtimeLeaseTimer);try{await engine?.flush()}catch(e){console.error("snapshot_flush_failed",String(e))}for(const ws of wss.clients)try{ws.close(1001,"server shutdown")}catch{}try{if(runtimeOwner)await db.rpc("hokm_runtime_release",{p_owner_token:runtimeOwner})}catch(e){console.error("runtime_lease_release_failed",String(e))}server.close(()=>process.exit(0));setTimeout(()=>process.exit(0),5000).unref()}
+async function shutdown(){clearInterval(runtimeLeaseTimer);clearInterval(leagueTimer);try{await engine?.flush()}catch(e){console.error("snapshot_flush_failed",String(e))}for(const ws of wss.clients)try{ws.close(1001,"server shutdown")}catch{}try{if(runtimeOwner)await db.rpc("hokm_runtime_release",{p_owner_token:runtimeOwner})}catch(e){console.error("runtime_lease_release_failed",String(e))}server.close(()=>process.exit(0));setTimeout(()=>process.exit(0),5000).unref()}
 process.once("SIGTERM",shutdown);process.once("SIGINT",shutdown);
