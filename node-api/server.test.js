@@ -159,6 +159,12 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(settlementRecovery.includes("G.botPayoutBatch=")&&settlementRecovery.indexOf("await storage.put('hub_snapshot'")<settlementRecovery.indexOf("await applyBotLedger(G.botPayoutBatch||[])"),"bot prize event IDs must be persisted before bot payout execution");
     const refundRecovery=engine.slice(engine.indexOf("async function destroy(T)"),engine.indexOf("async function destroy(T)")+5000);
     assert.ok(refundRecovery.includes("G.refundInfo={")&&refundRecovery.indexOf("await storage.put('hub_snapshot'")<refundRecovery.indexOf("const paid=await applyRefunds(G.refundInfo.events)"),"refund event IDs must be persisted before refund execution");
+    const matchRecovery=engine.slice(engine.indexOf("const recordMatch=async(T,G,team,kot)=>"),engine.indexOf("const finishLeagueFixtureHand="));
+    assert.ok(matchRecovery.includes("if(G.matchRecorded&&G.matchRecordResult)return G.matchRecordResult"),"a completed match record must be returned without submitting a second result");
+    assert.ok(matchRecovery.includes("G.matchEvent ||=")&&matchRecovery.indexOf("await storage.put('hub_snapshot'")<matchRecovery.indexOf("INTERNAL_API + '/internal/match-record'"),"the stable match ID and full result payload must be persisted before submitting a result");
+    assert.ok(matchRecovery.includes("JSON.stringify({...G.matchEvent,ts:Date.now()})"),"match retries must preserve the same event payload and only refresh the signed request timestamp");
+    assert.ok(serverSource.includes('db.rpc("hokm_record_match",{p_match_id:input.matchId')&&serverSource.includes('db.rpc("hokm_league_record_result",{p_match_id:input.matchId'),"match and league results must be committed through database RPCs using the same match ID");
+    assert.ok(serverSource.includes('if(league.error)return out(409,{error:"league_result_rejected"})'),"a failed league result transaction must remain retryable instead of being marked complete");
     assert.match(html,/s\.champion_team_id/,"completed league must identify its champion in the standings");
     assert.match(html,/payout_completed_at/,"completed league must show the persisted prize payout status");
     assert.match(html,/goals_against/,"league standings must apply the official goal-difference tie-break");
