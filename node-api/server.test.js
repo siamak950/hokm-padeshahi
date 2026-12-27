@@ -129,6 +129,10 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(html,/window\.hkRoom=/,"reference room controller must load");
     assert.match(html,/window\.hkRoom\.show\(m,out\)/,"lobby messages must be routed to the copied room UI");
     assert.match(html,/hkLeaderboardPanel/);
+    assert.match(html,/id="hkLeagueButton"/,"the league entry point must be present in the Node-hosted page");
+    assert.match(html,/id="hkLeaguePanel"/,"the dedicated league panel must be injected");
+    assert.match(html,/گفت‌وگوی اختصاصی لیگ/,"league chat must be visibly separated from room chat");
+
     assert.match(html,/api\/leaderboard/);
     assert.match(html,/Authorization:\x27Bearer \x27\+token/);
     assert.doesNotMatch(html,/workers\.dev|window\.hkSrv=\(\)=>\{/);
@@ -157,6 +161,9 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(engine.includes("syncRoomChest(T)"),"room chest balance must be restored from Supabase on lobby load");
     assert.ok(serverSource.includes('select("id,room_code,user_id,action_id,action_type,payload")'),"pending action replay must load the stable action id");
     assert.ok(serverSource.includes("hokm_runtime_commit_room_action")&&serverSource.includes("hokm_claim_room_engine"),"durable action commits must require an owned room lease");
+    assert.ok(serverSource.includes("/api/league/admin/config")&&serverSource.includes("/api/league/chat"),"league settings and isolated chat must use authenticated Node API routes");
+    assert.ok(serverSource.includes("hokm_league_start_due")&&serverSource.includes("league_scheduler_failed"),"the Node runtime must poll the automatic league scheduler");
+
     assert.ok(engine.includes("processMessage=async")&&engine.includes("beginDurableAction()"),"live game actions must use the durable processing guard");
     assert.ok(engine.includes("c.durableActionRejected?{status:'rejected',reason:'handler_returned_error'}:{status:'applied'}"),"handler errors must be durably recorded as rejected actions");
     assert.ok(engine.includes("skipped_transient_replay"),"transient chat and notifications must not be broadcast twice after restart");
