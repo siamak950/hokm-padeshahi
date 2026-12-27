@@ -390,3 +390,73 @@ test("room membership and chat stay isolated between rooms", async () => {
   assert.ok(!latestLobby.users.some(u => u.pid === "guestA"), "leaving player must be removed from room membership");
   await engine.flush?.();
 });
+
+
+test("four independent league players receive database seats and start one league hand", async () => {
+  const playerIds = ["league-p1", "league-p2", "league-p3", "league-p4"];
+  const databaseSeats = new Map(playerIds.map((id, i) => [id, [0, 2, 1, 3][i]]));
+  const joined = [];
+  const started = [];
+  const snapshots = [];
+  let actionSequence = 0;
+  const storage = {
+    put: async (_key, value) => { snapshots.push(structuredClone(value)); },
+    ensureRoom: async () => {},
+    roomJoin: async (code, userId, memberType, preferredSeat) => {
+      assert.equal(memberType, "player");
+      assert.ok(playerIds.includes(userId), "only fixture roster members may join");
+      const seat = databaseSeats.get(userId);
+      joined.push({ code, userId, seat, preferredSeat });
+      return { ok: true, seat, memberType };
+    },
+    roomLeave: async () => {},
+    markLeagueFixtureStarted: async code => {
+      started.push(code);
+      assert.equal(joined.length, 4, "fixture can start only after all four members joined");
+      assert.equal(new Set(joined.map(x => x.userId)).size, 4);
+      assert.equal(new Set(joined.map(x => x.seat)).size, 4);
+      return { ok: true };
+    },
+    submitRoomAction: async () => ({ sequence: ++actionSequence, duplicate: false }),
+    claimRoomEngine: async () => ({ claimed: true }),
+    commitRoomAction: async () => ({ committed: true }),
+  };
+  const accounts = Object.fromEntries(playerIds.map((id, i) => [id, {
+    coins: 1000, level: 1, name: "لیگ " + (i + 1),
+  }]));
+  const engine = makeEngine(
+    { HOKM_NODE_API_URL: "http://127.0.0.1:1", HOKM_INTERNAL_KEY: "test-key" },
+    storage,
+    { accounts, saved: {}, tables: [] },
+  );
+  const clients = playerIds.map((id, i) => {
+    const messages = [];
+    return {
+      user: { id, username: id, display_name: "لیگ " + (i + 1), balance: 1000, level: 1 },
+      authCheckedAt: Date.now(),
+      sock: { destroyed: false, destroy() { this.destroyed = true; } },
+      deliver: raw => messages.push(JSON.parse(raw)),
+      messages,
+    };
+  });
+  const roomCode = "LG4P2026";
+  try {
+    await engine.createLeagueRoom(roomCode, playerIds[0], "آزمون لیگ چهار نفره", playerIds, "fixture-test-4p");
+    for (const client of clients) await engine.handle(client, { t: "hello" });
+    for (const client of clients) await engine.handle(client, { t: "join", code: roomCode, name: client.user.display_name });
+    assert.equal(joined.length, 4, "all four authenticated clients must be registered");
+    assert.deepEqual(joined.map(x => x.seat).sort(), [0, 1, 2, 3]);
+    for (const client of clients) await engine.processMessage(client, { t: "ready" });
+    for (let i = 0; i < 40 && started.length === 0; i++) await new Promise(resolve => setTimeout(resolve, 25));
+    assert.deepEqual(started, [roomCode], "the league fixture must be marked started exactly once");
+    const last = snapshots.at(-1);
+    const table = last?.tables?.find(x => x.code === roomCode);
+    assert.ok(table, "league room snapshot must be durable");
+    assert.deepEqual(table.seats.map(x => x?.id), ["league-p1", "league-p3", "league-p2", "league-p4"]);
+    assert.equal(table.fee, 0, "league matches must not charge a room entry fee");
+    assert.ok(table.G, "the first hand must be initialized after all four players are ready");
+  } finally {
+    await engine.closeLeagueRoom(roomCode);
+    await engine.flush?.();
+  }
+});
