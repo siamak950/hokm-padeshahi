@@ -155,6 +155,24 @@ async function initRealtime(){
  const {data:lease,error:leaseError}=await db.rpc("hokm_runtime_takeover",{p_owner_token:runtimeOwner,p_lease_seconds:30});
  if(leaseError||!lease?.claimed)throw Error("Another Hokm Node runtime owns the durable state lease");
  const state=lease.runtimeData||{};
+ runtimeLeaseHealthy=true;runtimeLeaseExpiresAt=Date.now()+30000;
+ let runtimeRenewing=false;
+ runtimeLeaseTimer=setInterval(async()=>{
+  if(runtimeRenewing)return;
+  runtimeRenewing=true;
+  try{
+   const {data,error}=await db.rpc("hokm_runtime_renew",{p_owner_token:runtimeOwner,p_lease_seconds:30});
+   if(error||data!==true)throw Error(error?.message||"runtime_lease_not_renewed");
+   runtimeLeaseExpiresAt=Date.now()+30000;
+  }catch(e){
+   runtimeLeaseHealthy=false;
+   console.error("runtime_lease_lost; stopping Node runtime",String(e));
+   for(const ws of wss.clients)try{ws.terminate()}catch{}
+   server.close(()=>process.exit(1));
+   setTimeout(()=>process.exit(1),1000);
+  }finally{runtimeRenewing=false}
+ },8000);
+ runtimeLeaseTimer.unref();
  let writeQueue=Promise.resolve();
  const storage={
   async get(k){return state[k]},
@@ -226,27 +244,13 @@ async function initRealtime(){
  };
  const runtimeEnv={...process.env,HOKM_INTERNAL_KEY:INTERNAL,HOKM_NODE_API_URL:process.env.HOKM_NODE_API_URL||"http://127.0.0.1:"+PORT};
  engine=makeEngine(runtimeEnv,storage,state.hub_snapshot||{});
- runtimeLeaseHealthy=true;runtimeLeaseExpiresAt=Date.now()+30000;
  const recover=async()=>{if(!runtimeLeaseHealthy)return;const task=gameMessageQueue.catch(()=>{}).then(()=>engine.recoverPending(1000));gameMessageQueue=task.catch(e=>{runtimeLeaseHealthy=false;console.error("pending_room_recovery_failed; stopping runtime to prevent divergent state",String(e));for(const peer of wss.clients)try{peer.terminate()}catch{}server.close(()=>process.exit(1));setTimeout(()=>process.exit(1),1000)});await gameMessageQueue};
  let recovery=await engine.recoverPending(1000);
  for(let attempt=0;recovery.remaining>0&&attempt<12;attempt++){await new Promise(resolve=>setTimeout(resolve,5000));recovery=await engine.recoverPending(1000)}
  if(recovery.remaining>0)throw Error("pending_room_actions_remain_unrecovered");
  engine.resume();
  const recoveryTimer=setInterval(recover,5000);recoveryTimer.unref();
- runtimeLeaseTimer=setInterval(async()=>{
-  try{
-   const {data,error}=await db.rpc("hokm_runtime_renew",{p_owner_token:runtimeOwner,p_lease_seconds:30});
-   if(error||data!==true)throw Error(error?.message||"runtime_lease_not_renewed");
-   runtimeLeaseExpiresAt=Date.now()+30000;
-  }catch(e){
-   runtimeLeaseHealthy=false;
-   console.error("runtime_lease_lost; stopping Node runtime",String(e));
-   for(const ws of wss.clients)try{ws.terminate()}catch{}
-   server.close(()=>process.exit(1));
-   setTimeout(()=>process.exit(1),1000);
-  }
- },8000);
- runtimeLeaseTimer.unref();
+
 }
 server.on("upgrade",(req,socket,head)=>{if(!runtimeLeaseHealthy||Date.now()>=runtimeLeaseExpiresAt){socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");socket.destroy();return}const peerIp=req.socket.remoteAddress||"unknown";if(!wsAdmission(peerIp)){socket.write("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");socket.destroy();return}(async()=>{const u=new URL(req.url,"http://localhost");if(u.pathname!=="/ws"){wsRelease(peerIp);socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");socket.destroy();return}
 const wsOrigin=req.headers.origin||"";if(wsOrigin&&!origins.includes("*")&&!origins.includes(wsOrigin)){wsRelease(peerIp);socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");socket.destroy();return}
