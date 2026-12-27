@@ -31,6 +31,7 @@
   if(!s){content.innerHTML='<div class="notice">فعلاً فصلی برای لیگ ثبت نشده است.</div>'+(data.isAdmin?'<button class="primary" data-action="new-season">ساخت فصل جدید</button>':'');return}
   const played=fixtures.filter(f=>f.status==='finished').length,upcoming=fixtures.filter(f=>f.status!=='finished').length;
   let html='<div class="stats"><div class="stat"><b>'+esc(status(s.status))+'</b><span>وضعیت لیگ</span></div><div class="stat"><b>'+teams.length+'/'+s.max_teams+'</b><span>تیم‌های ثبت‌شده</span></div><div class="stat"><b>'+played+'</b><span>مسابقات پایان‌یافته</span></div><div class="stat"><b>🪙 '+Number(s.prize_pool||0).toLocaleString('fa-IR')+'</b><span>صندوق جایزه</span></div></div>';
+  html+='<div class="notice">مدت لیگ: '+Number(s.duration_hours||168).toLocaleString('fa-IR')+' ساعت'+(s.ends_at?' · پایان: '+new Date(s.ends_at).toLocaleString('fa-IR'):'')+' · هر مسابقه '+Number(s.hands_per_match||3).toLocaleString('fa-IR')+' دست</div>';
   html+='<div class="grid"><section class="card"><h3>🥇 جدول رده‌بندی <span class="pill">'+esc(s.format==='single_round_robin'?'تک‌دور':'رفت و برگشت')+'</span></h3>';
   if(!teams.length)html+='<div class="empty">هنوز تیمی ثبت‌نام نکرده است.</div>';
   else{html+='<table class="table"><thead><tr><th>تیم</th><th>بازی</th><th>برد</th><th>باخت</th><th>امتیاز</th></tr></thead><tbody>';
