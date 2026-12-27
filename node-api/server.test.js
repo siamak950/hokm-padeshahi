@@ -19,6 +19,14 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     req.on("end",()=>{
       const call={url:req.url,body:body?JSON.parse(body):{}};
       if(req.url?.includes("/rpc/"))rpcCalls.push(call);
+      if(req.url?.startsWith("/rest/v1/hokm_room_actions")&&req.method==="GET"){
+        res.writeHead(200,{"content-type":"application/json"});
+        return res.end(JSON.stringify([]));
+      }
+      if(req.url?.endsWith("/rpc/hokm_claim_room_engine")){
+        res.writeHead(200,{"content-type":"application/json"});
+        return res.end(JSON.stringify({claimed:true,version:0}));
+      }
       if(req.url?.endsWith("/rpc/hokm_runtime_commit_room_action")){
         res.writeHead(200,{"content-type":"application/json"});
         return res.end(JSON.stringify({committed:true,duplicate:false,version:1,revision:1}));
