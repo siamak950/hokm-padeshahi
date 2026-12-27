@@ -172,6 +172,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(serverSource.includes("hokm_runtime_commit_room_action")&&serverSource.includes("hokm_claim_room_engine"),"durable action commits must require an owned room lease");
     assert.ok(serverSource.includes("/api/league/admin/config")&&serverSource.includes("/api/league/chat"),"league settings and isolated chat must use authenticated Node API routes");
     assert.ok(serverSource.includes("/api/profile")&&serverSource.includes("/api/follow")&&serverSource.includes("/api/invite"),"profiles, follows and room invitations must use authenticated Node API routes");
+    assert.ok(serverSource.includes("engine.inviteToRoom")&&engine.includes("inviteExpiry")&&engine.includes("revokeRoomInvite"),"private room invitations must grant temporary access and expire");
     assert.ok(serverSource.includes("hokm_league_start_due")&&serverSource.includes("league_scheduler_failed"),"the Node runtime must poll the automatic league scheduler");
     assert.ok(serverSource.includes("engine.createLeagueRoom")&&serverSource.includes("leagueResult"),"league fixtures must create live rooms and return per-game progress to the engine");
     assert.ok(serverSource.includes("entry_fee_per_team")&&!serverSource.includes("entry_fee_per_player"),"league entry fee must be charged once per team");
