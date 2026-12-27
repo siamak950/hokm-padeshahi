@@ -6,6 +6,8 @@ on:
       - "node-api/**"
       - "backend/**"
       - "index.html"
+      - "Dockerfile"
+      - "railway.json"
       - ".github/workflows/node-api-check.yml"
   pull_request:
     paths:
