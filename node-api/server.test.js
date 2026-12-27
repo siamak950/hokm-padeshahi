@@ -200,6 +200,10 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(html.includes("e.code===4001"),"client must stop retrying when the session is revoked");
     const roomReference=await (await import('node:fs/promises')).readFile(new URL('../backend/room-reference.html',import.meta.url),'utf8');
     assert.ok(engine.includes("room_timer_failed")&&engine.includes("runRoomSerial(T,fn).catch(e=>")&&engine.includes("room_timer_recovery_failed"),"room timers must catch async failures and safely recover the affected room");
+    assert.ok(engine.includes("G.hands[i].includes(m.card)")&&engine.includes("legal(G.hands[i],G.trick).includes(m.card)")&&engine.includes("G?.phase==='play'"),"card actions must be in the active play phase and the card must belong to the authenticated player's hand");
+    assert.ok(engine.includes("Number.isInteger(i)&&i>=0&&i<4&&T.seats[i]?.id===c.id"),"card actions must be rejected when the authenticated player has no valid seat");
+    assert.ok(engine.includes("const resumed=where.get(c.id)")&&engine.includes("online.set(c.id,c)")&&engine.includes("clearReconnect(c.id)"),"reconnect must restore the existing seat without creating a second membership");
+    assert.ok(engine.includes("online.get(c.id)!==c"),"a stale socket close must not evict a newer reconnect session");
     assert.ok(engine.includes("snapshot_persist_failed; retrying")&&engine.includes("persistFailures")&&engine.includes("persistWrite"),"transient snapshot storage failures must be logged and retried instead of silently discarded");
     assert.ok(engine.includes("spectator:true")&&engine.includes("seat:-1,name:c.name,text")&&engine.includes("length+watchers(W).size>=20"),"room chat must isolate spectators and enforce a twenty-member capacity");
     assert.ok(serverSource.includes("p_preferred_seat")&&engine.includes("membership?.seat"),"room joins must honor database-assigned team seats");
