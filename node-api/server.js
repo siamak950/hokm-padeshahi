@@ -332,11 +332,6 @@ async function initRealtime(){
    const {error}=await db.rpc("hokm_room_leave",{p_room_code:code,p_user_id:userId});
    if(error)throw Error("room_membership_leave_failed: "+error.message);
   },
-  async applyBotLedger(events){
-   const {data,error}=await db.rpc("hokm_apply_bot_ledger_batch",{p_events:events});
-   if(error||!data?.ok)throw Error("bot_ledger_write_failed: "+(error?.message||"ledger_rejected"));
-   return data;
-  },
   async setRoomOpen(code,isOpen){
    const {error}=await db.from("hokm_rooms").update({is_open:isOpen}).eq("code",code);
    if(error)throw Error("room_open_state_update_failed: "+error.message);
