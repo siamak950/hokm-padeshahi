@@ -9,9 +9,9 @@ for (let i = 0; i < scripts.length; i++) {
   const source = scripts[i][1];
   if (!source.trim()) continue;
   try {
-    new vm.Script(source, { filename: \`index.html:inline-script-\${i + 1}\` });
+    new vm.Script(source, { filename: "index.html:inline-script-" + (i + 1) });
   } catch (error) {
-    throw new Error(\`Inline script \${i + 1} failed syntax validation: \${error.message}\`);
+    throw new Error("Inline script " + (i + 1) + " failed syntax validation: " + error.message);
   }
 }
-console.log(\`Validated \${scripts.length} inline script blocks.\`);
+console.log("Validated " + scripts.length + " inline script blocks.");
