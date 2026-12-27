@@ -137,7 +137,7 @@ async function initRealtime(){
    return data;
   },
   async listPendingRoomActions(limit=1000){
-   const {data,error}=await db.from("hokm_room_actions").select("id,room_code,user_id,action_type,payload")
+   const {data,error}=await db.from("hokm_room_actions").select("id,room_code,user_id,action_id,action_type,payload")
     .is("processed_at",null).order("id",{ascending:true}).limit(Math.min(1000,Math.max(1,limit)));
    if(error)throw Error("pending_room_actions_read_failed: "+error.message);
    return data||[];
