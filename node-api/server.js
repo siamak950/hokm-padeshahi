@@ -142,7 +142,7 @@ if(path==="/api/admin/user-status"&&req.method==="POST"){const id=clean(input.us
 
 if(path==="/api/league"&&req.method==="GET"){
  if(!u)return out(401,{error:"ورود لازم است"});
- const {data:season,error:se}=await db.from("hokm_league_seasons").select("id,name,status,min_teams,max_teams,hands_per_match,registration_deadline,duration_hours,match_interval_minutes,entry_fee_per_player,prize_pool,auto_start,format,champion_team_id,payout_completed_at,created_at,started_at,ends_at,completed_at").in("status",["registration","active","completed"]).order("created_at",{ascending:false}).limit(1).maybeSingle();
+ const {data:season,error:se}=await db.from("hokm_league_seasons").select("id,name,status,min_teams,max_teams,hands_per_match,registration_deadline,duration_hours,match_interval_minutes,entry_fee_per_team,prize_pool,auto_start,format,champion_team_id,payout_completed_at,created_at,started_at,ends_at,completed_at").in("status",["registration","active","completed"]).order("created_at",{ascending:false}).limit(1).maybeSingle();
  if(se)return out(500,{error:"دریافت لیگ ناموفق بود"});
  if(!season)return out(200,{season:null,teams:[],fixtures:[],isAdmin:u.role==="admin"});
  const [{data:teams,error:te},{data:fixtures,error:fe}]=await Promise.all([
@@ -162,7 +162,7 @@ if(path==="/api/league/admin/config"&&req.method==="POST"){
  const target=seasonId||season?.id;if(!target)return out(404,{error:"فصل قابل تنظیم پیدا نشد"});
  const deadline=input.registrationDeadline?new Date(input.registrationDeadline):null;
  if(deadline&&!Number.isFinite(deadline.getTime()))return out(400,{error:"زمان پایان ثبت‌نام معتبر نیست"});
- const {data,error}=await db.rpc("hokm_league_admin_config",{p_season:target,p_name:clean(input.name,60)||null,p_min_teams:Number(input.minTeams),p_max_teams:Number(input.maxTeams),p_hands:Number(input.handsPerMatch),p_deadline:deadline?deadline.toISOString():null,p_duration_hours:Number(input.durationHours),p_match_interval:Number(input.matchIntervalMinutes),p_entry_fee:Number(input.entryFeePerPlayer),p_format:input.format==="single_round_robin"?"single_round_robin":"double_round_robin",p_auto_start:input.autoStart!==false});
+ const {data,error}=await db.rpc("hokm_league_admin_config",{p_season:target,p_name:clean(input.name,60)||null,p_min_teams:Number(input.minTeams),p_max_teams:Number(input.maxTeams),p_hands:Number(input.handsPerMatch),p_deadline:deadline?deadline.toISOString():null,p_duration_hours:Number(input.durationHours),p_match_interval:Number(input.matchIntervalMinutes),p_entry_fee:Number(input.entryFeePerTeam),p_format:input.format==="single_round_robin"?"single_round_robin":"double_round_robin",p_auto_start:input.autoStart!==false});
  return error?out(400,{error:error.message.includes("LEAGUE_NOT_CONFIGURABLE")?"تنظیمات فقط پیش از شروع لیگ قابل تغییر است":"مقادیر تنظیمات لیگ معتبر نیست"}):out(200,{ok:true,season:data});
 }
 if(path==="/api/league/admin/new"&&req.method==="POST"){
@@ -170,7 +170,7 @@ if(path==="/api/league/admin/new"&&req.method==="POST"){
  const name=clean(input.name||"لیگ حکم",60);
  const minTeams=Math.max(2,Math.min(64,Number(input.minTeams)||2));
  const maxTeams=Math.max(minTeams,Math.min(64,Number(input.maxTeams)||20));
- const {data,error}=await db.from("hokm_league_seasons").insert({name,min_teams:minTeams,max_teams:maxTeams,hands_per_match:3,entry_fee_per_player:0,auto_start:true,format:"double_round_robin"}).select("id,name,status,min_teams,max_teams,hands_per_match,entry_fee_per_player,prize_pool,auto_start,format").single();
+ const {data,error}=await db.from("hokm_league_seasons").insert({name,min_teams:minTeams,max_teams:maxTeams,hands_per_match:3,entry_fee_per_team:0,auto_start:true,format:"double_round_robin"}).select("id,name,status,min_teams,max_teams,hands_per_match,entry_fee_per_team,prize_pool,auto_start,format").single();
  return error?out(409,{error:"فصل جدید ساخته نشد؛ ممکن است فصل دیگری در حال ثبت‌نام یا اجرا باشد"}):out(201,{ok:true,season:data});
 }
 if(path==="/api/league/chat"&&["GET","POST"].includes(req.method)){
