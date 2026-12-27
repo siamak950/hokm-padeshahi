@@ -324,7 +324,6 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
 });
 
 test("room membership and chat stay isolated between rooms", async () => {
-  const { makeEngine } = await import("../backend/game-room.js");
   const snapshots = [];
   const storage = {
     put: async (_key, value) => { snapshots.push(structuredClone(value)); },
@@ -363,7 +362,7 @@ test("room membership and chat stay isolated between rooms", async () => {
   const roomB = ownerB.messages.find(m => m.t === "lobby")?.code;
   assert.ok(roomA && roomB && roomA !== roomB, "each owner must receive a distinct created room");
   await engine.handle(guestA, { t: "join", code: roomA });
-  await engine.handle(guestA, { t: "chat", text: "پیام مخصوص اتاق اول" });
+  await engine.processMessage(guestA, { t: "chat", text: "پیام مخصوص اتاق اول" });
   await new Promise(resolve => setTimeout(resolve, 30));
   assert.ok(ownerA.messages.some(m => m.t === "chat" && m.text === "پیام مخصوص اتاق اول"));
   assert.ok(guestA.messages.some(m => m.t === "chat" && m.text === "پیام مخصوص اتاق اول"));
