@@ -166,6 +166,9 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(settlementRecovery.includes("G.botPayoutBatch=")&&settlementRecovery.indexOf("await storage.put('hub_snapshot'")<settlementRecovery.indexOf("await applyBotLedger(G.botPayoutBatch||[])"),"bot prize event IDs must be persisted before bot payout execution");
     const refundRecovery=engine.slice(engine.indexOf("async function destroy(T)"),engine.indexOf("async function destroy(T)")+5000);
     assert.ok(refundRecovery.includes("G.refundInfo={")&&refundRecovery.indexOf("await storage.put('hub_snapshot'")<refundRecovery.indexOf("const paid=await applyRefunds(G.refundInfo.events)"),"refund event IDs must be persisted before refund execution");
+    assert.ok(engine.includes("const roomQueues=new WeakMap();const runRoomSerial="),"each room must have a shared serial execution queue");
+    assert.ok(engine.includes("runRoomSerial(T,fn).catch(e=>{"),"timer callbacks must execute through the same room queue as player actions");
+    assert.ok(engine.includes("return T?runRoomSerial(T,()=>processMessageUnlocked(c,m)):processMessageUnlocked(c,m)"),"player actions must serialize with timer callbacks for the same room");
     const resumeRecovery=engine.slice(engine.indexOf("function resume(){"),engine.indexOf("const makeSnapshot="));
     assert.ok(resumeRecovery.includes("T.G.refundRunning=false;destroy(T)"),"a refund interrupted by a process crash must restart from its persisted idempotent refund batch");
     assert.ok(resumeRecovery.includes("T.settlementRunning=false;settleHand(T,T.G.finishInfo.team,T.G.finishInfo.kot)"),"a settlement interrupted by a process crash must resume using its persisted finish info");
