@@ -64,6 +64,6 @@
  document.getElementById('hkLeagueClose').onclick=()=>{panel.hidden=true;clearInterval(chatTimer);chatTimer=null};
  button.onclick=()=>{panel.hidden=false;load();clearInterval(chatTimer);chatTimer=setInterval(()=>{if(!panel.hidden)loadChat()},7000)};
  window.hkJoinLeagueRoom=async fixtureId=>{const d=await req('/api/league/fixture/start','POST',{fixtureId});if(!d.roomCode)throw Error('اتاق مسابقه آماده نیست');if(typeof lobby!=='function')throw Error('اتصال لابی آماده نیست');code=d.roomCode;create=false;room='1';stake=0;document.getElementById('rooms').hidden=true;lobby()};
- document.getElementById('hkLeagueMessage')?.addEventListener('keydown',e=>{if(e.key==='Enter')action('send-chat')});
+ content.addEventListener('keydown',e=>{if(e.target?.id==='hkLeagueMessage'&&e.key==='Enter'){e.preventDefault();action('send-chat')}});
 })();
 </script>
