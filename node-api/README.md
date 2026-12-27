@@ -48,3 +48,9 @@ npm start
 روی VPS دارای Node.js 20 یا بالاتر، پوشه پروژه را در `/opt/hokm-padeshahi` قرار دهید، وابستگی‌ها را در `node-api` نصب کنید و متغیرهای محرمانه را در `/etc/hokm-padeshahi.env` تنظیم کنید. `HOKM_STATE_FILE` را روی `/var/lib/hokm-padeshahi/hub_snapshot.json` قرار دهید و `TRUSTED_PROXY_IPS=127.0.0.1,::1` را فقط در صورتی بگذارید که Nginx روی همان میزبان اجرا می‌شود. نمونه‌های آماده systemd و Nginx در پوشه `deploy/` قرار دارند. پس از ساخت کاربر سیستمی سرویس و نصب Node در `/usr/bin/node`، فایل systemd را در `/etc/systemd/system/` کپی کنید، Nginx را با دامنه و گواهی TLS تنظیم کنید و سرویس را فعال کنید. در Nginx حتماً هدر `X-Real-IP` را با `$remote_addr` بازنویسی کنید؛ به هدرهای ارسالی مستقیم اینترنت اعتماد نکنید.
 
 **محدودیت فعلی مقیاس‌پذیری:** snapshot اتاق‌ها روی دیسک محلی نوشته می‌شود؛ این نسخه برای یک نمونه Node.js روی یک VPS طراحی شده است و هنوز برای چند نمونه هم‌زمان یا autoscaling آماده نیست. برای چند نمونه باید storage و هماهنگی اتاق‌ها به زیرساخت مشترک و اتمیک منتقل شود. تست CI، تست محلی است و به‌تنهایی استقرار Production را اثبات نمی‌کند.
+
+## Durable runtime storage
+
+The Node.js WebSocket/game process stores its runtime snapshot and reports in Supabase table `hokm_runtime_store`, not a local JSON file. A single 30-second database lease prevents two Node runtime instances from simultaneously owning the game state. The lease is renewed every 8 seconds; if renewal fails, the process stops accepting gameplay and exits rather than continue with split-brain state. Graceful shutdown flushes the snapshot and releases the lease.
+
+Required existing environment remains `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (or service-role key), and `HOKM_INTERNAL_KEY`. No new server or hosting provider is provisioned by this change.
