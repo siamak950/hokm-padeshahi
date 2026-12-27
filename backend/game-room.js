@@ -124,7 +124,7 @@ async function destroy(T){
   if(!G.refundInfo){
    const feeEvents=G.feeBatchApplied===true&&Array.isArray(G.feeBatch)?G.feeBatch:[];
    const events=feeEvents.map(f=>({eventId:'hokm_refund_'+String(f.eventId),userId:String(f.userId),amount:Math.abs(Number(f.amount)),kind:'game_refund',reason:'بازپرداخت ورودی دست لغوشده'})).filter(e=>e.userId&&Number.isSafeInteger(e.amount)&&e.amount>0);
-   G.refundInfo={refundId:'hokm_refund_'+hexBytes(16),events,botEvents:(G.botFeeBatch||[]).map(item=>({...item,eventId:G.refundInfo.refundId+'_bot_seat_'+item.seat}))};
+   const refundId='hokm_refund_'+hexBytes(16);G.refundInfo={refundId,events,botEvents:(G.botFeeBatch||[]).map(item=>({...item,eventId:refundId+'_bot_seat_'+item.seat}))};
    G.phase='refund_pending';
    await storage.put('hub_snapshot',{accounts,saved,tables:[...tables.values()].map(X=>({...X,watch:undefined,timer:undefined,fill:undefined}))})
   }
