@@ -151,6 +151,8 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(engine.includes("room_timer_failed")&&engine.includes("Promise.resolve().then(fn)"),"room timers must catch async failures and safely recover the affected room");
     assert.ok(engine.includes("spectator:true")&&engine.includes("seat:-1,name:c.name,text")&&engine.includes("length+watchers(W).size>=20"),"room chat must isolate spectators and enforce a twenty-member capacity");
     assert.ok(serverSource.includes("p_preferred_seat")&&engine.includes("membership?.seat"),"room joins must honor database-assigned team seats");
+    assert.ok(engine.includes("ensureLeagueRoom")&&serverSource.includes("engine.ensureLeagueRoom"),"league room requests must recover persisted rooms idempotently after a Node restart");
+    assert.ok(engine.includes("league_room_snapshot_missing")&&serverSource.includes('f.status==="playing"'),"a playing fixture must never be silently reset when its durable room snapshot is missing");
     assert.ok(engine.includes("createLeagueRoom")&&engine.includes("T.league")&&engine.includes("markLeagueFixtureStarted"),"league rooms must be registered in the live engine and start only after all players are ready");
     
     assert.ok(serverSource.includes("/internal/room-chest-deposit")&&serverSource.includes("hokm_deposit_room_chest"),"Node must expose the signed internal chest deposit route");
