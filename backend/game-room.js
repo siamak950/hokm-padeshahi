@@ -182,6 +182,7 @@ const beginDurableAction=()=>{durableBusy++;if(saveTimer){clearTimeout(saveTimer
 const endDurableAction=committed=>{durableBusy=Math.max(0,durableBusy-1);if(!durableBusy&&deferredPersist&&committed){deferredPersist=false;persist()}};
 const flush=()=>{if(durableBusy){deferredPersist=true;return Promise.resolve()};clearTimeout(saveTimer);saveTimer=null;persistWrite=persistWrite.catch(()=>{}).then(()=>storage.put('hub_snapshot',makeSnapshot()));return persistWrite};
 const claimRoomForClient=async(userId)=>{const T=where.get(userId);if(!T)return true;const lease=await storage.claimRoomEngine(T.code);return !!lease?.claimed};
+const submitAction=async(c,m)=>{if(!DURABLE_TYPES.has(m.t)||m.__durableReplay)return null;const T=where.get(c.id);if(!T)return null;const actionId=String(m.actionId||hexBytes(16));const queued=await storage.submitRoomAction(T.code,c.id,actionId,m.t,m);if(!queued?.ok||!Number.isSafeInteger(Number(queued.sequence)))throw Error('room_action_queue_rejected');return{room:T.code,sequence:Number(queued.sequence),duplicate:!!queued.duplicate}};
 const commitAction=(code,sequence,result={status:'applied'})=>{const T=tables.get(code);if(!T)throw Error('room_missing_during_action_commit');return storage.commitRoomAction(code,sequence,makeSnapshot(),{...T,watch:undefined,timer:undefined,fill:undefined},result)};
 const processMessage=async(c,m)=>{const durable=DURABLE_TYPES.has(m.t)||!!m.__durableReplay;if(durable){beginDurableAction();c.durableActionActive=true;c.durableActionRejected=false}let committed=false;try{await handle(c,m);if(m.__durableSequence)await commitAction(m.__durableRoom,m.__durableSequence,c.durableActionRejected?{status:'rejected',reason:'handler_returned_error'}:{status:'applied'});committed=true}finally{if(durable){c.durableActionActive=false;endDurableAction(committed)}}};
 const recoverPending=async(limit=1000)=>{
@@ -238,4 +239,4 @@ const ensureLeagueRoom=async(code,ownerId,title,playerIds,fixtureId,allowCreate=
  return createLeagueRoom(roomCode,ownerId,title,playerIds,fixtureId);
 };
 const closeLeagueRoom=async(code)=>{const roomCode=clean(code,8).toUpperCase(),T=tables.get(roomCode);if(!T&&!saved[roomCode])return {closed:false,code:roomCode};if(T)cleanupRoom(T);delete saved[roomCode];await storage.put('hub_snapshot',makeSnapshot());return {closed:true,code:roomCode}};
-return{handle,close,resume,persist,flush,commitAction,recoverPending,claimRoomForClient,processMessage,createLeagueRoom,ensureLeagueRoom,closeLeagueRoom}}
+return{handle,close,resume,persist,flush,commitAction,recoverPending,claimRoomForClient,processMessage,submitAction,createLeagueRoom,ensureLeagueRoom,closeLeagueRoom}}
