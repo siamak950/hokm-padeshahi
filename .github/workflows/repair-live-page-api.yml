@@ -1,0 +1,56 @@
+name: Repair live page API routing
+on:
+  push:
+    branches:
+      - feature/copy-reference-room-system
+    paths:
+      - ".github/workflows/repair-live-page-api.yml"
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Route REST calls to the existing Supabase API and remove local demo transport
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const file = 'index.html';
+          let html = fs.readFileSync(file, 'utf8');
+          const oldApi = "const HK_API='https://hokm-padeshahi-api.afshino950.workers.dev';window.HK_API=HK_API;";
+          const newApi = "const HK_API='https://cfycepzmzvhytplqrnkn.supabase.co/functions/v1/hokm-api';const HK_API_KEY='sb_publishable_mjvIRCdxVmR5tfu2AoYg6w_nxAReM5c';window.HK_API=HK_API;window.HK_API_KEY=HK_API_KEY;";
+          if ((html.split(oldApi).length - 1) !== 1) throw new Error('Expected exactly one REST API base constant');
+          html = html.replace(oldApi, newApi);
+          const postHeaders = "headers:{'Content-Type':'application/json'},body:JSON.stringify(body)";
+          if ((html.split(postHeaders).length - 1) !== 1) throw new Error('Expected exactly one auth POST helper');
+          html = html.replace(postHeaders, "headers:{'Content-Type':'application/json','apikey':HK_API_KEY},body:JSON.stringify(body)");
+          const meHeaders = "headers:{Authorization:'Bearer '+token}";
+          if ((html.split(meHeaders).length - 1) !== 2) throw new Error('Expected exactly two session profile requests');
+          html = html.replaceAll(meHeaders, "headers:{Authorization:'Bearer '+token,'apikey':HK_API_KEY}");
+          const requestHeaders = "const headers={...(options.headers||{}),Authorization:'Bearer '+token()};";
+          if ((html.split(requestHeaders).length - 1) !== 1) throw new Error('Expected exactly one authenticated API wrapper');
+          html = html.replace(requestHeaders, "const headers={...(options.headers||{}),Authorization:'Bearer '+token(),'apikey':window.HK_API_KEY};");
+          const fakeStart = '<script>window.hkSrv=(()=>{';
+          const start = html.indexOf(fakeStart);
+          if (start < 0 || html.indexOf(fakeStart, start + 1) >= 0) throw new Error('Expected one local demo runtime block');
+          const end = html.indexOf('</script>', start);
+          if (end < 0) throw new Error('Demo runtime script end not found');
+          html = html.slice(0, start) + html.slice(end + 9);
+          if (html.includes('window.hkSrv=(()=>{') || html.includes('window.WebSocket=class')) throw new Error('Local fake transport remains in page');
+          if (!html.includes("wss://hokm-padeshahi-api.afshino950.workers.dev/ws?token=")) throw new Error('Existing realtime gateway URL missing');
+          if (!html.includes("https://cfycepzmzvhytplqrnkn.supabase.co/functions/v1/hokm-api")) throw new Error('Supabase API route missing');
+          fs.writeFileSync(file, html);
+          console.log('Live page patched; bytes=' + Buffer.byteLength(html));
+          NODE
+      - name: Commit patched page
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "Connect live page to Supabase API and remove demo transport"
+          git push
