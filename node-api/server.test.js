@@ -317,6 +317,8 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(engine.includes("T.G?.phase==='vasat'")&&engine.includes("vasat_resume_card_missing"),"restart during partner trump selection must resume trump selection, not auto-play a card");
     assert.ok(engine.includes("T.G?.phase==='play'&&T.G.trick?.length===4&&T.G.turn===-1")&&engine.includes("endTrick(T)"),"restart after the fourth card must resolve the completed trick instead of scheduling an invalid turn");
     assert.ok(engine.includes("clearReconnect(c.id)"),"successful reconnect must cancel seat expiry");
+    assert.ok(engine.includes("runRoomSerial(T,()=>{if(reconnectTimers.get(id)!==timer)return;reconnectTimers.delete(id);if(!online.has(id)&&where.get(id)===T&&!T.league)leave(id)})"),"reconnect expiry must be serialized and invalidated if the player reconnects before the queued expiry runs");
+    assert.ok(engine.includes("clearReconnect(s.id);where.delete(s.id)"),"room cleanup must cancel reconnect timers for every removed human seat");
     assert.ok(engine.includes("const resumed=where.get(c.id)"),"hello must restore the existing room state");
     const closeStart=engine.indexOf("function close(c){"),resumeStart=engine.indexOf("function resume(){",closeStart);
     const closeHandler=closeStart>=0&&resumeStart>closeStart?engine.slice(closeStart,resumeStart):"";
