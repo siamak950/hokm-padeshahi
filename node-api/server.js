@@ -337,7 +337,11 @@ async function initRealtime(){
   runtimeRenewing=true;
   try{
    const {data,error}=await db.rpc("hokm_runtime_renew",{p_owner_token:runtimeOwner,p_lease_seconds:30});
-   if(error||data!==true)throw Error(error?.message||"runtime_lease_not_renewed");
+   if(error){
+    if(Date.now()<runtimeLeaseExpiresAt){console.error("runtime_lease_renew_retry",String(error.message||error));return}
+    throw Error(error.message||"runtime_lease_expired");
+   }
+   if(data!==true)throw Error("runtime_lease_not_renewed");
    runtimeLeaseExpiresAt=Date.now()+30000;
   }catch(e){
    runtimeLeaseHealthy=false;
