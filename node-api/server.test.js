@@ -3,7 +3,26 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { createHmac } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import WebSocket from "ws";
+
+test("VPS deployment templates match the Supabase-backed runtime", async () => {
+  const [guide,service,nginx]=await Promise.all([
+    readFile(new URL("../deploy/README.md",import.meta.url),"utf8"),
+    readFile(new URL("../deploy/systemd/hokm-padeshahi.service",import.meta.url),"utf8"),
+    readFile(new URL("../deploy/nginx/hokm-padeshahi.conf.example",import.meta.url),"utf8")
+  ]);
+  assert.match(guide,/Snapshot موتور و صف رویدادهای پایدار را در Supabase نگه می‌دارد/);
+  assert.doesNotMatch(guide,/HOKM_STATE_FILE=|snapshot اتاق‌ها را روی دیسک پایدار/);
+  assert.match(guide,/HOKM_NODE_API_URL=http:\/\/127\.0\.0\.1:3000/);
+  assert.match(service,/After=network-online\.target/);
+  assert.match(service,/EnvironmentFile=\/etc\/hokm-padeshahi\.env/);
+  assert.match(service,/ExecStart=\/usr\/bin\/node server\.js/);
+  assert.doesNotMatch(service,/StateDirectory=|ReadWritePaths=/);
+  assert.match(nginx,/proxy_set_header X-Real-IP \$remote_addr;/);
+  assert.match(nginx,/proxy_set_header Upgrade \$http_upgrade;/);
+  assert.match(nginx,/proxy_set_header Connection "upgrade";/);
+});
 
 test("Node API boots with server-side Supabase credentials and enforces CORS", async () => {
   const rpcCalls=[];
