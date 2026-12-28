@@ -12,6 +12,6 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "2.89.0",
-    "ws": "8.18.0"
+    "ws": "8.23.4"
   }
 }
