@@ -31,34 +31,25 @@ jobs:
         working-directory: node-api
         run: npm test
 
-  diagnose-vps:
+  deploy:
     needs: test
     if: github.ref == 'refs/heads/fix/hokm-runtime-smoke-20261227'
     runs-on: [self-hosted, linux, x64, hokm-vps]
+    environment: production
     steps:
-      - name: Read-only VPS repository diagnostics
+      - name: Preserve VPS-only changes and deploy tested commit
         shell: bash
         run: |
-          set +e
+          set -Eeuo pipefail
           PROJECT=/opt/hokm-padeshahi
-          echo "=== VPS / REPOSITORY ==="
-          hostname
-          id
-          ls -ld "$PROJECT" "$PROJECT/.git"
-          echo "=== BRANCH ==="
-          git -c safe.directory="$PROJECT" -C "$PROJECT" branch --show-current
-          echo "=== WORKTREE STATUS ==="
-          git -c safe.directory="$PROJECT" -C "$PROJECT" status --short
-          echo "=== UNTRACKED FILES ==="
-          git -c safe.directory="$PROJECT" -C "$PROJECT" ls-files --others --exclude-standard
-          echo "=== TRACKED SOURCE DIFF ==="
-          git -c safe.directory="$PROJECT" -C "$PROJECT" diff -- node-api/package.json node-api/server.js
-          echo "=== NEW FILE METADATA (NO CONTENT) ==="
-          stat -c '%n | %s bytes | %y' "$PROJECT/node-api/package-lock.json" "$PROJECT/node-api/server.js.backup" 2>/dev/null
-          sha256sum "$PROJECT/node-api/package-lock.json" "$PROJECT/node-api/server.js.backup" 2>/dev/null
-          echo "=== DIFF SUMMARY ==="
-          git -c safe.directory="$PROJECT" -C "$PROJECT" diff --stat
-          echo "=== STAGED DIFF SUMMARY ==="
-          git -c safe.directory="$PROJECT" -C "$PROJECT" diff --cached --stat
-          echo "=== PERMISSIONS ==="
-          namei -l "$PROJECT/.git/index"
+          BRANCH=fix/hokm-runtime-smoke-20261227
+          test "$(git -c safe.directory="$PROJECT" -C "$PROJECT" branch --show-current)" = "$BRANCH"
+          sudo -n bash -Eeuo pipefail -c '
+            cd /opt/hokm-padeshahi
+            git status --porcelain
+            if ! git diff --quiet || ! git diff --cached --quiet || [ -n "$(git ls-files --others --exclude-standard)" ]; then
+              git stash push --include-untracked -m "preserved-before-deploy-'"$GITHUB_SHA"'"
+            fi
+            git status --porcelain
+          '
+          sudo -n /usr/local/sbin/hokm-deploy
