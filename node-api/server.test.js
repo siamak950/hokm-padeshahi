@@ -65,7 +65,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
         res.writeHead(200,{"content-type":"application/json"});
         return res.end(JSON.stringify({ok:true}));
       }
-      if(req.url?.endsWith("/rpc/hokm_runtime_takeover")){
+      if(req.url?.endsWith("/rpc/hokm_runtime_claim")){
         const p=call.body;
         if(runtimeLeaseUntil>Date.now()&&runtimeOwner!==p.p_owner_token){
           res.writeHead(200,{"content-type":"application/json"});
