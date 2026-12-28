@@ -43,13 +43,12 @@ jobs:
           set -Eeuo pipefail
           PROJECT=/opt/hokm-padeshahi
           BRANCH=fix/hokm-runtime-smoke-20261227
-          test "$(git -c safe.directory="$PROJECT" -C "$PROJECT" branch --show-current)" = "$BRANCH"
-          sudo -n bash -Eeuo pipefail -c '
-            cd /opt/hokm-padeshahi
-            git status --porcelain
-            if ! git diff --quiet || ! git diff --cached --quiet || [ -n "$(git ls-files --others --exclude-standard)" ]; then
-              git stash push --include-untracked -m "preserved-before-deploy-'"$GITHUB_SHA"'"
-            fi
-            git status --porcelain
-          '
+          GIT=(git -c safe.directory="$PROJECT" -C "$PROJECT")
+          test "$("${GIT[@]}" branch --show-current)" = "$BRANCH"
+          "${GIT[@]}" status --short
+          if test -n "$("${GIT[@]}" status --porcelain)"; then
+            "${GIT[@]}" stash push --include-untracked -m "preserved-before-deploy-$GITHUB_SHA"
+          fi
+          test -z "$("${GIT[@]}" status --porcelain)"
+          "${GIT[@]}" stash list -n 3
           sudo -n /usr/local/sbin/hokm-deploy
