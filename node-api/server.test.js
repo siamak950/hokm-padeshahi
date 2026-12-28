@@ -187,6 +187,8 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(leagueSafetyMigration,/p_hands%2=0/,"manager configuration must reject even hand counts");
     assert.match(serverSource,/if\(leagueSchedulerRunning\)return;leagueSchedulerRunning=true/,"the automatic league scheduler must never overlap its own interval runs");
     assert.match(serverSource,/finally\{leagueSchedulerRunning=false\}/,"the scheduler overlap guard must release after both success and failure");
+    assert.match(serverSource,/if\(error\)\{\s*if\(Date\.now\(\)<runtimeLeaseExpiresAt\)\{console\.error\("runtime_lease_renew_retry"/,"a transient Supabase renewal error must retry while the last confirmed runtime lease is still valid");
+    assert.match(serverSource,/if\(data!==true\)throw Error\("runtime_lease_not_renewed"\)/,"an explicit lost runtime lease must still stop the process immediately");
     const engine=await (await import("node:fs/promises")).readFile(new URL("../backend/game-room.js",import.meta.url),"utf8");
     const wsHandler=serverSource.slice(serverSource.indexOf('ws.on("message",data=>'),serverSource.indexOf('ws.on("close",()=>',serverSource.indexOf('ws.on("message",data=>')));
     assert.ok(engine.includes("storage.submitRoomAction(T.code,c.id,actionId,m.t,m)"),"durable room actions must be inserted into the persistent queue before state mutation");
