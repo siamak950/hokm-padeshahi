@@ -217,6 +217,9 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     const trickGuard=engine.slice(engine.indexOf("function endTrick(T){"),engine.indexOf("function completeCupMatch("));
     assert.ok(trickGuard.includes("G.phase!=='play'")&&trickGuard.includes("G.trick.length!==4")&&trickGuard.includes("G.turn!==-1")&&trickGuard.includes("G.tricks.length!==2"),"trick settlement must reject incomplete or stale trick callbacks");
     assert.ok(engine.includes("runRoomSerial(T,fn).catch(e=>{"),"timer callbacks must execute through the same room queue as player actions");
+    assert.ok(engine.includes("const cancelLater=T=>{T.timerVersion=(T.timerVersion||0)+1;clearTimeout(T.timer);T.timer=null}"),"cancelling or replacing a room timer must advance its generation");
+    assert.ok(engine.includes("const version=T.timerVersion;T.timer=setTimeout(()=>{runRoomSerial(T,()=>{if(T.timerVersion!==version)return;T.timer=null;return fn()})"),"a timer already queued behind a player action must be discarded when its generation is stale");
+    assert.ok((engine.match(/cancelLater\(T\)/g)||[]).length>=5,"card play, settlement and room cleanup must invalidate pending timer callbacks");
     assert.ok(engine.includes("return T?runRoomSerial(T,()=>processMessageUnlocked(c,m)):processMessageUnlocked(c,m)"),"player actions must serialize with timer callbacks for the same room");
     const resumeRecovery=engine.slice(engine.indexOf("function resume(){"),engine.indexOf("const makeSnapshot="));
     assert.ok(resumeRecovery.includes("T.G.refundRunning=false;destroy(T)"),"a refund interrupted by a process crash must restart from its persisted idempotent refund batch");
