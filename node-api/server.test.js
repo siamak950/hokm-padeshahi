@@ -228,6 +228,11 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     const resumeRecovery=engine.slice(engine.indexOf("function resume(){"),engine.indexOf("const makeSnapshot="));
     assert.ok(resumeRecovery.includes("T.G.refundRunning=false;destroy(T)"),"a refund interrupted by a process crash must restart from its persisted idempotent refund batch");
     assert.ok(resumeRecovery.includes("T.settlementRunning=false;settleHand(T,T.G.finishInfo.team,T.G.finishInfo.kot)"),"a settlement interrupted by a process crash must resume using its persisted finish info");
+    assert.ok(resumeRecovery.includes("later(T,30000,()=>{if(T.G===G&&G.phase==='over')recordMatch(T,G,G.winner,!!G.result?.kot)"),"league match-record retries must use the serialized room timer");
+    assert.ok(resumeRecovery.includes("later(T,30000,()=>{if(T.G?.phase==='over'&&!T.G.matchRecorded)recordMatch(T,T.G,T.G.winner,!!T.G.result?.kot)"),"ordinary match-record retries must use the serialized room timer");
+    const settlement=engine.slice(engine.indexOf("async function settleHand("),engine.indexOf("function finish(T,team,kot){"));
+    assert.ok(settlement.includes("later(T,10000,()=>settleHand(T,G.finishInfo?.team??team,G.finishInfo?.kot??kot))"),"failed payouts must retry through the serialized room timer");
+    assert.ok(engine.includes("T.fill=setTimeout(()=>runRoomSerial(T,()=>{T.fill=null;if(tables.get(T.code)===T)fillBots(T)})"),"bot-fill timers must serialize with room actions and ignore rooms already removed");
     assert.ok(resumeRecovery.includes("T.G.feeRetryScheduled=false")&&resumeRecovery.includes("deal(T,Number.isInteger(T.G.pendingHakem)?T.G.pendingHakem:0)"),"fee reservation recovery must clear the in-flight retry marker and retry the same saved batch");
     assert.ok(resumeRecovery.includes("T.G?.phase==='play'&&T.G.trick?.length===4&&T.G.turn===-1")&&resumeRecovery.includes("endTrick(T)"),"a fully played trick must resolve once after restart instead of scheduling another card turn");
     const matchRecovery=engine.slice(engine.indexOf("const recordMatch=async(T,G,team,kot)=>"),engine.indexOf("const finishLeagueFixtureHand="));
