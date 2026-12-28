@@ -34,52 +34,8 @@ jobs:
   deploy:
     needs: test
     if: github.ref == 'refs/heads/fix/hokm-runtime-smoke-20261227'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64, hokm-vps]
     environment: production
     steps:
-      - name: Configure SSH
-        env:
-          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
-        run: |
-          test -n "$VPS_SSH_KEY" || { echo "::error::Missing VPS_SSH_KEY secret"; exit 1; }
-          test -n "$VPS_KNOWN_HOSTS" || { echo "::error::Missing VPS_KNOWN_HOSTS secret"; exit 1; }
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/known_hosts
-      - name: Deploy without overwriting server-side changes
-        env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-          DEPLOY_BRANCH: fix/hokm-runtime-smoke-20261227
-        run: |
-          test -n "$VPS_HOST" && test -n "$VPS_USER" || { echo "::error::Missing VPS_HOST or VPS_USER secret"; exit 1; }
-          ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes "$VPS_USER@$VPS_HOST" "DEPLOY_BRANCH='$DEPLOY_BRANCH' bash -s" <<'REMOTE'
-          set -Eeuo pipefail
-          cd /opt/hokm-padeshahi
-          test -d .git || { echo "Deployment directory is not a git checkout"; exit 1; }
-          test -z "$(git status --porcelain)" || { echo "Server has local changes; refusing to overwrite them"; exit 1; }
-          test "$(git branch --show-current)" = "$DEPLOY_BRANCH" || { echo "Server branch does not match deployment branch"; exit 1; }
-          git fetch origin "$DEPLOY_BRANCH"
-          git merge --ff-only "origin/$DEPLOY_BRANCH"
-          cd node-api
-          npm install --omit=dev --package-lock=false --no-audit --no-fund
-          node --check server.js
-          npm test
-          sudo systemctl restart hokm-padeshahi
-          for i in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:3000/health >/dev/null; then
-              echo "Deployment healthy"
-              exit 0
-            fi
-            sleep 2
-          done
-          sudo systemctl status hokm-padeshahi --no-pager || true
-          echo "Health check failed"
-          exit 1
-          REMOTE
-      - name: Remove SSH material
-        if: always()
-        run: rm -f ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+      - name: Deploy on VPS
+        run: sudo -n /usr/local/sbin/hokm-deploy
