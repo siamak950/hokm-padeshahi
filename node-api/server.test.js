@@ -210,6 +210,11 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     const refundRecovery=engine.slice(engine.indexOf("async function destroy(T)"),engine.indexOf("async function destroy(T)")+5000);
     assert.ok(refundRecovery.includes("G.refundInfo={")&&refundRecovery.indexOf("await storage.put('hub_snapshot'")<refundRecovery.indexOf("const paid=await applyRefunds(G.refundInfo.events)"),"refund event IDs must be persisted before refund execution");
     assert.ok(engine.includes("const roomQueues=new WeakMap();const runRoomSerial="),"each room must have a shared serial execution queue");
+    const startGuard=engine.slice(engine.indexOf("function newGame(T){"),engine.indexOf("async function deal(T,hakem){"));
+    assert.ok(startGuard.includes("if(T.starting)return")&&startGuard.includes("T.starting=true")&&startGuard.includes(".finally(()=>{T.starting=false})"),"concurrent ready/join/fill callbacks must share one start lock and release it after deal settles");
+    const finishGuard=engine.slice(engine.indexOf("async function settleHand(T,team,kot)"),engine.indexOf("function vote(T,i,kind,ok){"));
+    assert.ok(finishGuard.includes("if(!G||T.settlementRunning)return")&&finishGuard.includes("T.settlementRunning=true")&&finishGuard.includes("finally{T.settlementRunning=false}"),"concurrent finish callbacks must share one settlement lock and release it after payout/retry scheduling");
+    assert.ok(finishGuard.includes("G.phase='settling'")&&finishGuard.includes("G.settlementDone=true")&&finishGuard.includes("if(!G||G.phase==='settling'||G.settlementDone)return"),"finish must become non-reentrant before its first awaited persistence and reject repeated completion");
     const putGuard=engine.slice(engine.indexOf("function put(T,i,card,hot){"),engine.indexOf("function endTrick(T){"));
     assert.ok(putGuard.includes("G.phase!=='play'")&&putGuard.includes("!Number.isInteger(i)")&&putGuard.includes("i<0||i>3")&&putGuard.includes("!Array.isArray(G.hands?.[i])")&&putGuard.includes("G.trick.length>=4")&&putGuard.includes("at<0||!legal(")&&putGuard.includes("G.hands[i].splice(at,1)"),"card mutation must reject invalid phase, seat, duplicate/missing cards and overfull tricks before changing hands");
     const trumpGuard=engine.slice(engine.indexOf("function setTrump(T,x){"),engine.indexOf("function partner(T){"));
