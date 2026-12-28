@@ -31,11 +31,29 @@ jobs:
         working-directory: node-api
         run: npm test
 
-  deploy:
+  diagnose-vps:
     needs: test
     if: github.ref == 'refs/heads/fix/hokm-runtime-smoke-20261227'
     runs-on: [self-hosted, linux, x64, hokm-vps]
-    environment: production
     steps:
-      - name: Deploy on VPS
-        run: sudo -n /usr/local/sbin/hokm-deploy
+      - name: Read-only VPS repository diagnostics
+        shell: bash
+        run: |
+          set +e
+          PROJECT=/opt/hokm-padeshahi
+          echo "=== VPS / REPOSITORY ==="
+          hostname
+          id
+          ls -ld "$PROJECT" "$PROJECT/.git"
+          echo "=== BRANCH ==="
+          git -c safe.directory="$PROJECT" -C "$PROJECT" branch --show-current
+          echo "=== WORKTREE STATUS ==="
+          git -c safe.directory="$PROJECT" -C "$PROJECT" status --short
+          echo "=== UNTRACKED FILES ==="
+          git -c safe.directory="$PROJECT" -C "$PROJECT" ls-files --others --exclude-standard
+          echo "=== DIFF SUMMARY ==="
+          git -c safe.directory="$PROJECT" -C "$PROJECT" diff --stat
+          echo "=== STAGED DIFF SUMMARY ==="
+          git -c safe.directory="$PROJECT" -C "$PROJECT" diff --cached --stat
+          echo "=== PERMISSIONS ==="
+          namei -l "$PROJECT/.git/index"
