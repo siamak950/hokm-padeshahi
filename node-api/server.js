@@ -319,8 +319,16 @@ setInterval(()=>{const now=Date.now();for(const [ip,x] of wsPeers)if(!x.active&&
 let engine,runtimeOwner="",runtimeLeaseTimer=null,runtimeLeaseHealthy=false,runtimeLeaseExpiresAt=0,leagueTimer=null;
 async function initRealtime(){
  runtimeOwner=rand(32);
- const {data:lease,error:leaseError}=await db.rpc("hokm_runtime_takeover",{p_owner_token:runtimeOwner,p_lease_seconds:30});
- if(leaseError||!lease?.claimed)throw Error("Another Hokm Node runtime owns the durable state lease");
+ let lease=null,leaseError=null;
+ const leaseDeadline=Date.now()+90000;
+ do{
+  const result=await db.rpc("hokm_runtime_claim",{p_owner_token:runtimeOwner,p_lease_seconds:30});
+  lease=result.data;leaseError=result.error;
+  if(leaseError)throw Error("Runtime lease claim failed: "+leaseError.message);
+  if(lease?.claimed)break;
+  await new Promise(resolve=>setTimeout(resolve,1500));
+ }while(Date.now()<leaseDeadline);
+ if(!lease?.claimed)throw Error("Runtime lease remained owned after 90 seconds");
  const state=lease.runtimeData||{};
  runtimeLeaseHealthy=true;runtimeLeaseExpiresAt=Date.now()+30000;
  let runtimeRenewing=false;
