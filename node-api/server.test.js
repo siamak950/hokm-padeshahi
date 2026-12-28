@@ -11,7 +11,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
   const payoutCalls=[];
   const runtimeData={};
   const roomActionRows=new Map();
-  let runtimeOwner="",runtimeLeaseUntil=0,runtimeRevision=0;
+  let runtimeOwner="",runtimeLeaseUntil=Date.now()+500,runtimeRevision=0;
   let holdNextPayout=false,releasePayout;
   const payoutHeld=new Promise(resolve=>{releasePayout=resolve});
   const db = createServer((req, res) => {
@@ -131,6 +131,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.equal(body.service,"hokm-padeshahi-node-api");
     assert.match(body.runtime,/^v\d+\./);
     assert.equal(body.realtime,true);
+    assert.ok(rpcCalls.filter(x=>x.url?.endsWith("/rpc/hokm_runtime_claim")).length>=2,"startup must wait and retry while the previous runtime lease is still active");
     const page=await fetch(`http://127.0.0.1:${port}/`);
     const html=await page.text();
     const serverSource=await (await import("node:fs/promises")).readFile(new URL("./server.js",import.meta.url),"utf8");
