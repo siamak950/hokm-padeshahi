@@ -33,7 +33,7 @@ jobs:
 
   deploy:
     needs: test
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/fix/hokm-runtime-smoke-20261227'
+    if: github.ref == 'refs/heads/fix/hokm-runtime-smoke-20261227'
     runs-on: ubuntu-24.04
     environment: production
     steps:
@@ -65,7 +65,7 @@ jobs:
           git fetch origin "$DEPLOY_BRANCH"
           git merge --ff-only "origin/$DEPLOY_BRANCH"
           cd node-api
-          npm install --omit=dev --no-audit --no-fund
+          npm install --omit=dev --package-lock=false --no-audit --no-fund
           node --check server.js
           npm test
           sudo systemctl restart hokm-padeshahi
