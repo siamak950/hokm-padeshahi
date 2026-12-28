@@ -5,15 +5,19 @@ on:
     paths:
       - "node-api/**"
       - "backend/**"
+      - "deploy/**"
+      - "tests/**"
       - "index.html"
-      - "Dockerfile"
-      - "railway.json"
+      - "README.md"
       - ".github/workflows/node-api-check.yml"
   pull_request:
     paths:
       - "node-api/**"
       - "backend/**"
+      - "deploy/**"
+      - "tests/**"
       - "index.html"
+      - "README.md"
       - ".github/workflows/node-api-check.yml"
 
 concurrency:
