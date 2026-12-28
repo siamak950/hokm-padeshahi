@@ -220,6 +220,10 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.ok(engine.includes("const cancelLater=T=>{T.timerVersion=(T.timerVersion||0)+1;clearTimeout(T.timer);T.timer=null}"),"cancelling or replacing a room timer must advance its generation");
     assert.ok(engine.includes("const version=T.timerVersion;T.timer=setTimeout(()=>{runRoomSerial(T,()=>{if(T.timerVersion!==version)return;T.timer=null;return fn()})"),"a timer already queued behind a player action must be discarded when its generation is stale");
     assert.ok((engine.match(/cancelLater\(T\)/g)||[]).length>=5,"card play, settlement and room cleanup must invalidate pending timer callbacks");
+    const autoGuard=engine.slice(engine.indexOf("function auto(T,i){"),engine.indexOf("function put(T,i,card,hot){"));
+    assert.ok(autoGuard.includes("G.hakem!==i")&&autoGuard.includes("G.turn!==i"),"an expired automatic turn must not play for a seat that no longer owns the turn");
+    assert.ok(engine.includes("later(T,10000,()=>{G.feeRetryScheduled=false;if(T.G===G&&G.phase===" + "'fee_pending'" + ")deal(T,hakem)})"),"fee retries must re-enter the serialized room queue");
+    assert.ok(engine.includes("later(T,0,()=>{T.G.feeRetryScheduled=false;if(T.G&&!T.G.pot&&Array.isArray(T.G.feeBatch))deal(T,Number.isInteger(T.G.pendingHakem)?T.G.pendingHakem:0)})"),"startup fee recovery must use the room queue rather than a detached timer");
     assert.ok(engine.includes("return T?runRoomSerial(T,()=>processMessageUnlocked(c,m)):processMessageUnlocked(c,m)"),"player actions must serialize with timer callbacks for the same room");
     const resumeRecovery=engine.slice(engine.indexOf("function resume(){"),engine.indexOf("const makeSnapshot="));
     assert.ok(resumeRecovery.includes("T.G.refundRunning=false;destroy(T)"),"a refund interrupted by a process crash must restart from its persisted idempotent refund batch");
