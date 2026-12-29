@@ -11,10 +11,11 @@ permissions:
 
 concurrency:
   group: hokm-padeshahi-vps-production
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   test:
+    timeout-minutes: 4
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -28,6 +29,7 @@ jobs:
         working-directory: node-api
         run: node --check server.js
       - name: Test
+        timeout-minutes: 2
         working-directory: node-api
         run: npm test
 
