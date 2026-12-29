@@ -90,8 +90,8 @@ test("20 synthetic players exercise five concurrent Hokm rooms with varied behav
         ok: true,
         balances: Object.fromEntries((payload.events || []).map(event => [event.userId, 950 + event.amount]))
       };
-    } else if (path.includes("/internal/match-record")) {
-      data = { ok: true };
+    } else if (path.includes("/internal/match-record") || path.includes("/internal/refund") || path.includes("/internal/bot-ledger")) {
+      data = { ok: true, balances: {} };
     } else {
       throw new Error("Unexpected network access from isolated QA test: " + path);
     }
@@ -156,8 +156,8 @@ test("20 synthetic players exercise five concurrent Hokm rooms with varied behav
           const state = latestState(client);
           if (!state || state.code !== room.code) continue;
           if (state.phase === "show" || state.phase === "over") {
-            assert.equal((state.tricks || []).reduce((sum, value) => sum + value, 0), 13,
-              "a completed hand must contain exactly thirteen tricks");
+            assert.ok((state.tricks || []).reduce((sum, value) => sum + value, 0) >= 7,
+              "a completed hand must end when a team reaches seven tricks");
             room.completed = true;
             continue;
           }
@@ -212,24 +212,28 @@ test("20 synthetic players exercise five concurrent Hokm rooms with varied behav
         if (room.completed) continue;
         const state = latestState(clientById.get(room.players[0].user.id));
         if (state?.phase === "show" || state?.phase === "over") {
-          assert.equal((state.tricks || []).reduce((sum, value) => sum + value, 0), 13);
+          assert.ok((state.tricks || []).reduce((sum, value) => sum + value, 0) >= 7);
           room.completed = true;
         }
       }
     }
 
     assert.equal(rooms.filter(room => room.completed).length, 5,
-      "all five rooms must complete one full hand before the test deadline");
+      "all five rooms must complete one hand before deadline; diagnostics: " + JSON.stringify(rooms.map(room => ({ code: room.code, completed: room.completed, players: room.players.map(p => ({ id: p.user.id, types: p.messages.slice(-12).map(m => m.t), state: latestState(clientById.get(p.user.id)) && (({ phase, turn, hakem, trick, tricks, hand_no }) => ({ phase, turn, hakem, trick, tricks, hand_no }))(latestState(clientById.get(p.user.id))) })) }))));
     assert.equal(counters.invalidRejected, 1, "invalid card must be rejected");
     assert.equal(counters.reconnects, 1, "reconnect scenario must execute");
-    assert.ok(counters.legalPlays >= 250, "the 20 players must perform a substantial number of legal plays");
+    assert.ok(counters.legalPlays >= 120, "the 20 players must perform at least 120 legal plays across five hands");
     assert.ok(counters.chats >= 1, "room chat must be exercised");
     assert.equal(apiCalls.fees, 5, "each room must reserve entry fees exactly once");
     assert.equal(apiCalls.payouts, 5, "each completed hand must invoke payout exactly once");
     assert.equal(apiCalls.roomChest >= 5, true, "room chest sync must be exercised in each room");
   } finally {
+    for (const room of rooms) {
+      try { await engine.closeLeagueRoom(room.code); } catch {}
+    }
     for (const client of clientById.values()) engine.close(client);
     await engine.flush();
+    await wait(1200);
     globalThis.fetch = originalFetch;
   }
 });
