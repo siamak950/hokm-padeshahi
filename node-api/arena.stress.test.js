@@ -102,9 +102,17 @@ test("20 synthetic players exercise five concurrent Hokm rooms with varied behav
   };
 
   const styles = ["cautious", "aggressive", "random", "trump-focused", "delayed"];
+  const roomRules = [
+    { fee: 50, win: 7, turn: 10, chat: true, hot: true, canEnd: true, canFold: true, sars: false, hakemKot: true, title: "اتاق ربات یک" },
+    { fee: 100, win: 7, turn: 15, chat: false, hot: false, canEnd: true, canFold: false, sars: true, hakemKot: false, title: "اتاق ربات دو" },
+    { fee: 200, win: 7, turn: 25, chat: true, hot: false, canEnd: false, canFold: true, sars: false, hakemKot: true, title: "اتاق ربات سه" },
+    { fee: 500, win: 7, turn: 40, chat: true, hot: true, canEnd: false, canFold: false, sars: true, hakemKot: false, title: "اتاق ربات چهار" },
+    { fee: 1000, win: 7, turn: 10, chat: false, hot: true, canEnd: true, canFold: true, sars: true, hakemKot: true, title: "اتاق ربات پنج" }
+  ];
   const players = Array.from({ length: 20 }, (_, index) =>
     qaClient("qa-load-" + String(index + 1).padStart(2, "0"),
-      "QA " + String(index + 1).padStart(2, "0"), styles[index % styles.length]));
+      index < 5 ? "ربات سازنده " + (index + 1) : "QA " + String(index + 1).padStart(2, "0"),
+      styles[index % styles.length]));
   const rooms = [];
   const acted = new Set();
   const counters = { legalPlays: 0, invalidRejected: 0, reconnects: 0, chats: 0 };
@@ -113,17 +121,22 @@ test("20 synthetic players exercise five concurrent Hokm rooms with varied behav
 
   try {
     for (let roomIndex = 0; roomIndex < 5; roomIndex++) {
-      const group = players.slice(roomIndex * 4, roomIndex * 4 + 4);
-      const owner = group[0];
+      const owner = players[roomIndex];
+      const group = [owner, ...players.slice(5 + roomIndex * 3, 5 + roomIndex * 3 + 3)];
       await engine.handle(owner, { t: "hello" });
       await engine.handle(owner, {
         t: "join", create: true,
-        options: { fee: 50, win: 7, turn: 15, chat: true, private: false }
+        options: { ...roomRules[roomIndex], private: false }
       });
       await wait(5);
       const lobby = owner.messages.findLast(message => message.t === "lobby");
       assert.ok(lobby?.code, "each room owner must receive a room code");
-      rooms.push({ code: lobby.code, players: group, completed: false });
+      assert.deepEqual(
+        Object.fromEntries(["fee","win","turn","chat","hot","canEnd","canFold","sars","hakemKot"].map(key => [key, lobby.rules[key]])),
+        Object.fromEntries(["fee","win","turn","chat","hot","canEnd","canFold","sars","hakemKot"].map(key => [key, roomRules[roomIndex][key]])),
+        "each room creator bot must apply its own room rules"
+      );
+      rooms.push({ code: lobby.code, players: group, rules: roomRules[roomIndex], completed: false });
       for (const client of group.slice(1)) {
         await engine.handle(client, { t: "hello" });
         await engine.handle(client, { t: "join", code: lobby.code });
@@ -222,12 +235,12 @@ test("20 synthetic players exercise five concurrent Hokm rooms with varied behav
     }
 
     assert.equal(rooms.filter(room => room.completed).length, 5,
-      "all five rooms must complete one hand before deadline; diagnostics: " + JSON.stringify(rooms.map(room => ({ code: room.code, completed: room.completed, players: room.players.map(p => ({ id: p.user.id, types: p.messages.slice(-12).map(m => m.t), state: latestState(clientById.get(p.user.id)) && (({ phase, turn, hakem, trick, tricks, hand_no }) => ({ phase, turn, hakem, trick, tricks, hand_no }))(latestState(clientById.get(p.user.id))) })) }))));
+      "all five bot-created rooms must complete one hand before deadline; diagnostics: " + JSON.stringify(rooms.map(room => ({ code: room.code, completed: room.completed, players: room.players.map(p => ({ id: p.user.id, types: p.messages.slice(-12).map(m => m.t), state: latestState(clientById.get(p.user.id)) && (({ phase, turn, hakem, trick, tricks, hand_no }) => ({ phase, turn, hakem, trick, tricks, hand_no }))(latestState(clientById.get(p.user.id))) })) }))));
     assert.equal(counters.invalidRejected, 1, "invalid card must be rejected");
     assert.equal(counters.reconnects, 1, "reconnect scenario must execute");
     assert.ok(counters.legalPlays >= 120, "the 20 players must perform at least 120 legal plays across five hands");
     assert.ok(counters.chats >= 1, "room chat must be exercised");
-    assert.equal(apiCalls.fees, 5, "each room must reserve entry fees exactly once");
+    assert.equal(apiCalls.fees, 5, "each bot-created room must reserve its own configured entry fee exactly once");
     assert.equal(apiCalls.payouts, 5, "each completed hand must invoke payout exactly once");
     assert.equal(apiCalls.roomChest >= 5, true, "room chest sync must be exercised in each room");
   } finally {
