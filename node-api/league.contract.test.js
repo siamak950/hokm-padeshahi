@@ -98,3 +98,21 @@ test("postponed fixtures require an audited admin resolution and valid forfeitin
     assert.ok(sql.includes(token), "missing postponed fixture safeguard: " + token);
   }
 });
+
+test("league champion tie-break and split payout remain deterministic and idempotent", async () => {
+  const sql = await read("20261227180000_league_rules_auto_schedule_prize_and_chat.sql");
+  assert.match(sql, /order by points desc,wins desc,\(goals_for-goals_against\) desc,goals_for desc,created_at asc limit 1/);
+  assert.match(sql, /captain_amount:=\(s\.prize_pool\+1\)\/2;partner_amount:=s\.prize_pool\/2/);
+  assert.match(sql, /on conflict do nothing/);
+  assert.match(sql, /payout_completed_at is not null then return jsonb_build_object\('paid',true,'duplicate',true/);
+  assert.match(sql, /hokm_apply_coin_delta\(t\.captain_id,captain_amount,'league_prize'/);
+  assert.match(sql, /hokm_apply_coin_delta\(t\.partner_id,partner_amount,'league_prize'/);
+});
+
+test("league deadline postpones unfinished fixtures instead of paying a premature champion", async () => {
+  const sql = await read("20261228130000_prevent_premature_league_champion_payout.sql");
+  assert.match(sql, /status='postponed' where season_id=s\.id and status='scheduled'/);
+  assert.match(sql, /status<>'finished'/);
+  assert.match(sql, /perform public\.hokm_league_payout_champion\(s\.id\)/);
+  assert.match(sql, /status='completed'/);
+});
