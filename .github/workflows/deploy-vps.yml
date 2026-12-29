@@ -64,4 +64,11 @@ jobs:
             echo "CHECK deploy script syntax"
             bash -n /usr/local/sbin/hokm-deploy && echo SYNTAX_OK || echo SYNTAX_ERROR
           fi
+          echo "CHECK local change summary"
+          git -c safe.directory="$PROJECT" -C "$PROJECT" diff --stat
+          git -c safe.directory="$PROJECT" -C "$PROJECT" diff --numstat
+          echo "CHECK server.js changed regions only"
+          git -c safe.directory="$PROJECT" -C "$PROJECT" diff --unified=0 -- node-api/server.js | grep '^@@' || true
+          echo "CHECK package metadata keys"
+          node -e 'const fs=require("fs");for(const p of ["node-api/package.json"]){const x=JSON.parse(fs.readFileSync(process.env.PROJECT+"/"+p));console.log(p,JSON.stringify({name:x.name,scripts:x.scripts,dependencies:Object.keys(x.dependencies||{}).sort(),devDependencies:Object.keys(x.devDependencies||{}).sort()}))}'
           echo "DIAGNOSTICS_FINISHED"
