@@ -5,6 +5,7 @@ on:
       - qa/room-message-concurrency-20261230
     paths:
       - "supabase/migrations/**"
+      - "node-api/**"
       - "node-api/league.contract.test.js"
       - ".github/workflows/qa-league-postgres.yml"
   workflow_dispatch:
