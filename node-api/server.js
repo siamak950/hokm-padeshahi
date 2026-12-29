@@ -1,3 +1,5 @@
+import dotenv from "dotenv";
+dotenv.config({ path: "/etc/hokm-padeshahi.env" });
 import http from "node:http";
 import {isIP} from "node:net";
 import path from "node:path";
