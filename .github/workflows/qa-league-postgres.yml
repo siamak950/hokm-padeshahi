@@ -85,7 +85,7 @@ jobs:
           DECLARE s uuid; r jsonb; n integer;
           BEGIN
             SELECT id INTO s FROM public.hokm_league_seasons WHERE status='registration' ORDER BY created_at DESC LIMIT 1;
-            r:=public.hokm_league_admin_config(s,'QA season',2,20,3,now()+interval '1 hour',24,15,0,'double_round_robin',false);
+            r:=public.hokm_league_admin_config(s,'QA season',2,20,3::smallint,now()+interval '1 hour',24,15,0::bigint,'double_round_robin',false);
             IF (r->>'handsPerMatch')::int<>3 THEN RAISE EXCEPTION 'CONFIG_HANDS_FAILED'; END IF;
             PERFORM public.hokm_league_register_team('p1','p2','Team One',NULL);
             PERFORM public.hokm_league_register_team('p3','p4','Team Two',NULL);
