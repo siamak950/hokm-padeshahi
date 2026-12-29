@@ -54,7 +54,7 @@ jobs:
           );
           CREATE TABLE public.qa_coin_calls(user_id text,amount bigint,reason text);
           CREATE OR REPLACE FUNCTION public.hokm_apply_coin_delta(p_user text,p_amount bigint,p_kind text,p_description text,p_reference text)
-          RETURNS jsonb LANGUAGE plpgsql AS $ BEGIN INSERT INTO public.qa_coin_calls VALUES(p_user,p_amount,p_kind); RETURN jsonb_build_object('ok',true); END $;
+          RETURNS jsonb LANGUAGE plpgsql AS 'BEGIN INSERT INTO public.qa_coin_calls VALUES(p_user,p_amount,p_kind); RETURN jsonb_build_object(''ok'',true); END';
           INSERT INTO public.hokm_users(id,role) VALUES
             ('admin-qa','admin'),
             ('p1','player'),('p2','player'),('p3','player'),('p4','player'),
