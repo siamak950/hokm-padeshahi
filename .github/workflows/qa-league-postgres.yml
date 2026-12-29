@@ -42,6 +42,15 @@ jobs:
           CREATE TABLE public.hokm_users(id text PRIMARY KEY, role text NOT NULL DEFAULT 'player', banned boolean NOT NULL DEFAULT false);
           CREATE TABLE public.hokm_user_follows(follower_id text NOT NULL REFERENCES public.hokm_users(id), following_id text NOT NULL REFERENCES public.hokm_users(id), PRIMARY KEY(follower_id,following_id));
           CREATE TABLE public.hokm_match_history(id text PRIMARY KEY, result jsonb NOT NULL DEFAULT '{}'::jsonb);
+          CREATE TABLE public.hokm_rooms(code text PRIMARY KEY, is_open boolean NOT NULL DEFAULT true);
+          CREATE TABLE public.hokm_room_members(
+            room_code text NOT NULL REFERENCES public.hokm_rooms(code),
+            user_id text NOT NULL REFERENCES public.hokm_users(id),
+            seat integer NOT NULL,
+            member_type text NOT NULL DEFAULT 'player',
+            PRIMARY KEY(room_code,user_id),
+            UNIQUE(room_code,seat)
+          );
           CREATE OR REPLACE FUNCTION public.hokm_apply_coin_delta(text,bigint,text,text,text)
           RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('ok',true) $$;
           INSERT INTO public.hokm_users(id,role) VALUES
