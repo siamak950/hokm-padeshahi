@@ -52,3 +52,10 @@ jobs:
           sha256sum "$PROJECT/node-api/server.js.backup"
           echo "LOCAL STATUS"
           git -c safe.directory="$PROJECT" -C "$PROJECT" status --short
+          echo "PATH OWNERSHIP AND MODES"
+          stat -c "%U:%G %a %n" "$PROJECT" "$PROJECT/node-api" "$PROJECT/node-api/server.js" "$PROJECT/node-api/package.json" "$PROJECT/node-api/package-lock.json" "$PROJECT/node-api/server.js.backup" /usr/local/sbin/hokm-deploy 2>&1
+          echo "RUNNER WRITE ACCESS"
+          id
+          for p in "$PROJECT" "$PROJECT/node-api" "$PROJECT/node-api/server.js" "$PROJECT/node-api/package.json" "$PROJECT/node-api/package-lock.json" "$PROJECT/node-api/server.js.backup"; do if test -w "$p"; then echo "WRITABLE $p"; else echo "NOT_WRITABLE $p"; fi; done
+          echo "DEPLOY SCRIPT PERMISSION"
+          if test -x /usr/local/sbin/hokm-deploy; then echo "DEPLOY_SCRIPT_EXECUTABLE"; else echo "DEPLOY_SCRIPT_NOT_EXECUTABLE"; fi
