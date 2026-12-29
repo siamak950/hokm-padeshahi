@@ -9,8 +9,9 @@ import {createHash,randomBytes,pbkdf2Sync,timingSafeEqual,createHmac} from "node
 import {WebSocketServer,WebSocket} from "ws";
 import {createClient} from "@supabase/supabase-js";
 import {makeEngine} from "../backend/game-room.js";
+import {createMessageScheduler} from "./message-scheduler.js";
 const PORT=Number(process.env.PORT||3000);
-let gameMessageQueue=Promise.resolve();
+const messageScheduler=createMessageScheduler();
 const SUPABASE_URL=process.env.SUPABASE_URL||"https://cfycepzmzvhytplqrnkn.supabase.co";
 const KEY=process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY;
 if(!KEY) throw Error("SUPABASE_SECRET_KEY is required");
@@ -430,8 +431,8 @@ async function initRealtime(){
  };
  const runtimeEnv={...process.env,HOKM_INTERNAL_KEY:INTERNAL,HOKM_NODE_API_URL:process.env.HOKM_NODE_API_URL||"http://127.0.0.1:"+PORT};
  engine=makeEngine(runtimeEnv,storage,state.hub_snapshot||{});
- const recover=async()=>{if(!runtimeLeaseHealthy)return;const task=gameMessageQueue.catch(()=>{}).then(()=>engine.recoverPending(1000));gameMessageQueue=task.catch(e=>{runtimeLeaseHealthy=false;console.error("pending_room_recovery_failed; stopping runtime to prevent divergent state",String(e));for(const peer of wss.clients)try{peer.terminate()}catch{}server.close(()=>process.exit(1));setTimeout(()=>process.exit(1),1000)});await gameMessageQueue};
- let recovery=await engine.recoverPending(1000);
+ let recoveryRunning=false;const recover=async()=>{if(!runtimeLeaseHealthy||recoveryRunning)return;recoveryRunning=true;try{await messageScheduler.runExclusive(()=>engine.recoverPending(1000))}catch(e){runtimeLeaseHealthy=false;console.error("pending_room_recovery_failed; stopping runtime to prevent divergent state",String(e));for(const peer of wss.clients)try{peer.terminate()}catch{}server.close(()=>process.exit(1));setTimeout(()=>process.exit(1),1000)}finally{recoveryRunning=false}};
+ let recovery=await messageScheduler.runExclusive(()=>engine.recoverPending(1000));
  for(let attempt=0;recovery.remaining>0&&attempt<12;attempt++){await new Promise(resolve=>setTimeout(resolve,5000));recovery=await engine.recoverPending(1000)}
  if(recovery.remaining>0)throw Error("pending_room_actions_remain_unrecovered");
  engine.resume();
@@ -448,7 +449,7 @@ let pingAt=0,lastPongAt=Date.now(),messageWindow=Date.now(),messageCount=0;
 const heartbeat=setInterval(()=>{if(ws.readyState!==WebSocket.OPEN)return;if(Date.now()-lastPongAt>60000){ws.terminate();return}pingAt=Date.now();ws.ping()},20000);
 const sessionGuard=setInterval(async()=>{if(ws.readyState!==WebSocket.OPEN)return;try{const fresh=await authToken(token);if(!fresh||fresh.id!==user.id){ws.close(4001,"session expired or revoked");return}c.user=fresh;c.authCheckedAt=Date.now()}catch{ws.close(1011,"session validation unavailable")}},60000);
 ws.on("pong",()=>{lastPongAt=Date.now();if(pingAt)c.ping=lastPongAt-pingAt});
-ws.on("message",data=>{try{if(!runtimeLeaseHealthy||Date.now()>=runtimeLeaseExpiresAt){ws.close(1012,"runtime lease expired");process.exit(1);return}const now=Date.now();if(now-messageWindow>=10000){messageWindow=now;messageCount=0}if(++messageCount>120){ws.close(1008,"message rate exceeded");return}const m=JSON.parse(data.toString());if(!m||typeof m!=="object"||Array.isArray(m))throw Error("invalid_message");const task=gameMessageQueue.catch(()=>{}).then(async()=>{const leaseOk=await engine.claimRoomForClient(c.id);if(!leaseOk){c.deliver(JSON.stringify({t:"error",msg:"اتاق در حال بازیابی است؛ دوباره تلاش کنید"}));return}await engine.processMessage(c,m)});gameMessageQueue=task.catch(e=>{runtimeLeaseHealthy=false;console.error("game_message_commit_failed; stopping runtime to prevent divergent state",String(e));for(const peer of wss.clients)try{peer.terminate()}catch{}server.close(()=>process.exit(1));setTimeout(()=>process.exit(1),1000)});}catch{c.sock.destroy()}});
+ws.on("message",data=>{try{if(!runtimeLeaseHealthy||Date.now()>=runtimeLeaseExpiresAt){ws.close(1012,"runtime lease expired");process.exit(1);return}const now=Date.now();if(now-messageWindow>=10000){messageWindow=now;messageCount=0}if(++messageCount>120){ws.close(1008,"message rate exceeded");return}const m=JSON.parse(data.toString());if(!m||typeof m!=="object"||Array.isArray(m))throw Error("invalid_message");messageScheduler.runMessage(c,async()=>{const leaseOk=await engine.claimRoomForClient(c.id);if(!leaseOk){c.deliver(JSON.stringify({t:"error",msg:"اتاق در حال بازیابی است؛ دوباره تلاش کنید"}));return}await engine.processMessage(c,m)}).catch(e=>{runtimeLeaseHealthy=false;console.error("game_message_commit_failed; stopping runtime to prevent divergent state",String(e));for(const peer of wss.clients)try{peer.terminate()}catch{}server.close(()=>process.exit(1));setTimeout(()=>process.exit(1),1000)});}catch{c.sock.destroy()}});
 ws.on("close",()=>{clearInterval(heartbeat);clearInterval(sessionGuard);wsRelease(peerIp);c.sock.destroyed=true;engine.close(c)});ws.on("error",()=>{clearInterval(heartbeat);clearInterval(sessionGuard);wsRelease(peerIp);c.sock.destroyed=true;engine.close(c)});});})().catch(e=>{wsRelease(peerIp);console.error("websocket_upgrade_failed",String(e));try{socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n")}catch{}socket.destroy()})});
 bootstrap().then(initRealtime).then(()=>server.listen(PORT,"0.0.0.0",()=>console.log("Hokm Padeshahi Node API and WebSocket listening on "+PORT))).catch(e=>{console.error("startup_failed",String(e));process.exit(1)});
 
