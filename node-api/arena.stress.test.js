@@ -258,3 +258,67 @@ test("20 synthetic players exercise five concurrent Hokm rooms with varied behav
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("four synthetic league players enter one private fixture room and start without game-entry fees", { timeout: 15000 }, async () => {
+  const originalFetch=globalThis.fetch;
+  const joined=new Map(),calls={fixtureStarted:[],reserveFees:0,payouts:0};
+  const storage={
+    async ensureRoom(){return {ok:true}},
+    async roomJoin(code,userId,role,preferredSeat){
+      if(role!=="player")return {ok:true};
+      if(!joined.has(code))joined.set(code,new Map());
+      const seats=joined.get(code);
+      if(seats.has(userId))return {seat:seats.get(userId)};
+      const seat=Number.isInteger(preferredSeat)?preferredSeat:[0,1,2,3].find(x=>![...seats.values()].includes(x));
+      if(!Number.isInteger(seat)||seats.has(userId)||[...seats.values()].includes(seat))throw Error("seat_conflict");
+      seats.set(userId,seat);return {seat};
+    },
+    async markLeagueFixtureStarted(code){calls.fixtureStarted.push(code);return {ok:true}},
+    async put(){},async roomLeave(){}
+  };
+  const engine=makeEngine({HOKM_INTERNAL_KEY:"synthetic-league-key".padEnd(64,"x"),HOKM_NODE_API_URL:"http://qa.invalid"},storage,{accounts:{},saved:{},tables:[]});
+  globalThis.fetch=async(url,init={})=>{
+    const path=String(url),payload=init.body?JSON.parse(init.body):{};
+    if(path.includes("/internal/reserve-fees")){calls.reserveFees++;return new Response(JSON.stringify({ok:true,balances:{}}),{status:200})}
+    if(path.includes("/internal/payout")){calls.payouts++;return new Response(JSON.stringify({ok:true,balances:{}}),{status:200})}
+    if(path.includes("/internal/match-record"))return new Response(JSON.stringify({ok:true,leagueResult:{ok:true,handsPlayed:1}}),{status:200});
+    throw Error("Unexpected request in isolated league-room test: "+path+" "+JSON.stringify(payload));
+  };
+  const players=Array.from({length:4},(_,i)=>qaClient("qa-league-"+(i+1),"لیگ آزمایشی "+(i+1),"cautious"));
+  const code="LQ"+Date.now().toString(36).toUpperCase().slice(-6);
+  try{
+    await engine.createLeagueRoom(code,players[0].user.id,"تست اتاق لیگ",players.map(p=>p.user.id),"fixture-qa-001");
+    for(const player of players)await engine.handle(player,{t:"hello"});
+    for(const player of players)await engine.handle(player,{t:"join",code});
+    await wait(10);
+    for(const player of players){
+      const lobby=player.messages.findLast(m=>m.t==="lobby");
+      assert.ok(lobby,"each fixture participant must receive the private league lobby");
+      assert.equal(lobby.code,code);
+      assert.equal(lobby.users.filter(x=>!x.spectator).length,4);
+    }
+    await engine.handle(players[0],{t:"chat",text:"پیام آزمایشی لیگ"});
+    await wait(5);
+    assert.ok(players.every(p=>p.messages.some(m=>m.t==="chat"&&m.text==="پیام آزمایشی لیگ")),"fixture chat must reach all four assigned players");
+    for(const player of players)await engine.handle(player,{t:"ready"});
+    await wait(50);
+    const states=players.map(p=>p.messages.findLast(m=>m.t==="state"));
+    assert.ok(states.every(s=>s&&["trump","play","vasat"].includes(s.phase)),"all four players must receive the started game state");
+    assert.equal(new Set(states.map(s=>s.code)).size,1,"all players must be in the same fixture room");
+    assert.equal(calls.fixtureStarted.length,1,"the fixture must transition to playing exactly once after four ready seats");
+    assert.equal(calls.reserveFees,0,"league matches must not reserve ordinary room entry fees");
+    assert.equal(calls.payouts,0,"the room-start smoke test must not execute a real or simulated prize payout");
+    engine.close(players[2]);
+    const replacement=qaClient(players[2].user.id,players[2].name,"cautious");
+    await engine.handle(replacement,{t:"hello"});
+    await wait(10);
+    const resumed=replacement.messages.findLast(m=>m.t==="state");
+    assert.equal(resumed?.code,code,"a disconnected league player must reconnect to the same fixture");
+    assert.equal(resumed?.seat,states[2].seat,"reconnect must preserve the exact fixture seat");
+    await engine.closeLeagueRoom(code);
+  }finally{
+    globalThis.fetch=originalFetch;
+    await engine.closeLeagueRoom(code).catch(()=>{});
+  }
+});
