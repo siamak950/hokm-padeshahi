@@ -51,4 +51,10 @@ jobs:
           fi
           test -z "$("${GIT[@]}" status --porcelain)"
           "${GIT[@]}" stash list -n 3
+          echo "=== VPS deploy permission diagnostics ==="
+          sudo -n -l
+          sudo -n test -x /usr/local/sbin/hokm-deploy
+          sudo -n stat -c "deploy_script=%n owner=%U group=%G mode=%a" /usr/local/sbin/hokm-deploy
+          sudo -n bash -n /usr/local/sbin/hokm-deploy
+          echo "=== Running deploy ==="
           sudo -n /usr/local/sbin/hokm-deploy
