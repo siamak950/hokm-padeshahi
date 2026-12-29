@@ -85,7 +85,30 @@ jobs:
             SELECT count(*) INTO n FROM public.hokm_league_fixtures WHERE season_id=s;
             IF n<>12 THEN RAISE EXCEPTION 'EXPECTED_12_FIXTURES_GOT_%',n; END IF;
             IF (r->>'fixtures')::int<>12 THEN RAISE EXCEPTION 'SCHEDULE_RESULT_MISMATCH'; END IF;
-          END $$;
+            UPDATE public.hokm_league_fixtures SET status='playing',room_code='QA000001'
+              WHERE id=(SELECT id FROM public.hokm_league_fixtures WHERE season_id=s ORDER BY round_no,id LIMIT 1);
+            SELECT jsonb_build_array(
+              jsonb_build_object('user_id',t0.captain_id,'is_bot',false),
+              jsonb_build_object('user_id',t0.partner_id,'is_bot',false),
+              jsonb_build_object('user_id',t1.captain_id,'is_bot',false),
+              jsonb_build_object('user_id',t1.partner_id,'is_bot',false)
+            ) INTO r
+            FROM public.hokm_league_fixtures f
+            JOIN public.hokm_league_teams t0 ON t0.id=f.team0_id
+            JOIN public.hokm_league_teams t1 ON t1.id=f.team1_id
+            WHERE f.room_code='QA000001';
+            PERFORM public.hokm_league_record_result('qa-match-0001','QA000001',0,7,3,r);
+            PERFORM public.hokm_league_record_result('qa-match-0002','QA000001',0,7,4,r);
+            PERFORM public.hokm_league_record_result('qa-match-0003','QA000001',1,5,7,r);
+            SELECT public.hokm_league_record_result('qa-match-0003','QA000001',1,5,7,r) INTO r;
+            IF coalesce((r->>'duplicate')::boolean,false) IS NOT TRUE THEN RAISE EXCEPTION 'DUPLICATE_RESULT_NOT_IDEMPOTENT'; END IF;
+            IF (SELECT points FROM public.hokm_league_teams t JOIN public.hokm_league_fixtures f ON t.id=f.team0_id WHERE f.room_code='QA000001')<>3 THEN
+              RAISE EXCEPTION 'WINNER_POINTS_NOT_THREE';
+            END IF;
+            IF (SELECT points FROM public.hokm_league_teams t JOIN public.hokm_league_fixtures f ON t.id=f.team1_id WHERE f.room_code='QA000001')<>1 THEN
+              RAISE EXCEPTION 'LOSER_POINTS_NOT_ONE';
+            END IF;
+          END $;
           SQL
       - name: Verify final scoring expressions and odd-hand constraints
         run: |
