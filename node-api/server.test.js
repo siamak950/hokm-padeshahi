@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { createHmac } from "node:crypto";
+import { createHmac, createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import WebSocket from "ws";
 
@@ -39,6 +39,20 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     req.on("end",()=>{
       const call={url:req.url,body:body?JSON.parse(body):{}};
       if(req.url?.includes("/rpc/"))rpcCalls.push(call);
+      if(req.url?.startsWith("/rest/v1/hokm_sessions?")){
+        const tokenHash=new URL(req.url,"http://127.0.0.1").searchParams.get("token_hash")?.replace(/^eq\./,"")||"";
+        res.writeHead(200,{"content-type":"application/json"});
+        return res.end(JSON.stringify({user_id:"qa-ws-"+tokenHash.slice(-12),expires_at:Date.now()+3600000}));
+      }
+      if(req.url?.startsWith("/rest/v1/hokm_users?")){
+        const id=new URL(req.url,"http://127.0.0.1").searchParams.get("id")?.replace(/^eq\./,"")||"";
+        res.writeHead(200,{"content-type":"application/json"});
+        return res.end(JSON.stringify({id,username:id,display_name:id,role:"player",level:1,banned:false}));
+      }
+      if(req.url?.startsWith("/rest/v1/hokm_wallets?")){
+        res.writeHead(200,{"content-type":"application/json"});
+        return res.end(JSON.stringify({balance:5000}));
+      }
       if(req.url?.startsWith("/rest/v1/hokm_league_fixtures")&&req.method==="GET"){
         fixtureReads.push(req.url);
         res.writeHead(200,{"content-type":"application/json"});
@@ -387,7 +401,42 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       ws.once("unexpected-response",(_req,response)=>{clearTimeout(timer);resolve(response.statusCode);ws.terminate()});
       ws.once("error",error=>{clearTimeout(timer);reject(error)});
     });
+
     assert.equal(deniedWs,403);
+    const liveSockets=[];
+    try {
+      const qaTokens=Array.from({length:20},(_,i)=>
+        createHash("sha256").update("qa-live-ws-player-"+i).digest("hex"));
+      const liveTickets=await Promise.all(qaTokens.map(async token=>{
+        const ticketResponse=await fetch(`http://127.0.0.1:${port}/api/ws-ticket`,{
+          method:"POST",headers:{Authorization:"Bearer "+token,Origin:"https://game.example"}
+        });
+        assert.equal(ticketResponse.status,201,"each synthetic player must receive an authenticated one-time ticket");
+        return (await ticketResponse.json()).ticket;
+      }));
+      await Promise.all(liveTickets.map((ticket,index)=>new Promise((resolve,reject)=>{
+        const ws=new WebSocket(`ws://127.0.0.1:${port}/ws?ticket=${encodeURIComponent(ticket)}`,{
+          headers:{Origin:"https://game.example"}
+        });
+        const timer=setTimeout(()=>{ws.terminate();reject(new Error("authenticated WebSocket connect timed out for player "+index))},5000);
+        ws.once("open",()=>{
+          clearTimeout(timer);
+          liveSockets.push(ws);
+          ws.send(JSON.stringify({t:"hello",name:"QA live "+index}));
+          resolve();
+        });
+        ws.once("unexpected-response",(_req,response)=>{
+          clearTimeout(timer);ws.terminate();reject(new Error("player "+index+" WebSocket rejected: "+response.statusCode));
+        });
+        ws.once("error",error=>{clearTimeout(timer);reject(error)});
+      })));
+      assert.equal(liveSockets.length,20,"twenty authenticated WebSocket clients must stay connected together");
+      await new Promise(resolve=>setTimeout(resolve,150));
+      assert.ok(liveSockets.every(ws=>ws.readyState===WebSocket.OPEN),"all twenty authenticated sockets must remain open after hello");
+    } finally {
+      for(const ws of liveSockets)if(ws.readyState===WebSocket.OPEN)ws.close();
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
     const secret="a".repeat(64);
     for(const [route,payload] of [
       ["/internal/reserve-fees",{events:[{eventId:"fee-test",userId:"user-test",amount:-50}],ts:Date.now()}],
