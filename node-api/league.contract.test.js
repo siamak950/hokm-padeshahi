@@ -116,3 +116,12 @@ test("league deadline postpones unfinished fixtures instead of paying a prematur
   assert.match(sql, /perform public\.hokm_league_payout_champion\(s\.id\)/);
   assert.match(sql, /status='completed'/);
 });
+
+test("free PostgreSQL league integration workflow is isolated from production", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/qa-league-postgres.yml", import.meta.url), "utf8");
+  assert.match(workflow, /image: postgres:16/);
+  assert.match(workflow, /PGDATABASE: hokm_qa/);
+  assert.match(workflow, /qa\/room-message-concurrency-20261230/);
+  assert.match(workflow, /20261230120000_restore_league_loser_one_point\.sql/);
+  assert.doesNotMatch(workflow, /SUPABASE_URL|SUPABASE_SECRET_KEY|194\.213\.118\.27|hokm-deploy/);
+});
