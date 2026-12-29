@@ -165,7 +165,11 @@ jobs:
             IF (SELECT payout_completed_at FROM public.hokm_league_seasons WHERE id=s) IS NULL THEN RAISE EXCEPTION 'CHAMPION_PAYOUT_NOT_COMPLETED'; END IF;
             IF (SELECT count(*) FROM public.hokm_league_prize_payouts WHERE season_id=s)<>2 THEN RAISE EXCEPTION 'CHAMPION_SPLIT_PAYOUT_MISSING'; END IF;
             IF (SELECT sum(amount) FROM public.hokm_league_prize_payouts WHERE season_id=s)<>500 THEN RAISE EXCEPTION 'CHAMPION_PAYOUT_TOTAL_MISMATCH'; END IF;
+            IF (SELECT min(amount) FROM public.hokm_league_prize_payouts WHERE season_id=s)<>250 OR (SELECT max(amount) FROM public.hokm_league_prize_payouts WHERE season_id=s)<>250 THEN RAISE EXCEPTION 'CHAMPION_PRIZE_NOT_SPLIT_EQUALLY'; END IF;
             IF (SELECT count(*) FROM public.qa_coin_calls WHERE reason='league_prize' AND amount>0)<>2 THEN RAISE EXCEPTION 'PRIZE_LEDGER_CALLS_MISSING'; END IF;
+            r:=public.hokm_league_payout_champion(s);
+            IF coalesce((r->>'duplicate')::boolean,false) IS NOT TRUE THEN RAISE EXCEPTION 'DUPLICATE_CHAMPION_PAYOUT_NOT_IDEMPOTENT'; END IF;
+            IF (SELECT count(*) FROM public.qa_coin_calls WHERE reason='league_prize' AND amount>0)<>2 THEN RAISE EXCEPTION 'DUPLICATE_PAYOUT_CHANGED_WALLET'; END IF;
           END $$;
           SQL
       - name: Verify final scoring expressions and odd-hand constraints
