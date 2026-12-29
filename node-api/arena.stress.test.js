@@ -159,6 +159,7 @@ test("20 synthetic players exercise five concurrent Hokm rooms with varied behav
             assert.ok((state.tricks || []).reduce((sum, value) => sum + value, 0) >= 7,
               "a completed hand must end when a team reaches seven tricks");
             room.completed = true;
+            await engine.closeLeagueRoom(room.code);
             continue;
           }
 
@@ -215,6 +216,7 @@ test("20 synthetic players exercise five concurrent Hokm rooms with varied behav
         if (state?.phase === "show" || state?.phase === "over") {
           assert.ok((state.tricks || []).reduce((sum, value) => sum + value, 0) >= 7);
           room.completed = true;
+          await engine.closeLeagueRoom(room.code);
         }
       }
     }
