@@ -166,7 +166,7 @@ jobs:
             IF (SELECT count(*) FROM public.hokm_league_prize_payouts WHERE season_id=s)<>2 THEN RAISE EXCEPTION 'CHAMPION_SPLIT_PAYOUT_MISSING'; END IF;
             IF (SELECT sum(amount) FROM public.hokm_league_prize_payouts WHERE season_id=s)<>500 THEN RAISE EXCEPTION 'CHAMPION_PAYOUT_TOTAL_MISMATCH'; END IF;
             IF (SELECT count(*) FROM public.qa_coin_calls WHERE reason='league_prize' AND amount>0)<>2 THEN RAISE EXCEPTION 'PRIZE_LEDGER_CALLS_MISSING'; END IF;
-          END $;
+          END $$;
           SQL
       - name: Verify final scoring expressions and odd-hand constraints
         run: |
