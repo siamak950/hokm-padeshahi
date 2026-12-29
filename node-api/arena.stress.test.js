@@ -171,7 +171,8 @@ test("20 synthetic players exercise five concurrent Hokm rooms with varied behav
               await engine.handle(client, { t: "trump", suit: selectedSuit });
             }
           } else if (state.phase === "play" && state.turn === state.seat && state.seat >= 0) {
-            const key = [room.code, state.hand_no, state.trick?.length || 0, state.turn].join(":");
+            const completedTricks = (state.tricks || []).reduce((sum, value) => sum + value, 0);
+            const key = [room.code, state.hand_no, completedTricks, state.trick?.length || 0, state.turn].join(":");
             if (acted.has(key)) continue;
             acted.add(key);
 
