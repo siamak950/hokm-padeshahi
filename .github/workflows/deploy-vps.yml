@@ -37,24 +37,24 @@ jobs:
     runs-on: [self-hosted, linux, x64, hokm-vps]
     environment: production
     steps:
-      - name: Preserve VPS-only changes and deploy tested commit
+      - name: Diagnose VPS deployment preconditions
         shell: bash
         run: |
-          set -Eeuo pipefail
+          set +e
           PROJECT=/opt/hokm-padeshahi
           BRANCH=fix/hokm-runtime-smoke-20261227
-          GIT=(git -c safe.directory="$PROJECT" -C "$PROJECT")
-          test "$("${GIT[@]}" branch --show-current)" = "$BRANCH"
-          "${GIT[@]}" status --short
-          if test -n "$("${GIT[@]}" status --porcelain)"; then
-            "${GIT[@]}" stash push --include-untracked -m "preserved-before-deploy-$GITHUB_SHA"
-          fi
-          test -z "$("${GIT[@]}" status --porcelain)"
-          "${GIT[@]}" stash list -n 3
-          echo "=== VPS deploy permission diagnostics ==="
+          echo "CHECK runner identity"
+          id
+          echo "CHECK project directory"
+          ls -ld "$PROJECT"
+          echo "CHECK git ownership and branch"
+          git -c safe.directory="$PROJECT" -C "$PROJECT" status --short
+          echo "CHECK branch"
+          git -c safe.directory="$PROJECT" -C "$PROJECT" branch --show-current
+          echo "CHECK sudo availability"
           sudo -n -l
-          sudo -n test -x /usr/local/sbin/hokm-deploy
-          sudo -n stat -c "deploy_script=%n owner=%U group=%G mode=%a" /usr/local/sbin/hokm-deploy
+          echo "CHECK deploy script"
+          sudo -n ls -l /usr/local/sbin/hokm-deploy
+          echo "CHECK deploy script syntax"
           sudo -n bash -n /usr/local/sbin/hokm-deploy
-          echo "=== Running deploy ==="
-          sudo -n /usr/local/sbin/hokm-deploy
+          echo "DIAGNOSTICS_FINISHED"
