@@ -52,3 +52,36 @@ test("a rejected message does not poison its client's next message", async () =>
   await scheduler.runMessage(client, async () => events.push("recovered"));
   assert.deepEqual(events, ["failed", "recovered"]);
 });
+
+test("20 clients across five rooms never overlap within a room", async () => {
+  const scheduler = createMessageScheduler();
+  const roomTails = Array.from({ length: 5 }, () => Promise.resolve());
+  const roomActive = Array(5).fill(0);
+  const roomMax = Array(5).fill(0);
+  let totalActive = 0, globalMax = 0, completed = 0;
+  const clients = Array.from({ length: 20 }, (_, i) => ({ room: Math.floor(i / 4) }));
+  const runRoomSerial = (room, task) => {
+    const prior = roomTails[room];
+    const current = prior.catch(() => {}).then(task);
+    roomTails[room] = current.catch(() => {});
+    return current;
+  };
+  const jobs = clients.flatMap(client =>
+    Array.from({ length: 3 }, (_, n) =>
+      scheduler.runMessage(client, () => runRoomSerial(client.room, async () => {
+        roomActive[client.room]++;
+        roomMax[client.room] = Math.max(roomMax[client.room], roomActive[client.room]);
+        totalActive++;
+        globalMax = Math.max(globalMax, totalActive);
+        await new Promise(resolve => setImmediate(resolve));
+        completed++;
+        totalActive--;
+        roomActive[client.room]--;
+      }))
+    )
+  );
+  await Promise.all(jobs);
+  assert.equal(completed, 60);
+  assert.ok(globalMax >= 5, `expected parallel room processing, saw ${globalMax}`);
+  assert.deepEqual(roomMax, [1, 1, 1, 1, 1]);
+});
