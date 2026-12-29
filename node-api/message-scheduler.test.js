@@ -35,8 +35,7 @@ test("recovery waits for active messages and blocks later messages", async () =>
   });
   const recovery = scheduler.runExclusive(async () => events.push("recovery"));
   const later = scheduler.runMessage({}, async () => events.push("later-message"));
-  await Promise.resolve();
-  await Promise.resolve();
+  await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(events, ["message-start"]);
   gate.resolve();
   await Promise.all([active, recovery, later]);
