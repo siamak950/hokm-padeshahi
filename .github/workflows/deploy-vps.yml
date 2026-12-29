@@ -37,29 +37,18 @@ jobs:
     runs-on: [self-hosted, linux, x64, hokm-vps]
     environment: production
     steps:
-      - name: Diagnose VPS deployment preconditions
+      - name: Inspect VPS local dependency changes safely
         shell: bash
         run: |
           set +e
           PROJECT=/opt/hokm-padeshahi
-          echo "CHECK runner identity"
-          id
-          echo "CHECK project directory"
-          ls -ld "$PROJECT"
-          echo "CHECK local files and branch"
+          echo "PACKAGE JSON DIFF"
+          git -c safe.directory="$PROJECT" -C "$PROJECT" diff -- node-api/package.json
+          echo "SERVER JS DIFF"
+          git -c safe.directory="$PROJECT" -C "$PROJECT" diff -- node-api/server.js
+          echo "LOCKFILE PACKAGE METADATA"
+          node -e 'const fs=require("fs");const p="/opt/hokm-padeshahi/node-api/package-lock.json";const x=JSON.parse(fs.readFileSync(p));console.log(JSON.stringify({lockfileVersion:x.lockfileVersion,root:x.packages?.[""],packages:Object.fromEntries(Object.entries(x.packages||{}).filter(([k])=>k && !k.includes("/node_modules/") && k.startsWith("node_modules/")).map(([k,v])=>[k,{version:v.version}]))}))'
+          echo "BACKUP HASH ONLY"
+          sha256sum "$PROJECT/node-api/server.js.backup"
+          echo "LOCAL STATUS"
           git -c safe.directory="$PROJECT" -C "$PROJECT" status --short
-          git -c safe.directory="$PROJECT" -C "$PROJECT" branch --show-current
-          echo "CHECK deploy script permissions"
-          sudo -n -l
-          ls -l /usr/local/sbin/hokm-deploy
-          bash -n /usr/local/sbin/hokm-deploy && echo DEPLOY_SCRIPT_SYNTAX_OK
-          echo "CHECK local change summary"
-          git -c safe.directory="$PROJECT" -C "$PROJECT" diff --stat
-          git -c safe.directory="$PROJECT" -C "$PROJECT" diff --numstat
-          echo "CHECK package metadata (no values or secrets)"
-          node -e 'const fs=require("fs");const p="/opt/hokm-padeshahi/node-api/package.json";const x=JSON.parse(fs.readFileSync(p));console.log(JSON.stringify({name:x.name,scripts:Object.keys(x.scripts||{}),dependencies:Object.keys(x.dependencies||{}).sort(),devDependencies:Object.keys(x.devDependencies||{}).sort()}))'
-          echo "CHECK appended server.js lines (sensitive values masked)"
-          git -c safe.directory="$PROJECT" -C "$PROJECT" diff --unified=0 -- node-api/server.js | grep "^+" | grep -v "^+++" | sed -E 's/(token|secret|password|service_role|api[_-]?key)[^,;]*/\1=[REDACTED]/Ig; s/([A-Za-z0-9_]*(KEY|TOKEN|SECRET|PASSWORD)[A-Za-z0-9_]*[[:space:]]*[:=][[:space:]]*)[^,; ]+/\1[REDACTED]/Ig'
-          echo "CHECK backup and lockfile metadata"
-          ls -l "$PROJECT/node-api/package-lock.json" "$PROJECT/node-api/server.js.backup" 2>&1
-          echo "DIAGNOSTICS_FINISHED"
