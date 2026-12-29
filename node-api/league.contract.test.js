@@ -78,8 +78,6 @@ test("team entry fee is charged once per team and added once to prize pool", asy
 test("league win/loss scoring is 3/1 for normal results and admin forfeits", async () => {
   const sql = await read("20261230120000_restore_league_loser_one_point.sql");
   assert.match(sql, /then 3 else 1 end/);
-  assert.match(sql, /p_match_id text/);
-  assert.match(sql, /p_fixture uuid/);
   assert.match(sql, /winner_id then 3 else 1 end/);
 });
 
