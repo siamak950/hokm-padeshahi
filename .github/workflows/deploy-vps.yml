@@ -42,33 +42,24 @@ jobs:
         run: |
           set +e
           PROJECT=/opt/hokm-padeshahi
-          BRANCH=fix/hokm-runtime-smoke-20261227
           echo "CHECK runner identity"
           id
           echo "CHECK project directory"
           ls -ld "$PROJECT"
-          echo "CHECK git ownership and branch"
+          echo "CHECK local files and branch"
           git -c safe.directory="$PROJECT" -C "$PROJECT" status --short
-          echo "CHECK branch"
           git -c safe.directory="$PROJECT" -C "$PROJECT" branch --show-current
-          echo "CHECK sudo availability"
+          echo "CHECK deploy script permissions"
           sudo -n -l
-          echo "CHECK deploy script metadata (unprivileged)"
           ls -l /usr/local/sbin/hokm-deploy
-          stat /usr/local/sbin/hokm-deploy
-          echo "CHECK deploy script readability"
-          test -r /usr/local/sbin/hokm-deploy && echo READABLE || echo NOT_READABLE
-          echo "CHECK deploy script contents"
-          if test -r /usr/local/sbin/hokm-deploy; then
-            sed -n '1,240p' /usr/local/sbin/hokm-deploy
-            echo "CHECK deploy script syntax"
-            bash -n /usr/local/sbin/hokm-deploy && echo SYNTAX_OK || echo SYNTAX_ERROR
-          fi
+          bash -n /usr/local/sbin/hokm-deploy && echo DEPLOY_SCRIPT_SYNTAX_OK
           echo "CHECK local change summary"
           git -c safe.directory="$PROJECT" -C "$PROJECT" diff --stat
           git -c safe.directory="$PROJECT" -C "$PROJECT" diff --numstat
-          echo "CHECK server.js changed regions only"
-          git -c safe.directory="$PROJECT" -C "$PROJECT" diff --unified=0 -- node-api/server.js | grep '^@@' || true
-          echo "CHECK package metadata keys"
-          node -e 'const fs=require("fs");for(const p of ["node-api/package.json"]){const x=JSON.parse(fs.readFileSync(process.env.PROJECT+"/"+p));console.log(p,JSON.stringify({name:x.name,scripts:x.scripts,dependencies:Object.keys(x.dependencies||{}).sort(),devDependencies:Object.keys(x.devDependencies||{}).sort()}))}'
+          echo "CHECK package metadata (no values or secrets)"
+          node -e 'const fs=require("fs");const p="/opt/hokm-padeshahi/node-api/package.json";const x=JSON.parse(fs.readFileSync(p));console.log(JSON.stringify({name:x.name,scripts:Object.keys(x.scripts||{}),dependencies:Object.keys(x.dependencies||{}).sort(),devDependencies:Object.keys(x.devDependencies||{}).sort()}))'
+          echo "CHECK appended server.js lines (sensitive values masked)"
+          git -c safe.directory="$PROJECT" -C "$PROJECT" diff --unified=0 -- node-api/server.js | grep "^+" | grep -v "^+++" | sed -E 's/(token|secret|password|service_role|api[_-]?key)[^,;]*/\1=[REDACTED]/Ig; s/([A-Za-z0-9_]*(KEY|TOKEN|SECRET|PASSWORD)[A-Za-z0-9_]*[[:space:]]*[:=][[:space:]]*)[^,; ]+/\1[REDACTED]/Ig'
+          echo "CHECK backup and lockfile metadata"
+          ls -l "$PROJECT/node-api/package-lock.json" "$PROJECT/node-api/server.js.backup" 2>&1
           echo "DIAGNOSTICS_FINISHED"
