@@ -85,7 +85,7 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
-          DECLARE s uuid; r jsonb; n integer; i integer; f record; players jsonb; hand_no integer; code text;
+          DECLARE s uuid; r jsonb; n integer; i integer; fixture_row record; players jsonb; hand_no integer; code text;
           BEGIN
             SELECT id INTO s FROM public.hokm_league_seasons WHERE status='registration' ORDER BY created_at DESC LIMIT 1;
             r:=public.hokm_league_admin_config(s,'QA season',2,20,3::smallint,now()+interval '1 hour',24,15,25::bigint,'double_round_robin',false);
@@ -133,7 +133,7 @@ jobs:
             );
             IF (SELECT count(*) FROM public.hokm_league_fixture_admin_actions WHERE action='forfeit' AND admin_user_id='admin-qa')<>1 THEN RAISE EXCEPTION 'FORFEIT_AUDIT_MISSING'; END IF;
             IF (SELECT points FROM public.hokm_league_teams WHERE id=(SELECT forfeiting_team_id FROM public.hokm_league_fixture_admin_actions WHERE action='forfeit' ORDER BY id DESC LIMIT 1))<>1 THEN RAISE EXCEPTION 'FORFEIT_LOSER_POINT_NOT_ONE'; END IF;
-            IF (SELECT points FROM public.hokm_league_teams WHERE id=(SELECT CASE WHEN a.forfeiting_team_id=f.team0_id THEN f.team1_id ELSE f.team0_id END FROM public.hokm_league_fixture_admin_actions a JOIN public.hokm_league_fixtures f ON f.id=a.fixture_id WHERE a.action='forfeit' ORDER BY a.id DESC LIMIT 1))<>3 THEN RAISE EXCEPTION 'FORFEIT_WINNER_POINT_NOT_THREE'; END IF;
+            IF (SELECT points FROM public.hokm_league_teams WHERE id=(SELECT CASE WHEN a.forfeiting_team_id=fx.team0_id THEN fx.team1_id ELSE fx.team0_id END FROM public.hokm_league_fixture_admin_actions a JOIN public.hokm_league_fixtures fx ON fx.id=a.fixture_id WHERE a.action='forfeit' ORDER BY a.id DESC LIMIT 1))<>3 THEN RAISE EXCEPTION 'FORFEIT_WINNER_POINT_NOT_THREE'; END IF;
             UPDATE public.hokm_league_fixtures SET status='postponed'
               WHERE id=(SELECT id FROM public.hokm_league_fixtures WHERE season_id=s AND status='scheduled' ORDER BY round_no,id LIMIT 1);
             PERFORM public.hokm_league_admin_resolve_fixture(
@@ -141,9 +141,9 @@ jobs:
               'reschedule',now()+interval '2 hours',NULL,'admin-qa','automated QA reschedule'
             );
             IF (SELECT count(*) FROM public.hokm_league_fixture_admin_actions WHERE action='reschedule' AND admin_user_id='admin-qa')<>1 THEN RAISE EXCEPTION 'RESCHEDULE_AUDIT_MISSING'; END IF;
-            FOR f IN SELECT * FROM public.hokm_league_fixtures WHERE season_id=s AND status='scheduled' ORDER BY round_no,id LOOP
-              code:='QA'||replace(f.id::text,'-','');
-              UPDATE public.hokm_league_fixtures SET status='playing',room_code=code WHERE id=f.id;
+            FOR fixture_row IN SELECT * FROM public.hokm_league_fixtures WHERE season_id=s AND status='scheduled' ORDER BY round_no,id LOOP
+              code:='QA'||replace(fixture_row.id::text,'-','');
+              UPDATE public.hokm_league_fixtures SET status='playing',room_code=code WHERE id=fixture_row.id;
               SELECT jsonb_build_array(
                 jsonb_build_object('user_id',t0.captain_id,'is_bot',false),
                 jsonb_build_object('user_id',t0.partner_id,'is_bot',false),
@@ -151,7 +151,7 @@ jobs:
                 jsonb_build_object('user_id',t1.partner_id,'is_bot',false)
               ) INTO players
               FROM public.hokm_league_teams t0,public.hokm_league_teams t1
-              WHERE t0.id=f.team0_id AND t1.id=f.team1_id;
+              WHERE t0.id=fixture_row.team0_id AND t1.id=fixture_row.team1_id;
               FOR hand_no IN 1..3 LOOP
                 PERFORM public.hokm_league_record_result(
                   'qa-'||replace(f.id::text,'-','')||'-'||hand_no,
