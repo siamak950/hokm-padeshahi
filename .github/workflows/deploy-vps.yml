@@ -67,3 +67,17 @@ jobs:
       - name: Deploy and verify VPS service
         shell: bash
         run: sudo -n /usr/local/sbin/hokm-deploy
+
+      - name: Production API and WebSocket security smoke test
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          BASE=http://127.0.0.1:3000
+          curl --fail --silent "$BASE/health"
+          curl --fail --silent "$BASE/ping"
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$BASE/api/me")
+          test "$status" = "401" || { echo "Unauthenticated /api/me returned $status"; exit 1; }
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$BASE/api/ws-ticket")
+          test "$status" = "401" || { echo "Unauthenticated /api/ws-ticket returned $status"; exit 1; }
+          cd /opt/hokm-padeshahi
+          HOKM_TEST_URL="$BASE" node tests/websocket-smoke.mjs
