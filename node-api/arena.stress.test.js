@@ -152,7 +152,8 @@ test("20 synthetic players exercise five concurrent Hokm rooms with varied behav
     // Exercise room chat without using any production account or message service.
     await engine.handle(players[0], { t: "chat", text: "QA room chat check" });
     await wait(5);
-    assert.ok(players[1].messages.some(message => message.t === "chat" && message.text === "QA room chat check"));
+    assert.ok(players[5].messages.some(message => message.t === "chat" && message.text === "QA room chat check"),
+      "chat-enabled room must deliver chat to its joined players");
     counters.chats++;
 
     // All four players in each room become ready; the real game engine deals the cards.
