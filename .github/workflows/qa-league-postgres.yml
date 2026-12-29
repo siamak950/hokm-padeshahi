@@ -154,7 +154,7 @@ jobs:
               WHERE t0.id=fixture_row.team0_id AND t1.id=fixture_row.team1_id;
               FOR hand_no IN 1..3 LOOP
                 PERFORM public.hokm_league_record_result(
-                  'qa-'||replace(f.id::text,'-','')||'-'||hand_no,
+                  'qa-'||replace(fixture_row.id::text,'-','')||'-'||hand_no,
                   code,
                   CASE WHEN hand_no=2 THEN 1 ELSE 0 END,
                   7,5,players
