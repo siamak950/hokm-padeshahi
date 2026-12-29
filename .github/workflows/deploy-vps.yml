@@ -63,3 +63,7 @@ jobs:
           sudo -n -l 2>&1 || true
           echo "DEPLOY SCRIPT CONTENT (NO EXECUTION)"
           sed -n "1,180p" /usr/local/sbin/hokm-deploy 2>&1 || true
+
+      - name: Deploy and verify VPS service
+        shell: bash
+        run: sudo -n /usr/local/sbin/hokm-deploy
