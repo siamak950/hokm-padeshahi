@@ -183,7 +183,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.doesNotMatch(html,/hokm-padeshahi-api\.afshino950\.workers\.dev\/ws\?token=/,"the league room page must not connect to the retired worker WebSocket endpoint");
     const leagueUi=await (await import("node:fs/promises")).readFile(new URL("../backend/league-ui.html",import.meta.url),"utf8");
     assert.match(leagueUi,/\/api\/league\/fixture\/start/,"fixture start action must request a server-allocated league room");
-    assert.match(leagueUi,/location\\.href='\\/\\?code='\\+encodeURIComponent\\(d\\.roomCode\\)/,"the returned room code must be passed into the game page");
+    assert.ok(leagueUi.includes("location.href='/?code='+encodeURIComponent(d.roomCode)"),"the returned room code must be passed into the game page");
     assert.match(serverSource,/if\(!f\.team0_id\|\|!f\.team1_id\|\|f\.team0_id===f\.team1_id\)/,"league room access must reject malformed fixture team IDs");
     assert.match(serverSource,/Array\.isArray\(teams\)\|\|teams\.length!==2/,"league room access must require both fixture teams to exist");
     assert.match(serverSource,/new Set\(playerIds\)\.size!==4/,"league room access must reject duplicate or incomplete four-player rosters");
