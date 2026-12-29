@@ -1,0 +1,106 @@
+name: QA league PostgreSQL integration
+on:
+  push:
+    branches:
+      - qa/room-message-concurrency-20261230
+    paths:
+      - "supabase/migrations/**"
+      - "node-api/league.contract.test.js"
+      - ".github/workflows/qa-league-postgres.yml"
+  workflow_dispatch:
+jobs:
+  league-postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hokm_qa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hokm_qa"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: hokm_qa
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bootstrap isolated disposable schema
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          CREATE ROLE service_role NOLOGIN;
+          CREATE TABLE public.hokm_users(id text PRIMARY KEY, role text NOT NULL DEFAULT 'player', banned boolean NOT NULL DEFAULT false);
+          CREATE TABLE public.hokm_user_follows(follower_id text NOT NULL REFERENCES public.hokm_users(id), following_id text NOT NULL REFERENCES public.hokm_users(id), PRIMARY KEY(follower_id,following_id));
+          CREATE TABLE public.hokm_match_history(id text PRIMARY KEY, result jsonb NOT NULL DEFAULT '{}'::jsonb);
+          CREATE OR REPLACE FUNCTION public.hokm_apply_coin_delta(text,bigint,text,text,text)
+          RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('ok',true) $$;
+          INSERT INTO public.hokm_users(id,role) VALUES
+            ('admin-qa','admin'),
+            ('p1','player'),('p2','player'),('p3','player'),('p4','player'),
+            ('p5','player'),('p6','player'),('p7','player'),('p8','player');
+          INSERT INTO public.hokm_user_follows(follower_id,following_id)
+          VALUES ('p2','p1'),('p4','p3'),('p6','p5'),('p8','p7');
+          SQL
+      - name: Apply league migrations to disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          for file in \
+            supabase/migrations/20261227170000_create_two_player_home_away_league.sql \
+            supabase/migrations/20261227180000_league_rules_auto_schedule_prize_and_chat.sql \
+            supabase/migrations/20261227193000_charge_league_fee_per_team.sql \
+            supabase/migrations/20261227202458_league_winner_three_points_loser_zero.sql \
+            supabase/migrations/20261227210756_serialize_hokm_league_match_result_retries.sql \
+            supabase/migrations/20261228130000_prevent_premature_league_champion_payout.sql \
+            supabase/migrations/20261228143000_admin_resolve_postponed_league_fixtures.sql \
+            supabase/migrations/20261228160000_require_valid_forfeit_team.sql \
+            supabase/migrations/20261230120000_restore_league_loser_one_point.sql
+          do
+            echo "Applying $file"
+            psql -v ON_ERROR_STOP=1 -f "$file"
+          done
+      - name: Exercise league configuration, registration and schedule
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE s uuid; r jsonb; n integer;
+          BEGIN
+            SELECT id INTO s FROM public.hokm_league_seasons WHERE status='registration' ORDER BY created_at DESC LIMIT 1;
+            r:=public.hokm_league_admin_config(s,'QA season',2,20,3,now()+interval '1 hour',24,15,0,'double_round_robin',false);
+            IF (r->>'handsPerMatch')::int<>3 THEN RAISE EXCEPTION 'CONFIG_HANDS_FAILED'; END IF;
+            PERFORM public.hokm_league_register_team('p1','p2','Team One',NULL);
+            PERFORM public.hokm_league_register_team('p3','p4','Team Two',NULL);
+            PERFORM public.hokm_league_register_team('p5','p6','Team Three',NULL);
+            PERFORM public.hokm_league_register_team('p7','p8','Team Four',NULL);
+            r:=public.hokm_league_start(s);
+            SELECT count(*) INTO n FROM public.hokm_league_fixtures WHERE season_id=s;
+            IF n<>12 THEN RAISE EXCEPTION 'EXPECTED_12_FIXTURES_GOT_%',n; END IF;
+            IF (r->>'fixtures')::int<>12 THEN RAISE EXCEPTION 'SCHEDULE_RESULT_MISMATCH'; END IF;
+          END $$;
+          SQL
+      - name: Verify final scoring expressions and odd-hand constraints
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE d text;
+          BEGIN
+            SELECT pg_get_functiondef('public.hokm_league_record_result(text,text,integer,integer,integer,jsonb)'::regprocedure) INTO d;
+            IF position('then 3 else 1 end' in d)=0 THEN RAISE EXCEPTION 'NORMAL_RESULT_SCORING_NOT_3_1'; END IF;
+            SELECT pg_get_functiondef('public.hokm_league_admin_resolve_fixture(uuid,text,timestamp with time zone,uuid,text,text)'::regprocedure) INTO d;
+            IF position('then 3 else 1 end' in d)=0 THEN RAISE EXCEPTION 'FORFEIT_SCORING_NOT_3_1'; END IF;
+            BEGIN
+              UPDATE public.hokm_league_seasons SET hands_per_match=2;
+              RAISE EXCEPTION 'EVEN_HANDS_WERE_ACCEPTED';
+            EXCEPTION WHEN check_violation THEN NULL;
+            END;
+          END $$;
+          SQL
