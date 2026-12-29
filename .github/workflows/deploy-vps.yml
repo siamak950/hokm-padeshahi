@@ -59,3 +59,7 @@ jobs:
           for p in "$PROJECT" "$PROJECT/node-api" "$PROJECT/node-api/server.js" "$PROJECT/node-api/package.json" "$PROJECT/node-api/package-lock.json" "$PROJECT/node-api/server.js.backup"; do if test -w "$p"; then echo "WRITABLE $p"; else echo "NOT_WRITABLE $p"; fi; done
           echo "DEPLOY SCRIPT PERMISSION"
           if test -x /usr/local/sbin/hokm-deploy; then echo "DEPLOY_SCRIPT_EXECUTABLE"; else echo "DEPLOY_SCRIPT_NOT_EXECUTABLE"; fi
+          echo "SUDO ALLOWLIST"
+          sudo -n -l 2>&1 || true
+          echo "DEPLOY SCRIPT CONTENT (NO EXECUTION)"
+          sed -n "1,180p" /usr/local/sbin/hokm-deploy 2>&1 || true
