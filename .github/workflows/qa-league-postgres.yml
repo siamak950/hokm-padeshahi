@@ -85,7 +85,7 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
-          DECLARE s uuid; r jsonb; n integer; i integer;
+          DECLARE s uuid; r jsonb; n integer; i integer; f record; players jsonb; hand_no integer; code text;
           BEGIN
             SELECT id INTO s FROM public.hokm_league_seasons WHERE status='registration' ORDER BY created_at DESC LIMIT 1;
             r:=public.hokm_league_admin_config(s,'QA season',2,20,3::smallint,now()+interval '1 hour',24,15,25::bigint,'double_round_robin',false);
@@ -141,7 +141,32 @@ jobs:
               'reschedule',now()+interval '2 hours',NULL,'admin-qa','automated QA reschedule'
             );
             IF (SELECT count(*) FROM public.hokm_league_fixture_admin_actions WHERE action='reschedule' AND admin_user_id='admin-qa')<>1 THEN RAISE EXCEPTION 'RESCHEDULE_AUDIT_MISSING'; END IF;
-          END $$;
+            FOR f IN SELECT * FROM public.hokm_league_fixtures WHERE season_id=s AND status='scheduled' ORDER BY round_no,id LOOP
+              code:='QA'||replace(f.id::text,'-','');
+              UPDATE public.hokm_league_fixtures SET status='playing',room_code=code WHERE id=f.id;
+              SELECT jsonb_build_array(
+                jsonb_build_object('user_id',t0.captain_id,'is_bot',false),
+                jsonb_build_object('user_id',t0.partner_id,'is_bot',false),
+                jsonb_build_object('user_id',t1.captain_id,'is_bot',false),
+                jsonb_build_object('user_id',t1.partner_id,'is_bot',false)
+              ) INTO players
+              FROM public.hokm_league_teams t0,public.hokm_league_teams t1
+              WHERE t0.id=f.team0_id AND t1.id=f.team1_id;
+              FOR hand_no IN 1..3 LOOP
+                PERFORM public.hokm_league_record_result(
+                  'qa-'||replace(f.id::text,'-','')||'-'||hand_no,
+                  code,
+                  CASE WHEN hand_no=2 THEN 1 ELSE 0 END,
+                  7,5,players
+                );
+              END LOOP;
+            END LOOP;
+            IF (SELECT status FROM public.hokm_league_seasons WHERE id=s)<>'completed' THEN RAISE EXCEPTION 'SEASON_NOT_COMPLETED_AFTER_ALL_FIXTURES'; END IF;
+            IF (SELECT payout_completed_at FROM public.hokm_league_seasons WHERE id=s) IS NULL THEN RAISE EXCEPTION 'CHAMPION_PAYOUT_NOT_COMPLETED'; END IF;
+            IF (SELECT count(*) FROM public.hokm_league_prize_payouts WHERE season_id=s)<>2 THEN RAISE EXCEPTION 'CHAMPION_SPLIT_PAYOUT_MISSING'; END IF;
+            IF (SELECT sum(amount) FROM public.hokm_league_prize_payouts WHERE season_id=s)<>500 THEN RAISE EXCEPTION 'CHAMPION_PAYOUT_TOTAL_MISMATCH'; END IF;
+            IF (SELECT count(*) FROM public.qa_coin_calls WHERE reason='league_prize' AND amount>0)<>2 THEN RAISE EXCEPTION 'PRIZE_LEDGER_CALLS_MISSING'; END IF;
+          END $;
           SQL
       - name: Verify final scoring expressions and odd-hand constraints
         run: |
