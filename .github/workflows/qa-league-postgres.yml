@@ -69,6 +69,7 @@ jobs:
           for file in \
             supabase/migrations/20261227170000_create_two_player_home_away_league.sql \
             supabase/migrations/20261227180000_league_rules_auto_schedule_prize_and_chat.sql \
+            supabase/migrations/20261227182000_league_duration_deadline.sql \
             supabase/migrations/20261227193000_charge_league_fee_per_team.sql \
             supabase/migrations/20261227202458_league_winner_three_points_loser_zero.sql \
             supabase/migrations/20261227210756_serialize_hokm_league_match_result_retries.sql \
