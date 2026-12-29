@@ -140,7 +140,7 @@ jobs:
               'reschedule',now()+interval '2 hours',NULL,'admin-qa','automated QA reschedule'
             );
             IF (SELECT count(*) FROM public.hokm_league_fixture_admin_actions WHERE action='reschedule' AND admin_user_id='admin-qa')<>1 THEN RAISE EXCEPTION 'RESCHEDULE_AUDIT_MISSING'; END IF;
-          END $;
+          END $$;
           SQL
       - name: Verify final scoring expressions and odd-hand constraints
         run: |
