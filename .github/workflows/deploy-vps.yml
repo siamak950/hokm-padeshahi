@@ -79,5 +79,11 @@ jobs:
           test "$status" = "401" || { echo "Unauthenticated /api/me returned $status"; exit 1; }
           status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$BASE/api/ws-ticket")
           test "$status" = "401" || { echo "Unauthenticated /api/ws-ticket returned $status"; exit 1; }
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$BASE/api/login" -H 'content-type: application/json' --data '{"username":"__invalid_smoke_user__","password":"wrong-password"}')
+          test "$status" = "401" || { echo "Invalid login returned $status"; exit 1; }
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$BASE/api/register" -H 'content-type: application/json' --data '{"username":"x","password":"short"}')
+          test "$status" = "400" || { echo "Invalid registration returned $status"; exit 1; }
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$BASE/api/ws-ticket" -H 'authorization: Bearer invalid-smoke-token')
+          test "$status" = "401" || { echo "Invalid session ticket request returned $status"; exit 1; }
           cd /opt/hokm-padeshahi
           HOKM_TEST_URL="$BASE" node tests/websocket-smoke.mjs
