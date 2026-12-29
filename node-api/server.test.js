@@ -129,7 +129,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
   const port = 20000 + Math.floor(Math.random() * 20000);
   const startApi=()=>spawn(process.execPath,["server.js"],{
     cwd:new URL(".",import.meta.url),
-    env:{...process.env,PORT:String(port),SUPABASE_URL:`http://127.0.0.1:${db.address().port}`,SUPABASE_SECRET_KEY:"test-only-not-a-real-secret",HOKM_INTERNAL_KEY:"a".repeat(64),ALLOWED_ORIGINS:"https://game.example"},
+    env:{...process.env,PORT:String(port),SUPABASE_URL:`http://127.0.0.1:${db.address().port}`,SUPABASE_SECRET_KEY:"test-only-not-a-real-secret",HOKM_INTERNAL_KEY:"a".repeat(64),HOKM_NODE_API_URL:"http://127.0.0.1:"+port,ALLOWED_ORIGINS:"https://game.example"},
     stdio:["ignore","pipe","pipe"]
   });
   let child=startApi();
