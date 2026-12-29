@@ -35,7 +35,10 @@ export function createMessageScheduler() {
 
   function runMessage(client, task) {
     const previous = clients.get(client) || Promise.resolve();
-    const current = previous.catch(() => {}).then(() => schedule(task, false));
+    const current = schedule(async () => {
+      await previous.catch(() => {});
+      return task();
+    }, false);
     clients.set(client, current.catch(() => {}));
     return current;
   }
