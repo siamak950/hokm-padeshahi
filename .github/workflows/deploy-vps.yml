@@ -93,7 +93,7 @@ jobs:
           psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -c "GRANT CREATE ON SCHEMA public TO hokm_runtime_owner"
           for source in database/selfhost-export/11-selfhost-table-baseline.sql database/selfhost-export/12-selfhost-functions-normalized.sql database/selfhost-export/05-recovered-runtime-rpcs.sql database/selfhost-export/10-local-room-action-notify.sql database/selfhost-export/04-public-triggers.sql database/selfhost-export/06-runtime-rpc-execute-grants.sql database/selfhost-export/07-runtime-table-grants-and-policies.sql database/selfhost-export/13-wallet-transaction-acceptance.sql; do
             owned="$RUNNER_TEMP/owned-$(basename "$source")"
-            { printf 'SET ROLE hokm_runtime_owner;\\n'; cat "$source"; } > "$owned"
+            { printf 'SET ROLE hokm_runtime_owner;\n'; cat "$source"; } > "$owned"
             psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -f "$owned"
           done
           counts="$(psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -Atc "SELECT (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p'))||':'||(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public')||':'||(SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal)||':'||(SELECT count(*) FROM pg_policies WHERE schemaname='public')")"
