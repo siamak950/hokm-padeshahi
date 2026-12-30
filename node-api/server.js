@@ -7,15 +7,14 @@ import {fileURLToPath} from "node:url";
 import {readFile} from "node:fs/promises";
 import {createHash,randomBytes,pbkdf2Sync,timingSafeEqual,createHmac} from "node:crypto";
 import {WebSocketServer,WebSocket} from "ws";
-import {createClient} from "@supabase/supabase-js";
+import {createPostgresStore} from "./postgres-store.js";
 import {makeEngine} from "../backend/game-room.js";
 import {createMessageScheduler} from "./message-scheduler.js";
 const PORT=Number(process.env.PORT||3000);
 const messageScheduler=createMessageScheduler();
-const SUPABASE_URL=process.env.SUPABASE_URL||"https://cfycepzmzvhytplqrnkn.supabase.co";
-const KEY=process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY;
-if(!KEY) throw Error("SUPABASE_SECRET_KEY is required");
-const db=createClient(SUPABASE_URL,KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+const DATABASE_URL=process.env.DATABASE_URL;
+if(!DATABASE_URL) throw Error("DATABASE_URL is required for the local PostgreSQL database");
+const db=createPostgresStore({connectionString:DATABASE_URL});
 let INTERNAL=process.env.HOKM_INTERNAL_KEY||"";
 const origins=(process.env.ALLOWED_ORIGINS||"").split(",").map(x=>x.trim()).filter(Boolean);
 const trustedProxies=new Set((process.env.TRUSTED_PROXY_IPS||"").split(",").map(x=>x.trim().replace(/^::ffff:/,"")).filter(Boolean));
@@ -556,5 +555,5 @@ ws.on("message",data=>{try{if(!runtimeLeaseHealthy||Date.now()>=runtimeLeaseExpi
 ws.on("close",()=>{clearInterval(heartbeat);clearInterval(sessionGuard);wsRelease(peerIp);c.sock.destroyed=true;engine.close(c)});ws.on("error",()=>{clearInterval(heartbeat);clearInterval(sessionGuard);wsRelease(peerIp);c.sock.destroyed=true;engine.close(c)});});})().catch(e=>{wsRelease(peerIp);console.error("websocket_upgrade_failed",String(e));try{socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n")}catch{}socket.destroy()})});
 bootstrap().then(initRealtime).then(()=>server.listen(PORT,"0.0.0.0",()=>console.log("Hokm Padeshahi Node API and WebSocket listening on "+PORT))).catch(e=>{console.error("startup_failed",String(e));process.exit(1)});
 
-async function shutdown(){clearInterval(runtimeLeaseTimer);clearInterval(leagueTimer);try{await engine?.flush()}catch(e){console.error("snapshot_flush_failed",String(e))}for(const ws of wss.clients)try{ws.close(1001,"server shutdown")}catch{}try{if(runtimeOwner)await db.rpc("hokm_runtime_release",{p_owner_token:runtimeOwner})}catch(e){console.error("runtime_lease_release_failed",String(e))}server.close(()=>process.exit(0));setTimeout(()=>process.exit(0),5000).unref()}
+async function shutdown(){clearInterval(runtimeLeaseTimer);clearInterval(leagueTimer);try{await engine?.flush()}catch(e){console.error("snapshot_flush_failed",String(e))}for(const ws of wss.clients)try{ws.close(1001,"server shutdown")}catch{}try{if(runtimeOwner)await db.rpc("hokm_runtime_release",{p_owner_token:runtimeOwner})}catch(e){console.error("runtime_lease_release_failed",String(e))}try{await db.close()}catch(e){console.error("database_pool_close_failed",String(e))}server.close(()=>process.exit(0));setTimeout(()=>process.exit(0),5000).unref()}
 process.once("SIGTERM",shutdown);process.once("SIGINT",shutdown);
