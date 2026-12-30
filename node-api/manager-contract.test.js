@@ -240,9 +240,27 @@ test("manager theme editor covers all major player areas and keeps VPS code depl
 test("VPS serves the active published theme without changing the game runtime",async()=>{
  const source=await readFile(new URL("./server.js",import.meta.url),"utf8");
  assert.ok(source.includes("async function getActiveThemeForVps()"),"VPS must load the active published theme");
- assert.ok(source.includes('eq("status","published").maybeSingle()'),"VPS must only load the currently published theme");
+ assert.ok(source.includes('eq("status","published").in("target",["vps","both"])'),"VPS must only load a published VPS-targeted theme");
  assert.ok(source.includes("Date.now()-activeThemeCache.at<15000"),"theme lookup must be cached to avoid one database query per page request");
  assert.ok(source.includes('id="hk-vps-active-theme" data-theme-version='),"served HTML must expose the active theme version");
  assert.ok(source.includes('html=html.replace("</head>"'),"VPS must inject the published theme into its served app");
  assert.ok(source.includes("css.length<=40000"),"VPS must enforce the theme CSS size limit");
+});
+
+
+test("theme publishing supports independent player and VPS targets",async()=>{
+ const source=await readFile(new URL("./server.js",import.meta.url),"utf8");
+ const adminStart=source.indexOf('if(path.startsWith("/api/admin/"))');
+ const adminEnd=source.indexOf('if(path==="/api/league"');
+ const admin=source.slice(adminStart,adminEnd);
+ const ui=source.slice(source.indexOf("const updateUi="),source.indexOf('html=html.replace("</body>"'));
+ assert.ok(source.includes('target=["players","vps","both"].includes(input.target)?input.target:"both"'),"server must validate the release target");
+ assert.ok(source.includes('insert({version,title,notes,css,ui,target,created_by:u.id,status:"draft"})'),"release target must be persisted");
+ assert.ok(admin.includes('select("id,version,title,notes,target,status,created_at,published_at")'),"manager release list must include target");
+ assert.ok(admin.includes('in("target",["players","both"])'),"player update endpoints must only expose player-targeted releases");
+ assert.ok(admin.includes('in("target",["vps","both"])'),"VPS release metadata must only expose VPS-targeted releases");
+ assert.ok(ui.includes("hkThemeTarget"),"manager must be able to select player, VPS or combined release");
+ assert.ok(ui.includes("target:target.value"),"manager selection must be sent to the server");
+ assert.ok(ui.includes("نسخه ظاهر VPS:"),"manager must display the active VPS theme version separately");
+ assert.ok(source.includes('select("version,css").eq("status","published").in("target",["vps","both"])'),"VPS must apply only its published theme channel");
 });
