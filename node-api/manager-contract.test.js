@@ -207,4 +207,5 @@ test("manager can edit all theme sections and publish a version served by the VP
  assert.ok(ui.includes("advancedCss:css.value"),"advanced per-element CSS must be preserved when a theme is edited");
  assert.ok(ui.includes("localStorage.setItem('hkPublishedTheme'"),"players must persist downloaded themes locally");
  assert.ok(ui.includes("applySavedTheme()"),"players must restore downloaded themes after reopening the app");
+ assert.ok(ui.includes("Number(r.version)===Number(localStorage.getItem(key)||0)"),"rollback to an older published version must trigger player download");
 });
