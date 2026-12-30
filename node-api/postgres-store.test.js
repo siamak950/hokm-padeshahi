@@ -42,7 +42,7 @@ test("RPC calls are allowlisted and parameters are bound",async()=>{
  const db=createPostgresStore({pool});
  const r=await db.rpc("hokm_check_auth_rate_limit",{p_scope:"login",p_limit:8});
  assert.deepEqual(r.data,{allowed:true});
- assert.match(pool.calls[0].text,/SELECT \* FROM public\."hokm_check_auth_rate_limit"\(\$1,\$2\)/);
+ assert.match(pool.calls[0].text,/SELECT \* FROM public\."hokm_check_auth_rate_limit"\("p_scope" => \$1,"p_limit" => \$2\)/);
  assert.deepEqual(pool.calls[0].params,["login",8]);
  const denied=await db.rpc("drop_table",{});
  assert.equal(denied.error.message,"rpc_not_allowed");
