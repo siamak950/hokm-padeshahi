@@ -209,3 +209,9 @@ test("manager can edit all theme sections and publish a version served by the VP
  assert.ok(ui.includes("applySavedTheme()"),"players must restore downloaded themes after reopening the app");
  assert.ok(ui.includes("Number(r.version)===Number(localStorage.getItem(key)||0)"),"rollback to an older published version must trigger player download");
 });
+
+
+test("server and browser hash the theme package with the same newline separator",async()=>{
+ const source=await readFile(new URL("./server.js",import.meta.url),"utf8");
+ assert.ok(source.includes('hash(payload.css+"\\n"+JSON.stringify(payload.ui))'));
+});
