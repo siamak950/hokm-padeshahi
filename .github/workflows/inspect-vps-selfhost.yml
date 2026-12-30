@@ -126,6 +126,16 @@ jobs:
           console.log("STAGING_API_ACCEPTANCE_OK",JSON.stringify({username,health:200,register:201,login:200,profile:200,rooms:200,leaderboard:200,websocket:"connected",logout:200,sessionRevoked:401}));
           NODE
 
+      - name: Verify narrowly scoped production service permission (no restart)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo -n -l | tee /tmp/hokm-sudo-permissions.txt
+          grep -F '/usr/bin/systemctl restart hokm-padeshahi.service' /tmp/hokm-sudo-permissions.txt
+          grep -F '/usr/bin/systemctl stop hokm-padeshahi.service' /tmp/hokm-sudo-permissions.txt
+          grep -F '/usr/bin/systemctl start hokm-padeshahi.service' /tmp/hokm-sudo-permissions.txt
+          echo "PRODUCTION_SERVICE_PERMISSION_OK (no service action performed)"
+
       - name: Read-only PostgreSQL and staging inspection
         shell: bash
         run: |
