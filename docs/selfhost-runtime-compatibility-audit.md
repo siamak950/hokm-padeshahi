@@ -230,3 +230,18 @@ The owner-transfer file's 40 table names and 40 function signatures were mechani
 Execution order for these fragments is not interchangeable: create roles with `08`; install the reconciled schema and all required local-compatible migrations (including replacing the Supabase Realtime trigger function); transfer ownership with `09`; then apply the function and table grants/policies in `06` and `07`. The local no-login compatibility roles cover role-name references in GRANT/REVOKE statements; any actual `auth.*`, `storage.*`, or `realtime.*` runtime dependencies still require explicit replacement or removal. In particular, `hokm_broadcast_room_action()` must use local `pg_notify`/Node WebSocket fan-out rather than `realtime.send`.
 
 These are unexecuted installation drafts. No local PostgreSQL instance was available in this session to parse/run them, and no hosted database or VPS object was modified. Do not apply this sequence to the hosted Supabase project.
+
+
+## Supabase Realtime trigger replacement (2026-12-30)
+
+Added `database/selfhost-export/10-local-room-action-notify.sql` as the local-only replacement for `hokm_broadcast_room_action()`:
+
+- Removes the `realtime.send(...)` call and removes `realtime` from the function search path.
+- Preserves the existing trigger attachment and room channel-key lookup.
+- Publishes a compact JSON payload to PostgreSQL channel `hokm_room_action` with `pg_notify`; PostgreSQL delivers it after the transaction commits.
+- Notification failure is non-fatal because `hokm_room_actions` remains durable and the existing Node runtime recovers pending actions by querying that table.
+- Consumers must treat the notification as a wake-up hint, fetch the durable row by sequence, and handle reconnect/replay idempotently; NOTIFY is not a durable queue.
+
+The current Node WebSocket game engine already delivers gameplay messages through its in-process room engine and WebSocket peer delivery. It does not currently open a PostgreSQL LISTEN connection for this channel. Thus this SQL replacement removes the hosted Realtime dependency, but a separate LISTEN worker is not yet implemented or claimed as active. Do not rely on NOTIFY for gameplay correctness; the durable action table and existing recovery path remain authoritative.
+
+Apply this function replacement only after role bootstrap and ownership transfer, so the SECURITY DEFINER function is owned by `hokm_owner`. It has not been executed against a local PostgreSQL instance.
