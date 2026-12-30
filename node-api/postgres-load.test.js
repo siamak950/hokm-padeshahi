@@ -41,7 +41,7 @@ test("1,000 synthetic accounts authenticate against staging and hold 1,000 live 
   assert.equal(health.status,200,"staging service health");
   for(let i=0;i<1000;i++){
    const id=randomBytes(16).toString("hex"),token=randomBytes(32).toString("hex");
-   users.push({id,token,username:"load_"+i+"_"+randomBytes(3).toString("hex")});
+   users.push({id,token,username:"__hokm_load_1000_"+i+"_"+randomBytes(3).toString("hex")});
   }
   for(let i=0;i<users.length;i+=40){
    const results=await Promise.all(users.slice(i,i+40).map(u=>db.rpc("hokm_register_user",{
