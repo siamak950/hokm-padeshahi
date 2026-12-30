@@ -57,9 +57,9 @@ jobs:
           WORK="$RUNNER_TEMP/hokm-safe-export-$GITHUB_RUN_ID"
           mkdir -m 700 "$WORK"
           python3 - <<'PY'
-          import configparser, os, pathlib, urllib.parse
+          import os, pathlib, urllib.parse
           root = pathlib.Path(os.environ["RUNNER_TEMP"]) / ("hokm-safe-export-" + os.environ["GITHUB_RUN_ID"])
-          cfg = configparser.ConfigParser()
+          services = []
           passes = []
           def esc(s):
               return s.replace("\\", "\\\\").replace(":", "\\:")
@@ -87,14 +87,21 @@ jobs:
               if not user or not password:
                   raise SystemExit("BLOCKED: incomplete " + name + " credentials")
               port = str(port)
-              cfg[name] = {"host":host,"port":port,"dbname":db,"user":user,
-                           "sslmode":"require" if name == "hokm_source" else "disable",
-                           "connect_timeout":"8"}
+              services.extend([
+                  "[" + name + "]",
+                  "host=" + host,
+                  "port=" + port,
+                  "dbname=" + db,
+                  "user=" + user,
+                  "sslmode=" + ("require" if name == "hokm_source" else "disable"),
+                  "connect_timeout=8",
+                  "",
+              ])
               passes.append(":".join(map(esc,[host,port,db,user,password])))
               print(name + " validated; credentials hidden")
           add("hokm_source", os.environ["HOKM_SOURCE_DATABASE_URL"])
           add("hokm_staging", os.environ["HOKM_STAGING_DATABASE_URL"])
-          with (root/"pg_service.conf").open("w") as f: cfg.write(f)
+          (root/"pg_service.conf").write_text("\n".join(services))
           (root/"pgpass").write_text("\n".join(passes)+"\n")
           os.chmod(root/"pg_service.conf",0o600)
           os.chmod(root/"pgpass",0o600)
