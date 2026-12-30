@@ -538,6 +538,11 @@ async function initRealtime(){
  for(let attempt=0;recovery.remaining>0&&attempt<12;attempt++){await new Promise(resolve=>setTimeout(resolve,5000));recovery=await engine.recoverPending(1000)}
  if(recovery.remaining>0)throw Error("pending_room_actions_remain_unrecovered");
  engine.resume();
+ try{
+  await db.listen("hokm_room_action",payload=>{
+   try{JSON.parse(payload);void recover()}catch(e){console.warn("invalid_room_action_notification",String(e));void recover()}
+  },()=>{void recover()});
+ }catch(e){console.error("local_room_action_listener_unavailable; durable polling remains active",String(e))}
  let leagueSchedulerRunning=false;const runLeagueScheduler=async()=>{if(leagueSchedulerRunning)return;leagueSchedulerRunning=true;try{const {error}=await db.rpc("hokm_league_start_due");if(error){console.error("league_scheduler_failed",String(error.message||error));return}const {data:expiredRooms}=await db.from("hokm_league_fixtures").select("room_code").eq("status","postponed").not("room_code","is",null).limit(100);for(const row of expiredRooms||[])await engine?.closeLeagueRoom?.(row.room_code)}catch(e){console.error("league_scheduler_failed",String(e))}finally{leagueSchedulerRunning=false}};
  await runLeagueScheduler();leagueTimer=setInterval(runLeagueScheduler,30000);leagueTimer.unref?.();
  const recoveryTimer=setInterval(recover,5000);recoveryTimer.unref();
