@@ -44,7 +44,7 @@ jobs:
               if u.scheme not in ("postgres", "postgresql") or not u.hostname or not u.path:
                   raise SystemExit(f"BLOCKED: invalid {name} database URL format")
               host, db = u.hostname, urllib.parse.unquote(u.path.lstrip("/"))
-              if expected_host and host != expected_host:
+              if expected_host and host not in (expected_host if isinstance(expected_host, (tuple, list, set)) else (expected_host,)):
                   raise SystemExit(f"BLOCKED: {name} host does not match approved Hokm source")
               if expected_db and db != expected_db:
                   raise SystemExit(f"BLOCKED: {name} database name must be {expected_db}")
@@ -60,7 +60,7 @@ jobs:
               pass_lines.append(":".join(map(esc,[host,str(port),db,user,password])))
 
           add("hokm_source", os.environ["HOKM_SOURCE_DATABASE_URL"],
-              expected_host="db.cfycepzmzvhytplqrnkn.supabase.co", expected_db="postgres")
+              expected_host=("db.cfycepzmzvhytplqrnkn.supabase.co", "aws-0-eu-west-2.pooler.supabase.com"), expected_db="postgres")
           add("hokm_staging", os.environ["HOKM_STAGING_DATABASE_URL"],
               expected_db="hokm_staging", local_only=True)
           service_file, pass_file = temp/"pg_service.conf", temp/"pgpass"
