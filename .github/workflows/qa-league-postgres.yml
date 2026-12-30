@@ -90,6 +90,18 @@ jobs:
             IF r->>'status'<>'rejected' THEN RAISE EXCEPTION 'COIN_REJECTION_FAILED'; END IF;
           END $coinqa$;
           SQL
+      - name: Verify concurrent duplicate coin approvals credit only once
+        shell: bash
+        run: |
+          set -euo pipefail
+          REQUEST_ID="$(psql -v ON_ERROR_STOP=1 -Atqc "INSERT INTO public.hokm_coin_requests(user_id,request_type,amount) VALUES('p3','free',175) RETURNING id")"
+          psql -v ON_ERROR_STOP=1 -c "SELECT public.hokm_resolve_coin_request('$REQUEST_ID','admin-qa',true,'concurrent QA approval')" >/tmp/coin-approve-a.log &
+          PID_A=$!
+          psql -v ON_ERROR_STOP=1 -c "SELECT public.hokm_resolve_coin_request('$REQUEST_ID','admin-qa',true,'concurrent QA approval')" >/tmp/coin-approve-b.log &
+          PID_B=$!
+          wait "$PID_A"
+          wait "$PID_B"
+          psql -v ON_ERROR_STOP=1 -c "DO \\$\\$ BEGIN IF (SELECT count(*) FROM public.qa_coin_calls WHERE user_id='p3')<>1 THEN RAISE EXCEPTION 'CONCURRENT_APPROVAL_DUPLICATED_CREDIT'; END IF; IF (SELECT status FROM public.hokm_coin_requests WHERE id='$REQUEST_ID')<>'approved' THEN RAISE EXCEPTION 'CONCURRENT_APPROVAL_NOT_FINALIZED'; END IF; END \\$\\$;"
       - name: Exercise league configuration, registration and schedule
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
