@@ -84,7 +84,7 @@ jobs:
           test "$core_tables" = "6" || { echo "PRODUCTION_PREFLIGHT_BLOCKED: required schema incomplete ($core_tables/6 core tables)"; exit 22; }
           core_functions="$(psql "$HOKM_STAGING_ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -d hokm_padeshahi -Atc "SELECT count(DISTINCT p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=ANY(ARRAY['hokm_room_join','hokm_league_start','hokm_runtime_claim','hokm_apply_coin_delta','hokm_get_leaderboard'])")"
           test "$core_functions" = "5" || { echo "PRODUCTION_PREFLIGHT_BLOCKED: required database functions incomplete ($core_functions/5)"; exit 23; }
-          sudo -n /usr/bin/systemctl is-active --quiet hokm-padeshahi.service
+          systemctl is-active --quiet hokm-padeshahi.service
           curl --fail --silent --show-error http://127.0.0.1:3000/health | grep -q '"ok":true'
           curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -Fq 'const HK_API=window.HOKM_API_BASE||location.origin'
           if curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -Eiq 'supabase\.co|sb_publishable|apikey'; then
