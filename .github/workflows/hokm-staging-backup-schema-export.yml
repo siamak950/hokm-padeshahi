@@ -21,24 +21,28 @@ jobs:
           HOKM_SOURCE_DATABASE_URL: ${{ secrets.HOKM_SOURCE_DATABASE_URL }}
           HOKM_STAGING_DATABASE_URL: ${{ secrets.HOKM_STAGING_DATABASE_URL }}
           GITHUB_RUN_ID: ${{ github.run_id }}
-          RUNNER_TEMP: ${{ runner.temp }}
         run: |
           set -euo pipefail
           set +x
+          command -v psql >/dev/null
           command -v pg_dump >/dev/null
           command -v pg_restore >/dev/null
           command -v python3 >/dev/null
           WORK="/tmp/hokm-schema-export-$GITHUB_RUN_ID"
+          BACKUP_DIR="/var/backups/hokm-padeshahi"
           mkdir -m 700 "$WORK"
           trap 'rm -rf "$WORK"' EXIT
+          mkdir -p "$BACKUP_DIR"
+          chmod 700 "$BACKUP_DIR"
           python3 - <<'PY'
-          import configparser, os, pathlib, re, urllib.parse
+          import configparser, os, urllib.parse
           from pathlib import Path
           work = Path("/tmp") / ("hokm-schema-export-" + os.environ["GITHUB_RUN_ID"])
-          cfg = configparser.ConfigParser()
-          lines = []
-          def add(name, raw, approved_hosts=None, local=False):
-              raw = re.sub(r"\\[([A-Za-z0-9.-]+)\\]", r"\\1", raw)
+          cfg = configparser.RawConfigParser()
+          pgpass = []
+          def esc(s):
+              return s.replace("\\", "\\\\").replace(":", "\\:")
+          def add(name, raw):
               u = urllib.parse.urlparse(raw)
               if u.scheme not in ("postgres", "postgresql") or not u.hostname or not u.path:
                   raise SystemExit("BLOCKED: invalid database URL format")
@@ -47,47 +51,47 @@ jobs:
                   allowed = ("db.cfycepzmzvhytplqrnkn.supabase.co", "aws-0-eu-west-2.pooler.supabase.com", "aws-1-eu-west-2.pooler.supabase.com")
                   if host not in allowed or db != "postgres":
                       raise SystemExit("BLOCKED: source is not the approved Supabase database")
-              if name == "hokm_staging" and (host not in ("127.0.0.1","localhost","::1") or db != "hokm_staging"):
+              if name == "hokm_staging" and (host not in ("127.0.0.1", "localhost", "::1") or db != "hokm_staging"):
                   raise SystemExit("BLOCKED: target is not local hokm_staging")
-              user, password = urllib.parse.unquote(u.username or ""), urllib.parse.unquote(u.password or "")
+              user = urllib.parse.unquote(u.username or "")
+              password = urllib.parse.unquote(u.password or "")
               if not user or not password:
                   raise SystemExit("BLOCKED: database credentials are incomplete")
-              cfg[name] = {"host":host,"port":str(u.port or 5432),"dbname":db,"user":user,
-                           "sslmode":"require" if name=="hokm_source" else "disable","connect_timeout":"8"}
-              esc=lambda s:s.replace("\\\\","\\\\\\\\").replace(":","\\\\:")
-              lines.append(":".join(map(esc,[host,str(u.port or 5432),db,user,password])))
+              port = str(u.port or 5432)
+              cfg[name] = {"host": host, "port": port, "dbname": db, "user": user,
+                           "sslmode": "require" if name == "hokm_source" else "disable",
+                           "connect_timeout": "8"}
+              pgpass.append(":".join(esc(v) for v in (host, port, db, user, password)))
               print(name + " URL validated; credentials hidden")
           add("hokm_source", os.environ["HOKM_SOURCE_DATABASE_URL"])
           add("hokm_staging", os.environ["HOKM_STAGING_DATABASE_URL"])
-          (work/"pg_service.conf").write_text("")
-          with (work/"pg_service.conf").open("w") as f: cfg.write(f,space_around_delimiters=False)
-          (work/"pgpass").write_text("\\n".join(lines)+"\\n")
-          os.chmod(work/"pg_service.conf",0o600)
-          os.chmod(work/"pgpass",0o600)
+          with (work / "pg_service.conf").open("w") as f:
+              cfg.write(f)
+          (work / "pgpass").write_text("\\n".join(pgpass) + "\\n")
+          os.chmod(work / "pg_service.conf", 0o600)
+          os.chmod(work / "pgpass", 0o600)
           PY
           export PGSERVICEFILE="$WORK/pg_service.conf"
           export PGPASSFILE="$WORK/pgpass"
           STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-          BACKUP="$RUNNER_TEMP/hokm_staging-$STAMP.dump"
+          BACKUP="$BACKUP_DIR/hokm_staging-$STAMP.dump"
           SCHEMA="$RUNNER_TEMP/hokm_supabase_public_schema-$STAMP.dump"
           echo "Checking staging identity before backup"
           psql "service=hokm_staging" -X -v ON_ERROR_STOP=1 -Atc "BEGIN READ ONLY; SELECT current_database() || ':' || current_user; COMMIT;"
-          echo "Creating staging backup (no schema or data changes)"
+          echo "Creating and verifying staging backup on VPS"
           pg_dump "service=hokm_staging" --format=custom --no-owner --no-acl --file="$BACKUP"
           pg_restore --list "$BACKUP" >/dev/null
-          echo "Creating source public schema-only export (no table rows)"
+          echo "Creating source public schema-only export; no table rows"
           pg_dump "service=hokm_source" --schema-only --schema=public --no-owner --no-acl --format=custom --file="$SCHEMA"
           pg_restore --list "$SCHEMA" >/dev/null
           sha256sum "$BACKUP" "$SCHEMA"
-          echo "BACKUP_FILE=$BACKUP" >> "$GITHUB_ENV"
           echo "SCHEMA_FILE=$SCHEMA" >> "$GITHUB_ENV"
-          echo "HOKM_BACKUP_AND_SCHEMA_EXPORT_OK"
-      - name: Upload protected short-lived review artifacts
+          echo "HOKM_STAGING_BACKUP_OK=$BACKUP"
+          echo "HOKM_SOURCE_SCHEMA_EXPORT_OK"
+      - name: Upload source schema for review (no database rows)
         uses: actions/upload-artifact@v4
         with:
-          name: hokm-staging-backup-and-source-schema-${{ github.run_id }}
-          path: |
-            ${{ env.BACKUP_FILE }}
-            ${{ env.SCHEMA_FILE }}
+          name: hokm-supabase-public-schema-${{ github.run_id }}
+          path: ${{ env.SCHEMA_FILE }}
           retention-days: 3
           if-no-files-found: error
