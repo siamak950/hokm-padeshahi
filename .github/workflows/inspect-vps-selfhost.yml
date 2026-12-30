@@ -70,6 +70,62 @@ jobs:
           sudo -n /usr/bin/systemctl status hokm-padeshahi-staging.service --no-pager || true
           exit 1
 
+      - name: Exercise live staging registration, session, wallet, rooms, leaderboard and WebSocket
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd /opt/hokm-staging/app/node-api
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import {randomBytes} from "node:crypto";
+          import WebSocket from "ws";
+          const base="http://127.0.0.1:3101";
+          const username="stageqa_"+Date.now().toString(36)+"_"+randomBytes(3).toString("hex");
+          const password="Stage-QA-"+randomBytes(12).toString("hex");
+          const json={ "content-type":"application/json" };
+          const request=async(path,options={})=>fetch(base+path,options);
+          const health=await request("/health");
+          assert.equal(health.status,200,"health");
+          assert.equal((await health.json()).ok,true,"health body");
+          const reg=await request("/api/register",{method:"POST",headers:json,body:JSON.stringify({username,password,displayName:"Staging QA"})});
+          assert.equal(reg.status,201,await reg.text());
+          const login=await request("/api/login",{method:"POST",headers:json,body:JSON.stringify({username,password})});
+          assert.equal(login.status,200,await login.text());
+          const {token}=await login.json();
+          assert.match(token,/^[a-f0-9]{64}$/);
+          const auth={authorization:"Bearer "+token};
+          const me=await request("/api/me",{headers:auth});
+          assert.equal(me.status,200,"profile");
+          const profile=await me.json();
+          assert.equal(profile.username,username);
+          assert.equal(typeof profile.balance,"number");
+          const wallet=await request("/api/wallet",{headers:auth});
+          assert.ok([200,404].includes(wallet.status),"wallet route status "+wallet.status);
+          const rooms=await request("/api/rooms",{headers:auth});
+          assert.equal(rooms.status,200,"rooms");
+          assert.ok(Array.isArray((await rooms.json()).rooms));
+          const board=await request("/api/leaderboard",{headers:auth});
+          assert.equal(board.status,200,"leaderboard");
+          assert.ok(Array.isArray((await board.json()).entries));
+          const ticketRes=await request("/api/ws-ticket",{method:"POST",headers:auth});
+          assert.equal(ticketRes.status,201,"ticket");
+          const {ticket}=await ticketRes.json();
+          const ws=new WebSocket("ws://127.0.0.1:3101/ws?ticket="+encodeURIComponent(ticket));
+          await new Promise((resolve,reject)=>{
+            const timer=setTimeout(()=>reject(Error("WebSocket open timeout")),7000);
+            ws.once("open",()=>{clearTimeout(timer);resolve()});
+            ws.once("error",e=>{clearTimeout(timer);reject(e)});
+          });
+          const closed=new Promise(resolve=>ws.once("close",resolve));
+          ws.close();
+          await Promise.race([closed,new Promise((_,reject)=>setTimeout(()=>reject(Error("WebSocket close timeout")),3000))]);
+          const logout=await request("/api/logout",{method:"POST",headers:{...auth,...json},body:"{}"});
+          assert.equal(logout.status,200,"logout");
+          const after=await request("/api/me",{headers:auth});
+          assert.equal(after.status,401,"revoked session");
+          console.log("STAGING_API_ACCEPTANCE_OK",JSON.stringify({username,health:200,register:201,login:200,profile:200,rooms:200,leaderboard:200,websocket:"connected",logout:200,sessionRevoked:401}));
+          NODE
+
       - name: Read-only PostgreSQL and staging inspection
         shell: bash
         run: |
