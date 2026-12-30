@@ -3,3 +3,5 @@ One-time request to build hokm_padeshahi from the validated staging_v2 schema on
 Bootstrap request re-armed after guarded workflow registration.
 
 Retry after correcting source-schema dump ownership.
+
+Retry bootstrap with isolated temporary hokm_owner login; credentials are random, local-only and disabled before promotion.
