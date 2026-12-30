@@ -133,6 +133,13 @@ jobs:
           console.log("STAGING_API_ACCEPTANCE_OK",JSON.stringify({username,health:200,register:201,login:200,profile:200,rooms:200,leaderboard:200,websocket:"connected",logout:200,sessionRevoked:401}));
           NODE
 
+      - name: Run isolated PostgreSQL wallet transaction acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo -n /usr/local/sbin/hokm-staging-wallet-check | tee /tmp/hokm-wallet-acceptance.txt
+          grep -F 'WALLET_ACCEPTANCE_OK' /tmp/hokm-wallet-acceptance.txt
+
       - name: Verify narrowly scoped production service permission (no restart)
         shell: bash
         run: |
