@@ -18,10 +18,10 @@ async function connectSocket(base,ticket,ip){
 }
 
 test("1,000 synthetic accounts authenticate against staging and hold 1,000 live VPS WebSockets",{
- skip:!process.env.DATABASE_URL,
+ skip:!process.env.DATABASE_URL||!process.env.HOKM_LOAD_BASE_URL,
  timeout:240000
 },async()=>{
- const base=process.env.HOKM_LOAD_BASE_URL||"http://127.0.0.1:3101";
+ const base=process.env.HOKM_LOAD_BASE_URL;
  assert.match(base,/^http:\/\/127\.0\.0\.1:3101$/,"load test must target the isolated local staging service");
  const db=createPostgresStore({connectionString:process.env.DATABASE_URL});
  const users=[],sockets=[];
