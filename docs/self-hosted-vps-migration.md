@@ -72,3 +72,18 @@ The Node API workflow's checkout, syntax checks, inline-script validation, depen
 - Never expose database credentials, signing keys, or internal HMAC keys in GitHub, APKs, browser code, or chat.
 - Never modify game rules, card rendering, or game timing as part of the infrastructure migration.
 - Never claim the system is self-hosted until the VPS database is authoritative and runtime tests pass with third-party runtime dependencies blocked.
+
+
+## Runtime dependency inventory (QA branch snapshot)
+
+A source scan of `node-api/server.js` found 22 directly queried Supabase tables:
+
+`hokm_chat_messages`, `hokm_coin_ledger`, `hokm_coin_requests`, `hokm_league_chat_messages`, `hokm_league_fixture_admin_actions`, `hokm_league_fixtures`, `hokm_league_prize_payouts`, `hokm_league_seasons`, `hokm_league_teams`, `hokm_player_invites`, `hokm_player_stats`, `hokm_room_actions`, `hokm_room_chests`, `hokm_room_members`, `hokm_rooms`, `hokm_service_settings`, `hokm_sessions`, `hokm_theme_installs`, `hokm_theme_releases`, `hokm_user_follows`, `hokm_users`, `hokm_wallets`.
+
+The same scan found 29 directly invoked database RPCs:
+
+`hokm_apply_bot_ledger_batch`, `hokm_apply_coin_delta`, `hokm_apply_game_event`, `hokm_check_auth_rate_limit`, `hokm_claim_room_engine`, `hokm_deposit_room_chest`, `hokm_get_leaderboard`, `hokm_league_admin_config`, `hokm_league_admin_resolve_fixture`, `hokm_league_fixture_mark_started`, `hokm_league_record_result`, `hokm_league_register_team`, `hokm_league_room_join`, `hokm_league_start`, `hokm_league_start_due`, `hokm_league_update_team`, `hokm_publish_theme_release`, `hokm_record_match`, `hokm_register_user`, `hokm_reject_orphan_room_action`, `hokm_resolve_coin_request`, `hokm_room_join`, `hokm_room_leave`, `hokm_runtime_claim`, `hokm_runtime_commit_room_action`, `hokm_runtime_release`, `hokm_runtime_renew`, `hokm_runtime_store_put`, `hokm_submit_room_action`.
+
+The repository currently contains 37 incremental SQL migrations under `supabase/migrations`, but no complete current PostgreSQL baseline schema. `database/schema.sql` is explicitly deprecated legacy SQLite/D1 schema and must not be used as the production PostgreSQL schema. The original PostgreSQL baseline therefore has to be recovered from the current database's schema-only export or a verified backup before conversion. This is a hard prerequisite for a safe local PostgreSQL migration.
+
+The runtime scan is not necessarily a complete dependency inventory: indirect database calls, SQL functions invoked by other functions, storage buckets, realtime subscriptions, and secrets/settings must also be inventoried before cutover.
