@@ -412,7 +412,8 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.equal(deniedWs,403);
     const liveSockets=[];
     try {
-      const qaTokens=Array.from({length:20},(_,i)=>
+      const liveCount=1000,perIpLimit=20;
+      const qaTokens=Array.from({length:liveCount},(_,i)=>
         createHash("sha256").update("qa-live-ws-player-"+i).digest("hex"));
       const liveTickets=await Promise.all(qaTokens.map(async token=>{
         const ticketResponse=await fetch(`http://127.0.0.1:${port}/api/ws-ticket`,{
@@ -421,25 +422,27 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
         assert.equal(ticketResponse.status,201,"each synthetic player must receive an authenticated one-time ticket");
         return (await ticketResponse.json()).ticket;
       }));
-      await Promise.all(liveTickets.map((ticket,index)=>new Promise((resolve,reject)=>{
-        const ws=new WebSocket(`ws://127.0.0.1:${port}/ws?ticket=${encodeURIComponent(ticket)}`,{
-          headers:{Origin:"https://game.example"}
-        });
-        const timer=setTimeout(()=>{ws.terminate();reject(new Error("authenticated WebSocket connect timed out for player "+index))},5000);
-        ws.once("open",()=>{
-          clearTimeout(timer);
-          liveSockets.push(ws);
-          ws.send(JSON.stringify({t:"hello",name:"QA live "+index}));
-          resolve();
-        });
-        ws.once("unexpected-response",(_req,response)=>{
-          clearTimeout(timer);ws.terminate();reject(new Error("player "+index+" WebSocket rejected: "+response.statusCode));
-        });
-        ws.once("error",error=>{clearTimeout(timer);reject(error)});
-      })));
-      assert.equal(liveSockets.length,20,"twenty authenticated WebSocket clients must stay connected together");
-      await new Promise(resolve=>setTimeout(resolve,150));
-      assert.ok(liveSockets.every(ws=>ws.readyState===WebSocket.OPEN),"all twenty authenticated sockets must remain open after hello");
+      for(let offset=0;offset<liveCount;offset+=100){
+        await Promise.all(liveTickets.slice(offset,offset+100).map((ticket,batchIndex)=>new Promise((resolve,reject)=>{
+          const index=offset+batchIndex,sourceIp="127.0.0."+String(1+Math.floor(index/perIpLimit));
+          const ws=new WebSocket(`ws://127.0.0.1:${port}/ws?ticket=${encodeURIComponent(ticket)}`,{
+            localAddress:sourceIp,headers:{Origin:"https://game.example"}
+          });
+          const timer=setTimeout(()=>{ws.terminate();reject(new Error("authenticated WebSocket connect timed out for player "+index))},15000);
+          ws.once("open",()=>{
+            clearTimeout(timer);liveSockets.push(ws);
+            ws.send(JSON.stringify({t:"hello",name:"QA live "+index}));
+            resolve();
+          });
+          ws.once("unexpected-response",(_req,response)=>{
+            clearTimeout(timer);ws.terminate();reject(new Error("player "+index+" WebSocket rejected: "+response.statusCode));
+          });
+          ws.once("error",error=>{clearTimeout(timer);reject(error)});
+        })));
+      }
+      assert.equal(liveSockets.length,liveCount,"one thousand authenticated WebSocket clients must connect in parallel batches");
+      await new Promise(resolve=>setTimeout(resolve,500));
+      assert.ok(liveSockets.every(ws=>ws.readyState===WebSocket.OPEN),"all one thousand authenticated sockets must remain open after hello");
     } finally {
       for(const ws of liveSockets)if(ws.readyState===WebSocket.OPEN)ws.close();
       await new Promise(resolve=>setTimeout(resolve,100));
