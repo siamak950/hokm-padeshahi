@@ -6,6 +6,11 @@ on:
       - selfhost/vps-postgres-migration-20261230
     paths:
       - .github/workflows/inspect-vps-selfhost.yml
+  pull_request:
+    branches:
+      - qa/room-message-concurrency-20261230
+    paths:
+      - .github/workflows/inspect-vps-selfhost.yml
 
 permissions:
   contents: read
