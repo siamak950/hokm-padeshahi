@@ -48,13 +48,11 @@ jobs:
           set -Eeuo pipefail
           set +x
           umask 077
-          WORK="/tmp/hokm-safe-export-$GITHUB_RUN_ID"
+          WORK="$RUNNER_TEMP/hokm-safe-export-$GITHUB_RUN_ID"
           mkdir -m 700 "$WORK"
-          echo "HOKM_WORK=$WORK" >> "$GITHUB_ENV"
-          trap 'rm -rf "$WORK"' EXIT
           python3 - <<'PY'
           import configparser, os, pathlib, urllib.parse
-          root = pathlib.Path("/tmp") / ("hokm-safe-export-" + os.environ["GITHUB_RUN_ID"])
+          root = pathlib.Path(os.environ["RUNNER_TEMP"]) / ("hokm-safe-export-" + os.environ["GITHUB_RUN_ID"])
           cfg = configparser.ConfigParser()
           passes = []
           def esc(s):
@@ -67,9 +65,8 @@ jobs:
               if name == "hokm_source":
                   if host != "db.cfycepzmzvhytplqrnkn.supabase.co" or db != "postgres":
                       raise SystemExit("BLOCKED: source is not the approved Hokm database")
-              else:
-                  if host not in ("127.0.0.1", "localhost", "::1") or db != "hokm_staging":
-                      raise SystemExit("BLOCKED: target must be local hokm_staging")
+              elif host not in ("127.0.0.1", "localhost", "::1") or db != "hokm_staging":
+                  raise SystemExit("BLOCKED: target must be local hokm_staging")
               user, password = urllib.parse.unquote(u.username or ""), urllib.parse.unquote(u.password or "")
               if not user or not password:
                   raise SystemExit("BLOCKED: incomplete " + name + " credentials")
@@ -82,7 +79,7 @@ jobs:
           add("hokm_source", os.environ["HOKM_SOURCE_DATABASE_URL"])
           add("hokm_staging", os.environ["HOKM_STAGING_DATABASE_URL"])
           with (root/"pg_service.conf").open("w") as f: cfg.write(f)
-          (root/"pgpass").write_text("\\n".join(passes)+"\\n")
+          (root/"pgpass").write_text("\n".join(passes)+"\n")
           os.chmod(root/"pg_service.conf",0o600)
           os.chmod(root/"pgpass",0o600)
           PY
@@ -114,3 +111,11 @@ jobs:
           path: ${{ env.HOKM_SOURCE_SCHEMA }}
           retention-days: 3
           if-no-files-found: error
+
+      - name: Remove temporary database credentials
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          rm -rf "$RUNNER_TEMP/hokm-safe-export-$GITHUB_RUN_ID"
+          echo "TEMPORARY_DATABASE_CREDENTIALS_REMOVED"
