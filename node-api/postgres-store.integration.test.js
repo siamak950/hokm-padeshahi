@@ -14,7 +14,7 @@ test("local PostgreSQL role can read, execute named RPCs and hold/release runtim
   assert.ok(Array.isArray(read.data));
 
   const rate=await db.rpc("hokm_check_auth_rate_limit",{
-   p_scope:"ci_integration",p_bucket_hash:randomBytes(32).toString("hex"),
+   p_scope:"login_ip",p_bucket_hash:randomBytes(32).toString("hex"),
    p_limit:5,p_window_seconds:60
   });
   assert.equal(rate.error,null);
