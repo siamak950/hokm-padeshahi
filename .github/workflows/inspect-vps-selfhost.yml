@@ -322,7 +322,7 @@ jobs:
           esc=lambda x:x.replace("\\","\\\\").replace(":","\\:").replace("/","\\/")
           d=pathlib.Path(os.environ["RUNNER_TEMP"])
           (d/"hokm-prod-inspect.conf").write_text(chr(10).join(["[migration_admin]","host=127.0.0.1","port=5432","dbname=postgres","user="+urllib.parse.unquote(u.username or ""),"sslmode=disable","connect_timeout=5",""]))
-          (d/"hokm-prod-inspect.pass").write_text("127.0.0.1:5432:*:"+esc(urllib.parse.unquote(u.username or ""))+":"+esc(urllib.parse.unquote(u.password or ""))+"\\n")
+          (d/"hokm-prod-inspect.pass").write_text("127.0.0.1:5432:*:"+esc(urllib.parse.unquote(u.username or ""))+":"+esc(urllib.parse.unquote(u.password or ""))+"\n")
           (d/"hokm-prod-inspect.conf").chmod(0o600); (d/"hokm-prod-inspect.pass").chmod(0o600)
           print("PGSERVICEFILE="+str(d/"hokm-prod-inspect.conf"))
           print("PGPASSFILE="+str(d/"hokm-prod-inspect.pass"))
