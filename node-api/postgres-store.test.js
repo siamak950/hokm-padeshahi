@@ -50,7 +50,6 @@ test("RPC calls are allowlisted and parameters are bound",async()=>{
 test("table and identifier allowlists reject unsafe SQL",async()=>{
  const pool=fakePool();const db=createPostgresStore({pool});
  assert.throws(()=>db.from("users; DROP TABLE hokm_users"),/table_not_allowed/);
- const r=await db.from("hokm_users").select("id;DROP TABLE hokm_users");
- assert.equal(r.error.message,"invalid_identifier");
+ assert.throws(()=>db.from("hokm_users").select("id;DROP TABLE hokm_users"),/invalid_identifier/);
  assert.equal(pool.calls.length,0);
 });
