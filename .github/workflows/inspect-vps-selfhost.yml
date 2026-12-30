@@ -140,6 +140,13 @@ jobs:
           sudo -n /usr/local/sbin/hokm-staging-wallet-check | tee /tmp/hokm-wallet-acceptance.txt
           grep -F 'WALLET_ACCEPTANCE_OK' /tmp/hokm-wallet-acceptance.txt
 
+      - name: Run 1,000-session and WebSocket load test on isolated staging database
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo -n /usr/local/sbin/hokm-staging-load-1000 | tee /tmp/hokm-load-1000.txt
+          grep -F 'HOKM_LOAD_1000_OK' /tmp/hokm-load-1000.txt
+
       - name: Verify narrowly scoped production service permission (no restart)
         shell: bash
         run: |
