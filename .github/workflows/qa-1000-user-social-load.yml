@@ -1,0 +1,16 @@
+name: QA 1000-user social load
+on:
+  push:
+    branches:
+      - qa/room-message-concurrency-20261230
+  workflow_dispatch:
+jobs:
+  synthetic-social-load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test node-api/social-load.test.js
