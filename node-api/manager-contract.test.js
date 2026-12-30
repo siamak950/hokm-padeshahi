@@ -127,7 +127,7 @@ test("versioned theme releases are admin-only, authenticated, and recorded per p
  assert.ok(admin.includes('if(path.startsWith("/api/admin/")){if(!u||u.role!=="admin")'),"theme publishing routes must be manager-only");
  assert.ok(admin.includes('hokm_publish_theme_release'),"publishing must use the admin-checked atomic RPC");
  assert.ok(admin.includes('css.length>40000'),"theme package size must be bounded");
- assert.ok(admin.includes('url\\\\s*\\\\('),"external CSS URLs must be rejected");
+ assert.ok(admin.includes('url\\s*\\('),"external CSS URLs must be rejected");
  assert.ok(source.includes('hkThemeReleasePanel'),"manager page must expose the theme release controls");
  assert.ok(source.includes('دانلود و اعمال تغییرات'),"players must be prompted to download the update");
  assert.ok(source.includes("hkPublishedTheme"),"downloaded theme CSS must persist across reloads");
