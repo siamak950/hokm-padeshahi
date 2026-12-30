@@ -9,8 +9,8 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'hokm_app') THEN
     RAISE EXCEPTION 'Required role hokm_app does not exist';
   END IF;
-END
-$$;
+END;
+$;
 
 -- Remove implicit PUBLIC execution from every exported application function.
 REVOKE EXECUTE ON FUNCTION public.hokm_apply_bot_ledger_batch(jsonb) FROM PUBLIC;
