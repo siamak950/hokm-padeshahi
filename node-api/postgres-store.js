@@ -76,6 +76,7 @@ export function createPostgresStore(config={}){
  return {
   pool,
   from(table){return new Query(this,table)},
+  async listen(channel,callback,onlisten){if(!sql)throw Error("listen_requires_real_postgres_pool");return sql.listen(channel,callback,onlisten)},
   async rpc(name,args={}){try{
    if(!RPCS.has(name))throw Error("rpc_not_allowed");
    const entries=Object.entries(args||{});const params=entries.map(([key,value])=>JSONB_RPC_ARGS.has(key)?JSON.stringify(value??null):value);
