@@ -11,3 +11,5 @@ Retry after moving production schema objects under a dedicated NOLOGIN owner rol
 Retry after validating the PostgreSQL 17 SET ROLE membership semantics.
 
 Retry after correcting role membership preflight formatting.
+
+Retry: build isolated candidate from reviewed SQL bundle; no source-database dump or production service restart.
