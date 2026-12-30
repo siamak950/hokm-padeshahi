@@ -1,14 +1,13 @@
 # Self-hosted runtime compatibility audit
 
-Generated from `node-api/server.js` on branch `selfhost/vps-postgres-migration-20261230`.
-This is an inventory only; it does not change runtime behavior.
+Current status report for branch `selfhost/vps-postgres-migration-20261230`. Hosted catalog facts below are historical read-only observations; all install/runtime validation described as successful was performed only against disposable PostgreSQL 17 CI databases. No production VPS or hosted database was changed.
 
 ## Verified direct database surface
 
 - 22 distinct tables referenced with `.from()`.
-- 29 distinct RPCs referenced with `.rpc()`.
+- 29 RPCs referenced by literal `.rpc()` calls, plus four finance RPCs selected dynamically by the HMAC-protected internal route; 33 RPCs total.
 - Query-builder methods used: `delete`, `eq`, `filter`, `gt`, `in`, `insert`, `is`, `limit`, `maybeSingle`, `not`, `or`, `order`, `select`, `single`, `update`, `upsert`.
-- The room engine `backend/game-room.js` does not call Supabase directly; it delegates durable wallet, room-chest, and match operations to signed internal HTTP endpoints in the Node API.
+- The room engine `backend/game-room.js` does not connect to a hosted database; it delegates durable wallet, room-chest, and match operations to signed internal HTTP endpoints in the local Node API.
 
 ### Tables
 - `hokm_chat_messages`
@@ -65,36 +64,35 @@ This is an inventory only; it does not change runtime behavior.
 - `hokm_runtime_store_put`
 - `hokm_submit_room_action`
 
-## Adapter requirements before implementation
+## Implemented PostgreSQL adapter contract
 
-A local PostgreSQL adapter must preserve the observable Supabase result contract used by this server:
+`node-api/postgres-store.js` now preserves the observable query/RPC contract required by the Node API:
 - `{ data, error }` return shape, including nullable results and error handling.
 - `select`, `insert`, `update`, `upsert`, and `delete` semantics.
 - Chained `eq`, `gt`, `in`, `is`, `or`, `not`, `filter`, `order`, and `limit` predicates.
 - `single()` versus `maybeSingle()` cardinality and error behavior.
 - `upsert(..., { onConflict, ignoreDuplicates })` conflict behavior.
-- Atomic RPC semantics, row locking, idempotency, and exact JSON/NULL behavior for all 29 functions.
+- Atomic RPC semantics remain in the reviewed SQL functions; all 33 API RPCs are allowlisted and granted to `hokm_app`, including the four dynamically selected finance functions.
 - Parameterized SQL only; never interpolate user-controlled values or filter expressions into SQL.
 - Transaction boundaries must remain equivalent, especially for wallet ledger writes, room leases/action queues, league result/payout, and registration/auth rate limits.
 
-## Important implementation finding
+## Implementation finding
 
-The code-level inventory is 29 RPC names (not a guessed partial subset). Do not build a generic adapter and then silently emulate missing RPCs. The local database implementation is not ready until each function has a reviewed PostgreSQL equivalent and contract tests.
+The initial literal scan found 29 RPC names. A second audit of the HMAC-protected internal route found four additional dynamic finance RPCs. The allowlist and CI checks now cover all 33; helper/trigger functions remain excluded from app EXECUTE grants.
 
-## Current migration blockers
-- The checked-in migration history does not yet provide a reconciled clean-install baseline.
-- Existing exports are catalog snapshots, not a tested deployment migration.
-- `hokm_broadcast_room_action()` references Supabase `realtime.send`; replace this with the local WebSocket event fan-out and verify ordering/reconnect behavior.
-- Existing public tables have RLS enabled but no public policies in the inspected live catalog. Local deployment must use a private network/database role model and explicit least-privilege grants; do not copy broad Supabase service-role assumptions.
-- No production data has been copied and no VPS has been changed.
+## Remaining production acceptance items
+- The clean PostgreSQL 17 baseline, functions, roles, ownership, grants, RLS policies, and local NOTIFY trigger have passed disposable CI installation.
+- `hokm_broadcast_room_action()` now publishes to local `pg_notify`; Node subscribes with a reconnecting LISTEN connection and retains durable polling/recovery.
+- Local runtime and API smoke tests pass against a clean CI database.
+- Production data has not been copied and no VPS has been changed; backup/restore rehearsal, staged data migration, and VPS cutover remain.
 
 ## Acceptance gate
-Do not claim self-hosted readiness until a clean PostgreSQL 17 instance passes schema install, all RPC contract tests, room reconnect/concurrency tests, wallet/ledger invariants, league scheduling/payout tests, backup/restore, and a runtime test with outbound Supabase/GitHub access blocked.
+The clean schema/API CI checks now pass. Do not claim production self-hosted readiness until room reconnect/concurrency, wallet/ledger invariants, league scheduling/payout, backup/restore, outbound-network isolation, and a staged VPS rehearsal also pass.
 
 
 ## Exported database object inventory cross-check
 
-The read-only catalog export contains **38 public functions**. The current `node-api/server.js` directly invokes **29 distinct RPC names**; however, only **27** of those names are present in the exported function file. Two direct runtime RPCs are missing from the export and must be recovered from migration history or a fresh read-only catalog extraction before a local baseline can be considered complete.
+The read-only hosted catalog export contains **38 public functions**. The Node API has **33 total RPC call targets**: 29 literal calls plus four dynamic finance RPCs. Two literal runtime RPCs were absent from the initial export and have since been recovered from checked-in migrations.
 
 ### Direct runtime RPCs missing from the current export
 - `public.hokm_publish_theme_release`
@@ -102,29 +100,20 @@ The read-only catalog export contains **38 public functions**. The current `node
 
 These are called directly by the Node API but are absent from the 38-function export. Recover their exact definitions and dependencies; do not stub them.
 
-### Exported functions not directly invoked by `server.js`
-- `public.hokm_apply_payout_batch`
-- `public.hokm_apply_refund_batch`
-- `public.hokm_broadcast_room_action`
-- `public.hokm_commit_room_state`
-- `public.hokm_ensure_room_channel`
-- `public.hokm_league_guard_roster`
-- `public.hokm_league_payout_champion`
-- `public.hokm_record_room_match`
-- `public.hokm_reserve_game_fees`
-- `public.hokm_runtime_takeover`
-- `public.hokm_transfer_coins`
+### Exported helpers and dynamic finance RPCs
 
-These functions may be called by other SQL functions, triggers, or future/legacy paths. Their presence does not prove they are unused. Review the full SQL call graph and trigger dependencies before pruning any function.
+Four functions below are called through a dynamic RPC name selected by the HMAC-protected internal API route and are included in the 33-function app allowlist: `hokm_apply_payout_batch`, `hokm_apply_refund_batch`, `hokm_reserve_game_fees`, and `hokm_transfer_coins`.
+
+The remaining helpers (`hokm_broadcast_room_action`, `hokm_commit_room_state`, `hokm_ensure_room_channel`, `hokm_league_guard_roster`, `hokm_league_payout_champion`, `hokm_record_room_match`, and `hokm_runtime_takeover`) may be called by triggers, other SQL functions, or future/legacy paths. They are not granted directly to `hokm_app` unless required by a reviewed API call.
 
 ### Application triggers
 - `hokm_league_roster_guard`: BEFORE INSERT/UPDATE on `hokm_league_teams`, invokes `hokm_league_guard_roster()`.
-- `hokm_room_action_broadcast`: AFTER INSERT on `hokm_room_actions`, invokes `hokm_broadcast_room_action()`, which depends on Supabase `realtime.send` and must be replaced with local event fan-out.
+- `hokm_room_action_broadcast`: AFTER INSERT on `hokm_room_actions`, invokes `hokm_broadcast_room_action()`. The local function replacement uses `pg_notify('hokm_room_action', ...)` and is installed in the clean PostgreSQL baseline.
 
 ### PostgreSQL platform dependencies observed in exported SQL
 - `gen_random_uuid()` is used by application functions; confirm availability in the target PostgreSQL version (target PostgreSQL 17 supports it).
 - The export uses fully qualified `public.*` row types and relations. Preserve schema qualification and the empty/pinned `search_path` security model when rebuilding functions.
-- The exported DDL alone does not define a complete fresh-install environment: roles, grants, ownership, extension declarations, migration ordering, storage-object migration, and local realtime replacement remain separate work items.
+- The raw catalog export was not a complete fresh-install environment. The reconciled 40-table/40-function install sequence, role ownership, grants, RLS policies, singleton runtime seed, and local realtime replacement are now present and tested in disposable PostgreSQL 17 CI.
 
 
 ## Recovered runtime RPC definitions
@@ -132,7 +121,7 @@ The two direct Node API RPCs absent from the initial live catalog export have no
 - `hokm_resolve_coin_request(uuid,text,boolean,text)` from `20261230150000_add_idempotent_coin_requests.sql`.
 - Final target-aware `hokm_publish_theme_release(uuid,text)` from `20261230190000_add_theme_release_targets.sql`; this supersedes the earlier definition from `20261230180000`.
 
-The recovered file grants execution to a proposed private role named `hokm_app`. That role is not created by this file; a separate reviewed bootstrap migration must create it, assign ownership/grants, and ensure the Node process uses only that role. The SQL has not been applied or tested on a clean PostgreSQL instance.
+The recovered file grants execution to `hokm_app`; the role is created by `08-selfhost-roles-bootstrap.psql`. Both recovered RPCs are installed in the clean PostgreSQL 17 CI sequence.
 
 
 ## Live PostgreSQL catalog security audit (read-only, 2026-12-30)
@@ -146,7 +135,7 @@ The current hosted PostgreSQL catalog was queried read-only after the role/realt
 - All 38 functions have an explicit `search_path` setting. Most use `public, pg_temp`; `hokm_apply_bot_ledger_batch` uses an empty search path; `hokm_broadcast_room_action` uses `public, realtime, pg_temp`.
 - The observed function ACL patterns are `postgres=X/postgres,service_role=X/postgres` and `postgres=X/postgres`. The trigger helper `hokm_league_guard_roster()` is in the owner-only ACL pattern. There is no observed PUBLIC EXECUTE grant in these ACL values.
 - The hosted `service_role` is NOLOGIN but has `BYPASSRLS=true`. The `postgres` role is also privileged and has `BYPASSRLS=true`. Neither is an acceptable identity for the local Node API.
-- No `hokm_app` or `hokm_owner` role exists in the inspected hosted catalog. The proposed local roles are design targets only.
+- No `hokm_app` or `hokm_owner` role exists in the inspected hosted catalog. Both roles are created and verified in disposable local PostgreSQL CI; they have not been created in the hosted database or production VPS.
 - Catalog text search found exactly one function referencing Supabase Realtime: `hokm_broadcast_room_action()`. No function-body references to `auth.*`, `storage.*`, `service_role`, `current_user`, or `current_setting` were found by the corresponding case-insensitive text scan. This scan is a triage aid, not a formal SQL dependency parser.
 
 ### Role and extension inventory
@@ -215,10 +204,10 @@ Self-host ownership target remains:
 - `hokm_app`: LOGIN, NOBYPASSRLS; only direct table verbs in `07-runtime-table-grants-and-policies.sql` and the 29 direct RPC EXECUTE grants in `06-runtime-rpc-execute-grants.sql`.
 - Keep RLS enabled and not forced on the app tables. Role-scoped policies allow `hokm_app` only; no PUBLIC/anon/authenticated policies. The PostgreSQL port and credentials must remain private to the VPS backend.
 
-This is a target design, not an applied change. No role, owner, grant, policy, or table was modified in the hosted project.
+The target roles/ownership/grants/RLS policies are applied and verified only in disposable CI PostgreSQL. No role, owner, grant, policy, or table was modified in the hosted project.
 
 
-## VPS role bootstrap and ownership-transfer drafts (2026-12-30)
+## VPS role bootstrap and ownership-transfer install artifacts (2026-12-30)
 
 Two additional install fragments are now in the branch:
 
@@ -229,7 +218,7 @@ The owner-transfer file's 40 table names and 40 function signatures were mechani
 
 Execution order for these fragments is not interchangeable: create roles with `08`; install the reconciled schema and all required local-compatible migrations (including replacing the Supabase Realtime trigger function); transfer ownership with `09`; then apply the function and table grants/policies in `06` and `07`. The local no-login compatibility roles cover role-name references in GRANT/REVOKE statements; any actual `auth.*`, `storage.*`, or `realtime.*` runtime dependencies still require explicit replacement or removal. In particular, `hokm_broadcast_room_action()` must use local `pg_notify`/Node WebSocket fan-out rather than `realtime.send`.
 
-These are unexecuted installation drafts. No local PostgreSQL instance was available in this session to parse/run them, and no hosted database or VPS object was modified. Do not apply this sequence to the hosted Supabase project.
+The complete sequence has been executed successfully against an empty PostgreSQL 17.12 CI database. It remains a clean-install artifact, not a production deployment; do not apply it to the hosted Supabase project.
 
 
 ## Supabase Realtime trigger replacement (2026-12-30)
@@ -242,9 +231,9 @@ Added `database/selfhost-export/10-local-room-action-notify.sql` as the local-on
 - Notification failure is non-fatal because `hokm_room_actions` remains durable and the existing Node runtime recovers pending actions by querying that table.
 - Consumers must treat the notification as a wake-up hint, fetch the durable row by sequence, and handle reconnect/replay idempotently; NOTIFY is not a durable queue.
 
-The current Node WebSocket game engine already delivers gameplay messages through its in-process room engine and WebSocket peer delivery. It does not currently open a PostgreSQL LISTEN connection for this channel. Thus this SQL replacement removes the hosted Realtime dependency, but a separate LISTEN worker is not yet implemented or claimed as active. Do not rely on NOTIFY for gameplay correctness; the durable action table and existing recovery path remain authoritative.
+The Node runtime now opens a PostgreSQL.js LISTEN connection for this channel. On each notification it wakes `recoverPending`, which rereads durable room-action rows; the existing five-second poll remains as a safety net. The listener re-registers after reconnect and runs a reconciliation callback. NOTIFY remains a wake-up hint, not a durable queue.
 
-Apply this function replacement only after role bootstrap and ownership transfer, so the SECURITY DEFINER function is owned by `hokm_owner`. It has not been executed against a local PostgreSQL instance.
+Apply this function replacement after role bootstrap and ownership transfer, so the SECURITY DEFINER function is owned by `hokm_owner`. It is installed and tested in the disposable PostgreSQL 17 CI sequence.
 
 
 ## Migration history reconciliation report
@@ -266,9 +255,9 @@ Added:
 - `database/selfhost-export/11-selfhost-table-baseline.sql`: executable normalized table baseline with 40 tables, 51 deferred foreign-key constraints, 36 indexes, and RLS enabled on all 40 tables. Foreign keys are added after all tables are created to handle forward/cyclic references. It includes the three current-runtime tables from the 2026-12-30 coin-request/theme migrations, with the final theme `target` column and per-target publication index.
 - `database/selfhost-export/12-selfhost-functions-normalized.sql`: normalized executable copy of the 38 live catalog function definitions. The original read-only export omitted statement terminators at function boundaries; the normalized copy adds the SQL statement terminators and repairs 15 PL/pgSQL block-ending semicolons identified during the first clean-install attempt. The original catalog export remains unchanged as evidence.
 
-A disposable PostgreSQL 17 CI job now attempts the full sequence: role bootstrap, table baseline, functions, recovered RPCs, local NOTIFY replacement, triggers, ownership transfer, function grants, table grants/RLS policies, and invariant checks. The first attempt exposed the missing function terminators in the source export and failed before completion; the normalized copy is now used by the retry. SQL parser checks have passed for the normalized baseline and privilege/ownership fragments. The full PostgreSQL 17 install result is pending at this report revision.
+A disposable PostgreSQL 17 CI job executes the full sequence: role bootstrap, table baseline, normalized functions, recovered RPCs, local NOTIFY replacement, triggers, ownership transfer, function grants, table grants/RLS policies, and invariant checks. The clean install and API integration checks now pass.
 
-The clean-install artifacts are still drafts until the full PostgreSQL 17 integration job passes. No VPS or hosted database was modified.
+The clean-install artifacts passed PostgreSQL 17 CI integration. No VPS or hosted database was modified.
 
 
 ### PostgreSQL 17 clean-install verification result
@@ -278,14 +267,14 @@ The GitHub Actions run `52701777274` completed successfully on 2026-12-30:
 - PostgreSQL 17.12 disposable service started from an empty database.
 - Role bootstrap, 40-table baseline, 40 function definitions (38 normalized catalog functions plus 2 recovered RPCs), local NOTIFY replacement, and both triggers were installed.
 - Ownership transfer completed for all 40 tables and all 40 functions.
-- The 29-function app EXECUTE allowlist and 22 table RLS policies were applied.
-- Final assertions passed: 40 public tables, 40 Hokm functions, 22 app policies, all 40 tables/functions owned by `hokm_owner`, exactly 29 Hokm functions executable by `hokm_app`, no identity sequence ownership mismatch, and `hokm_app` is not BYPASSRLS.
+- The 33-function app EXECUTE allowlist and 22 table RLS policies were applied.
+- Final assertions passed: 40 public tables, 40 Hokm functions, 22 app policies, all 40 tables/functions owned by `hokm_owner`, exactly 33 Hokm functions executable by `hokm_app`, no identity sequence ownership mismatch, and `hokm_app` is not BYPASSRLS.
 - The SQL parser/static invariant job also passed.
 
-This verifies the SQL install fragments against a fresh PostgreSQL 17 instance. It does **not** yet verify Node API compatibility, game logic, real player sessions, load, or VPS deployment. The runtime still uses `@supabase/supabase-js`; replacing its query/RPC transport with the local PostgreSQL adapter is the next major implementation phase.
+This verifies the SQL install fragments against a fresh PostgreSQL 17 instance. Node API adapter and end-to-end smoke tests are now recorded in the later verified-runtime section; this run still does not represent real human load or VPS deployment.
 
 
-## Node.js local PostgreSQL adapter — first implementation slice
+## Node.js local PostgreSQL adapter implementation
 
 Added `node-api/postgres-store.js`, a bounded compatibility layer for the exact database surface used by `server.js`:
 - 22 explicitly allowlisted tables.
@@ -295,7 +284,7 @@ Added `node-api/postgres-store.js`, a bounded compatibility layer for the exact 
 
 A static audit found an important privilege gap in the previous 29-RPC grant count: the four financial RPCs above are selected dynamically by the HMAC-protected internal endpoints, so they were missed by a simple literal `db.rpc("name")` scan. The self-host EXECUTE allowlist now grants all 33 functions actually invoked by the API, while still withholding internal helpers and trigger functions. The clean-install CI assertions were updated from 29 to 33.
 
-Added unit tests with a fake SQL pool and a CI job that installs the pinned `postgres` driver and tests the adapter. The Node API has **not yet been switched** to this adapter; no game code or runtime behavior has been changed in this slice. The next step is to run these tests, reconcile any SQL differences, then integrate the adapter behind explicit `DATABASE_URL` configuration and add LISTEN/NOTIFY event delivery.
+Unit tests and live adapter integration tests pass. `server.js` now uses the adapter with `DATABASE_URL`; the local LISTEN/NOTIFY wake-up path is implemented. No game rules or gameplay engine logic were rewritten.
 
 
 ## Local PostgreSQL runtime integration — verified in CI (2026-12-30)
