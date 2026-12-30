@@ -39,12 +39,8 @@ jobs:
               missing=1
             fi
           done
-          if test -x /usr/local/sbin/hokm-staging-backup-restore-check; then
-            echo "PREREQUISITE_OK: backup helper is executable"
-          else
-            echo "PREREQUISITE_MISSING: /usr/local/sbin/hokm-staging-backup-restore-check"
-            missing=1
-          fi
+          # The helper is intentionally root-owned and invoked only via the
+          # narrow sudoers allowlist in the next step; runner-user -x is not authoritative.
           test "$missing" -eq 0 || exit 1
           echo "SAFE_BACKUP_PREREQUISITES_OK; sudo permission will be verified by the actual backup helper invocation"
 
