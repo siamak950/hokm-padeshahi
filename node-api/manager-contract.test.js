@@ -159,13 +159,16 @@ test("published player themes are authenticated, admin-published, and restored a
  assert.ok(admin.includes('db.from("hokm_theme_releases").insert'),"manager must create a draft release");
  assert.ok(admin.includes('db.rpc("hokm_publish_theme_release"'),"publishing must use the admin-checked database RPC");
  assert.ok(player.includes('if(!u)return out(401'),"players must be authenticated to fetch or install updates");
- assert.ok(player.includes('db.from("hokm_theme_releases").select("id,version,title,notes,css,ui,published_at")'),"players receive the published theme payload");
+ assert.ok(player.includes('db.from("hokm_theme_releases").select("id,version,title,notes,published_at")'),"players receive release metadata before downloading the payload");
+ assert.ok(source.includes('db.from("hokm_theme_releases").select("version,css,ui")'),"published CSS is fetched only through the package endpoint");
+ assert.ok(source.includes('checksum:hash(payload.css'),"downloaded package includes a SHA-256 checksum");
  assert.ok(player.includes('db.from("hokm_theme_installs").upsert'),"successful installs must be recorded");
  const ui=source.slice(source.indexOf("const updateUi="),source.indexOf('html=html.replace("</body>"'));
- assert.ok(ui.includes("applySavedTheme()"),"saved theme CSS must be restored on app startup");
+ assert.ok(ui.includes("const saved=JSON.parse(localStorage.getItem('hkPublishedTheme')||'null')"),"saved theme CSS must be restored on app startup");
  assert.ok(ui.includes("localStorage.getItem('hkPublishedTheme')"),"downloaded theme must be persisted locally");
  assert.ok(ui.includes("id='hk-published-theme'"),"downloaded CSS must be applied through a dedicated style element");
- assert.ok(ui.includes("r.css||''"),"download prompt must download the published CSS payload");
+ assert.ok(ui.includes("window.hkRequest('/api/updates/'+r.version+'/package')"),"download starts only after the player accepts the update");
+ assert.ok(ui.includes("crypto.subtle.digest('SHA-256'"),"downloaded theme integrity is verified before applying");
 });
 
 test("theme metadata is separated from explicit package download and checksum is verified",async()=>{
