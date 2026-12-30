@@ -88,9 +88,9 @@ jobs:
           assert.equal(health.status,200,"health");
           assert.equal((await health.json()).ok,true,"health body");
           const reg=await request("/api/register",{method:"POST",headers:json,body:JSON.stringify({username,password,displayName:"Staging QA"})});
-          assert.equal(reg.status,201,await reg.text());
+          if(reg.status!==201) throw new Error("register failed: "+await reg.text());
           const login=await request("/api/login",{method:"POST",headers:json,body:JSON.stringify({username,password})});
-          assert.equal(login.status,200,await login.text());
+          if(login.status!==200) throw new Error("login failed: "+await login.text());
           const {token}=await login.json();
           assert.match(token,/^[a-f0-9]{64}$/);
           const auth={authorization:"Bearer "+token};
