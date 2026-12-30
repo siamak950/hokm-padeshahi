@@ -7,6 +7,7 @@ const TABLES=new Set([
  "hokm_sessions","hokm_theme_installs","hokm_theme_releases","hokm_user_follows","hokm_users","hokm_wallets"
 ]);
 const TABLE_RPCS=new Set(["hokm_check_auth_rate_limit","hokm_get_leaderboard"]);
+const JSONB_RPC_ARGS=new Set(["p_events","p_result","p_players","p_payload","p_runtime_snapshot","p_room_state","p_value"]);
 const RPCS=new Set([
  "hokm_apply_bot_ledger_batch","hokm_apply_coin_delta","hokm_apply_game_event","hokm_apply_payout_batch","hokm_apply_refund_batch",
  "hokm_check_auth_rate_limit","hokm_claim_room_engine","hokm_deposit_room_chest",
@@ -53,12 +54,12 @@ class Query {
   }else if(this.action==="insert"||this.action==="upsert"){
    const values=this.values||[];if(!values.length)throw Error("empty_insert");
    const keys=[...new Set(values.flatMap(v=>Object.keys(v)))];if(!keys.length)throw Error("empty_insert");
-   const params=[];const tuples=values.map(v=>"("+keys.map(k=>{params.push(v[k]===undefined?null:v[k]);return "$"+params.length}).join(",")+")");
+   const params=[];const tuples=values.map(v=>"("+keys.map(k=>{const value=v[k];const json=value!==null&&typeof value==="object"&&!(value instanceof Date)&&!Buffer.isBuffer(value);params.push(json?JSON.stringify(value):value===undefined?null:value);return "$"+params.length+(json?"::jsonb":"")}).join(",")+")");
    sql="INSERT INTO "+t+" ("+keys.map(ident).join(",")+") VALUES "+tuples.join(", ");
    if(this.action==="upsert"){const conflict=(this.conflict||"").split(",").filter(Boolean);if(this.ignoreDuplicates){sql+=" ON CONFLICT ("+conflict.map(ident).join(",")+") DO NOTHING"}else{const update=keys.filter(k=>!conflict.includes(k));sql+=" ON CONFLICT ("+conflict.map(ident).join(",")+") DO UPDATE SET "+update.map(k=>ident(k)+"=EXCLUDED."+ident(k)).join(", ")}}
    if(this.returning)sql+=" RETURNING "+this.cols;const r=await this.store.pool.query(sql,params);rows=r.rows;
   }else if(this.action==="update"){
-   const entries=Object.entries(this.values||{});if(!entries.length)throw Error("empty_update");const set=entries.map(([k,v])=>{p.push(v);return ident(k)+"=$"+p.length});sql="UPDATE "+t+" SET "+set.join(",")+this.whereSql(p);if(this.returning)sql+=" RETURNING "+this.cols;const r=await this.store.pool.query(sql,p);rows=r.rows;
+   const entries=Object.entries(this.values||{});if(!entries.length)throw Error("empty_update");const set=entries.map(([k,v])=>{const json=v!==null&&typeof v==="object"&&!(v instanceof Date)&&!Buffer.isBuffer(v);p.push(json?JSON.stringify(v):v);return ident(k)+"=$"+p.length+(json?"::jsonb":"")});sql="UPDATE "+t+" SET "+set.join(",")+this.whereSql(p);if(this.returning)sql+=" RETURNING "+this.cols;const r=await this.store.pool.query(sql,p);rows=r.rows;
   }else if(this.action==="delete"){
    sql="DELETE FROM "+t+this.whereSql(p);if(this.returning)sql+=" RETURNING "+this.cols;const r=await this.store.pool.query(sql,p);rows=r.rows;
   }
@@ -77,8 +78,8 @@ export function createPostgresStore(config={}){
   from(table){return new Query(this,table)},
   async rpc(name,args={}){try{
    if(!RPCS.has(name))throw Error("rpc_not_allowed");
-   const entries=Object.entries(args||{});const params=entries.map(([,v])=>v);
-   const call="SELECT * FROM public."+ident(name)+"("+entries.map(([key],i)=>ident(key)+" => $"+(i+1)).join(",")+")";
+   const entries=Object.entries(args||{});const params=entries.map(([key,value])=>JSONB_RPC_ARGS.has(key)?JSON.stringify(value??null):value);
+   const call="SELECT * FROM public."+ident(name)+"("+entries.map(([key],i)=>ident(key)+" => $"+(i+1)+(JSONB_RPC_ARGS.has(key)?"::jsonb":"")).join(",")+")";
    const r=await pool.query(call,params);
    const data=r.rows.length===0?null:TABLE_RPCS.has(name)?r.rows:r.rows.length===1&&Object.keys(r.rows[0]).length===1?r.rows[0][Object.keys(r.rows[0])[0]]:r.rows;
    return {data,error:null};
