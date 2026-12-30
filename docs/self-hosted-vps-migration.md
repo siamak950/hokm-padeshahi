@@ -21,6 +21,8 @@ The self-hosted runtime transport and clean database installation have been impl
 5. The local room-action trigger uses PostgreSQL NOTIFY; the Node listener reconnects and wakes durable room-action recovery.
 6. CI installs the database from empty and runs adapter tests plus a Node API smoke test covering registration, login, sessions, rooms, leaderboard, WebSocket upgrade, logout, and graceful shutdown.
 
+The read-only source-data counts and wallet reconciliation snapshot are documented in [`docs/hosted-data-migration-baseline.md`](hosted-data-migration-baseline.md); recapture them immediately before any real export/import.
+
 ### Still required before production cutover
 1. Install PostgreSQL 17 on the actual VPS, configure localhost/private networking and secure credentials, and rehearse the full clean install there.
 2. Take and verify backups of the hosted database and export the public `hokm-web/index.html` object (2,992 bytes, last updated 2026-12-25). `hokm-media` currently has zero objects. Compare the exported file with the current 10.4 MB repository app shell before deciding whether it must be copied; migrate real users, wallets, ledger, rooms, league history, themes, and files with row-count and financial reconciliation.
