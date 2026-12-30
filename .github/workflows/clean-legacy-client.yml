@@ -1,0 +1,70 @@
+name: Clean legacy hosted API references from client source
+
+on:
+  push:
+    branches:
+      - selfhost/vps-postgres-migration-20261230
+    paths:
+      - ".github/workflows/clean-legacy-client.yml"
+      - "index.html"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hokm-clean-legacy-client-source
+  cancel-in-progress: false
+
+jobs:
+  clean-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: selfhost/vps-postgres-migration-20261230
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: node-api/package-lock.json
+      - name: Remove legacy endpoint and obsolete headers
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path("index.html")
+          s=p.read_text(encoding="utf-8")
+          pattern=r"const HK_API='[^']*supabase\\.co/functions/v1/hokm-api';const HK_API_KEY='[^']*';window\\.HK_API=HK_API;window\\.HK_API_KEY=HK_API_KEY;"
+          s2,n=re.subn(pattern,"const HK_API=window.HOKM_API_BASE||location.origin;const HK_API_KEY='';window.HK_API=HK_API;window.HK_API_KEY=HK_API_KEY;",s)
+          if n != 1:
+              raise SystemExit(f"Expected exactly one legacy API declaration; found {n}")
+          s2=re.sub(r",\\s*['\\\"]apikey['\\\"]\\s*:\\s*(?:window\\.)?HK_API_KEY","",s2)
+          leftovers={k:len(re.findall(k,s2,re.I)) for k in (r"supabase\\.co",r"sb_publishable",r"apikey")}
+          if any(leftovers.values()):
+              raise SystemExit(f"Legacy API references remain: {leftovers}")
+          p.write_text(s2,encoding="utf-8")
+          print(f"CLIENT_SOURCE_CLEAN_OK bytes={len(s2)}")
+          PY
+          git diff --check
+      - name: Run complete Node API test suite
+        working-directory: node-api
+        run: |
+          npm ci
+          npm test
+      - name: Commit verified source cleanup
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if git diff --quiet -- index.html; then
+            echo "CLIENT_SOURCE_ALREADY_CLEAN"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "fix: remove legacy hosted API references from client source"
+          git push origin HEAD:selfhost/vps-postgres-migration-20261230
