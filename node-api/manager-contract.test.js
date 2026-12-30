@@ -264,3 +264,19 @@ test("theme publishing supports independent player and VPS targets",async()=>{
  assert.ok(ui.includes("نسخه ظاهر VPS:"),"manager must display the active VPS theme version separately");
  assert.ok(source.includes('select("version,css").eq("status","published").in("target",["vps","both"])'),"VPS must apply only its published theme channel");
 });
+
+
+test("theme release targets keep player and VPS appearance versions independent",async()=>{
+ const migration=await readFile(new URL("../supabase/migrations/20261230190000_add_theme_release_targets.sql",import.meta.url),"utf8");
+ for(const token of ["add column if not exists target text not null default 'both'","target in ('players','vps','both')","drop index if exists public.hokm_one_published_theme_release","on public.hokm_theme_releases(target) where status='published'","pg_advisory_xact_lock","r.target='both' or target='both' or target=r.target","'target',r.target"])
+  assert.ok(migration.toLowerCase().includes(token.toLowerCase()),"theme target migration missing: "+token);
+ const source=await readFile(new URL("./server.js",import.meta.url),"utf8");
+ const admin=source.slice(source.indexOf('if(path.startsWith("/api/admin/"))'),source.indexOf('if(path==="/api/league"'));
+ const ui=source.slice(source.indexOf("const updateUi="),source.indexOf('html=html.replace("</body>"'));
+ assert.ok(admin.includes('["players","vps","both"].includes(input.target)'),"server must validate the release target");
+ assert.ok(admin.includes('select("version,css")').includes("hokm_theme_releases")===false || source.includes('in("target",["vps","both"])'),"VPS theme fetch must filter VPS-targeted releases");
+ assert.ok(source.includes('in("target",["players","both"])'),"player update checks must filter player-targeted releases");
+ assert.ok(ui.includes("target:target.value"),"manager must send the selected target");
+ assert.ok(ui.includes("target.value=x.target||'both'"),"editing a release must preserve its target");
+ assert.ok(ui.includes("نسخه ظاهر VPS:"),"manager must display the active VPS and player versions separately");
+});
