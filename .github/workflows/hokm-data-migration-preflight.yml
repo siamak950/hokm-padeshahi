@@ -83,7 +83,7 @@ jobs:
           add("hokm_source", os.environ["HOKM_SOURCE_DATABASE_URL"],
               expected_host="db.cfycepzmzvhytplqrnkn.supabase.co", expected_db="postgres")
           add("hokm_staging", os.environ["HOKM_STAGING_DATABASE_URL"],
-              expected_db="hokm_staging", local_only=True)
+              expected_db="hokm_staging_v2", local_only=True)
           service_file, pass_file = temp/"pg_service.conf", temp/"pgpass"
           service_file.write_text("\n".join(service_lines))
           with pass_file.open("w") as f: f.write("\n".join(pass_lines)+"\n")
