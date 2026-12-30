@@ -31,6 +31,11 @@ test("local PostgreSQL role can read, execute named RPCs and hold/release runtim
    assert.equal(stored.rows[0]?.owner_token,owner);
   }finally{await admin.close()}
 
+  const received=new Promise(resolve=>db.listen("hokm_test_notify",resolve));
+  const payload="wake-"+randomBytes(8).toString("hex");
+  await db.pool.query("SELECT pg_notify($1,$2)",["hokm_test_notify",payload]);
+  assert.equal(await Promise.race([received,new Promise((_,reject)=>setTimeout(()=>reject(Error("notify_timeout")),3000))]),payload);
+
   const release=await db.rpc("hokm_runtime_release",{p_owner_token:owner});
   assert.equal(release.error,null);
   assert.equal(typeof release.data,"boolean");
