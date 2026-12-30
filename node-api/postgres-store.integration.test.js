@@ -7,7 +7,7 @@ test("local PostgreSQL role can read, execute named RPCs and hold/release runtim
  skip:!process.env.DATABASE_URL
 },async()=>{
  const db=createPostgresStore({connectionString:process.env.DATABASE_URL});
- const owner="ci-"+randomBytes(24).toString("hex");
+ const owner=randomBytes(32).toString("hex");
  try{
   const read=await db.from("hokm_users").select("id").limit(1);
   assert.equal(read.error,null);
