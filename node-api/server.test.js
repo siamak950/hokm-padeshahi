@@ -129,7 +129,6 @@ test("Node API boots against local PostgreSQL and serves auth, rooms, leaderboar
   assert.doesNotMatch(html,/supabase\.co|sb_publishable/i);
   assert.match(html,/const HK_API=window\.HOKM_API_BASE\|\|location\.origin/);
   assert.match(html,/const HK_API_KEY=\x27\x27/);
-  assert.doesNotMatch(html,/['\"]apikey['\"]\\s*:/i,"served player client must not send obsolete hosted API-key headers");
   assert.doesNotMatch(html,/apikey/i,"served page must not send obsolete hosted API-key headers");
 
   const denied=await fetch(base+"/health",{headers:{origin:"https://not-allowed.example"}});
