@@ -316,9 +316,21 @@ jobs:
           psql "$HOKM_STAGING_ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT 'migration_admin_createdb='||rolcreatedb||';createrole='||rolcreaterole||';superuser='||rolsuper FROM pg_roles WHERE rolname=current_user;"
           echo "=== REQUIRED GLOBAL ROLES ==="
           psql "$HOKM_STAGING_ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT rolname||':login='||rolcanlogin||':super='||rolsuper FROM pg_roles WHERE rolname IN ('hokm_owner','hokm_app','anon','authenticated','service_role') ORDER BY rolname;"
+          python3 - <<'PY'
+          import os, urllib.parse, pathlib
+          u=urllib.parse.urlparse(os.environ["HOKM_STAGING_ADMIN_DATABASE_URL"])
+          esc=lambda x:x.replace("\\","\\\\").replace(":","\\:").replace("/","\\/")
+          d=pathlib.Path(os.environ["RUNNER_TEMP"])
+          (d/"hokm-prod-inspect.conf").write_text("[migration_admin]\\nhost=127.0.0.1\\nport=5432\\ndbname=postgres\\nuser="+urllib.parse.unquote(u.username or "")+"\\nsslmode=disable\\nconnect_timeout=5\\n")
+          (d/"hokm-prod-inspect.pass").write_text("127.0.0.1:5432:*:"+esc(urllib.parse.unquote(u.username or ""))+":"+esc(urllib.parse.unquote(u.password or ""))+"\\n")
+          (d/"hokm-prod-inspect.conf").chmod(0o600); (d/"hokm-prod-inspect.pass").chmod(0o600)
+          print("PGSERVICEFILE="+str(d/"hokm-prod-inspect.conf"))
+          print("PGPASSFILE="+str(d/"hokm-prod-inspect.pass"))
+          PY
+          export PGSERVICEFILE="$RUNNER_TEMP/hokm-prod-inspect.conf" PGPASSFILE="$RUNNER_TEMP/hokm-prod-inspect.pass"
           echo "=== STAGING SCHEMA COUNTS ==="
           for db in hokm_staging hokm_staging_v2; do
-            psql "$HOKM_STAGING_ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -d "$db" -Atc "SELECT current_database()||':tables='||(SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p'))||':functions='||(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public')||':triggers='||(SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal);" 
+            psql "service=migration_admin dbname=$db" -X -v ON_ERROR_STOP=1 -Atc "SELECT current_database()||':tables='||(SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p'))||':functions='||(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public')||':triggers='||(SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal);"
           done
           echo "=== PRODUCTION SERVICE STATE ==="
           systemctl show hokm-padeshahi.service --no-pager -p LoadState -p ActiveState -p SubState -p User -p MainPID 2>&1 || true
