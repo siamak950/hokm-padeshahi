@@ -87,7 +87,7 @@ if(path.startsWith("/api/updates/")&&path.endsWith("/package")&&req.method==="GE
  if(error)return out(500,{error:"دریافت بسته نسخه ناموفق بود"});
  if(!data)return out(404,{error:"بسته نسخه منتشرشده پیدا نشد"});
  const payload={version:data.version,css:data.css||"",ui:data.ui||{}};
- return out(200,{package:payload,checksum:hash(payload.css+"\\n"+JSON.stringify(payload.ui))});
+ return out(200,{package:payload,checksum:hash(payload.css+"\n"+JSON.stringify(payload.ui))});
 }
 if(path==="/api/updates/install"&&req.method==="POST"){
  if(!u)return out(401,{error:"ورود لازم است"});
