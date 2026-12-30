@@ -60,13 +60,16 @@ jobs:
           trap 'rm -rf "$ROOT"' EXIT
           export PGSERVICEFILE="$ROOT/service.conf" PGPASSFILE="$ROOT/pgpass"
           for DB in source target; do
-            echo "=== $DB ROW COUNTS ==="
+            echo "=== $DB CONNECTION AND CATALOG ==="
             psql "service=$DB" -X -v ON_ERROR_STOP=1 -AtF '|' <<'SQL'
-          SELECT format('SELECT %L, count(*) FROM %I.%I;',table_name,table_schema,table_name)
-          FROM information_schema.tables
-          WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name LIKE 'hokm_%'
-          ORDER BY table_name
-          \gexec
+          SELECT 'CONNECTION',current_database(),current_user,current_schema();
+          SELECT 'VISIBLE_TABLES',count(*) FROM information_schema.tables
+          WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name LIKE 'hokm_%';
+          SELECT 'CATALOG_ESTIMATE',c.relname,c.reltuples::bigint,
+                 coalesce((SELECT relrowsecurity FROM pg_class WHERE oid=c.oid),false)
+          FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+          WHERE n.nspname='public' AND c.relkind='r' AND c.relname LIKE 'hokm_%'
+          ORDER BY c.relname;
           SQL
           done
           echo "ROW_COUNT_AUDIT_COMPLETE: read-only; no data or schema changed."
