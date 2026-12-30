@@ -63,7 +63,9 @@ jobs:
             echo "=== $DB IDENTITY AND TABLE PRIVILEGES ==="
             psql "service=$DB" -X -v ON_ERROR_STOP=1 -AtF '|' <<'SQL'
           SELECT 'CONNECTION',current_database(),current_user,current_schema();
-          SELECT 'ROLE',rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user;
+          SELECT 'ROLE',rolsuper,rolbypassrls,rolcreatedb,rolcreaterole FROM pg_roles WHERE rolname=current_user;
+          SELECT 'OWNER_ROLE',rolname,rolcanlogin,rolsuper,rolbypassrls FROM pg_roles WHERE rolname='hokm_owner';
+          SELECT 'OWNER_MEMBERSHIP',pg_has_role(current_user,'hokm_owner','MEMBER'),pg_has_role(current_user,'hokm_owner','USAGE');
           SELECT 'SCHEMA_USAGE',has_schema_privilege(current_user,'public','USAGE');
           SELECT 'TABLE_ACCESS',c.relname,c.relowner::regrole,
                  has_table_privilege(current_user,c.oid,'SELECT'),
