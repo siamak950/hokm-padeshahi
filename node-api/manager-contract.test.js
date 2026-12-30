@@ -185,3 +185,24 @@ test("theme metadata is separated from explicit package download and checksum is
  assert.ok(source.includes("نسخه قبلی دوباره منتشر شد"));
  assert.ok(source.includes("بازگردانی این نسخه"));
 });
+
+
+test("manager can edit all theme sections and publish a version served by the VPS",async()=>{
+ const source=await readFile(new URL("./server.js",import.meta.url),"utf8");
+ const start=source.indexOf('if(path.startsWith("/api/admin/"))');
+ const end=source.indexOf('if(path==="/api/league"');
+ const admin=source.slice(start,end);
+ const ui=source.slice(source.indexOf("const updateUi="),source.indexOf('html=html.replace("</body>"'));
+ assert.ok(admin.includes('if(!u||u.role!=="admin")return out(403'),"all theme management routes must be admin-only");
+ assert.ok(admin.includes('path.startsWith("/api/admin/theme-releases/")&&req.method==="GET"'),"manager must be able to load an existing theme for editing");
+ assert.ok(admin.includes("serverVersion"),"manager API must report the active version served by the VPS");
+ assert.ok(admin.includes('db.rpc("hokm_publish_theme_release"'),"theme publication must use the admin-checked RPC");
+ assert.ok(ui.includes("colorField('پس‌زمینه'"),"manager must have global palette controls");
+ for(const label of ["ورود و ثبت‌نام","منو و لابی","میز و صفحه بازی","کارت‌ها و نشانگرها","لیگ و مسابقات","چت و پیام‌ها","پروفایل و کیف پول","سایر بخش‌ها"])
+  assert.ok(ui.includes(label),"missing editable theme section: "+label);
+ assert.ok(ui.includes("کپی و ویرایش"),"manager must be able to duplicate and edit a published theme");
+ assert.ok(ui.includes("نسخه فعال روی VPS:"),"manager must see the active VPS theme version");
+ assert.ok(ui.includes("advancedCss:css.value"),"advanced per-element CSS must be preserved when a theme is edited");
+ assert.ok(ui.includes("localStorage.setItem('hkPublishedTheme'"),"players must persist downloaded themes locally");
+ assert.ok(ui.includes("applySavedTheme()"),"players must restore downloaded themes after reopening the app");
+});
