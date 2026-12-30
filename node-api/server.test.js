@@ -62,7 +62,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       if(req.url?.startsWith("/rest/v1/hokm_league_fixtures")&&req.method==="GET"){
         fixtureReads.push(req.url);
         res.writeHead(200,{"content-type":"application/json"});
-        return res.end(JSON.stringify({hands_played:3,hands_required:3,status:"finished",team0_hands_won:1,team1_hands_won:2}));
+        return res.end(JSON.stringify(req.url.includes("status=eq.postponed")?[]:{hands_played:3,hands_required:3,status:"finished",team0_hands_won:1,team1_hands_won:2}));
       }
       if(req.url?.startsWith("/rest/v1/hokm_room_actions")&&req.method==="GET"){
         res.writeHead(200,{"content-type":"application/json"});
