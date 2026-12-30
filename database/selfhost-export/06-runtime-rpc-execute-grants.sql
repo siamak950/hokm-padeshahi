@@ -48,7 +48,11 @@ REVOKE EXECUTE ON FUNCTION public.hokm_broadcast_room_action() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.hokm_apply_payout_batch(jsonb) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.hokm_apply_refund_batch(jsonb) FROM PUBLIC;
 
--- Direct RPC calls made by node-api/server.js: exactly 29 functions.
+-- Direct and HMAC-protected internal RPC calls made by node-api/server.js: 33 functions.
+GRANT EXECUTE ON FUNCTION public.hokm_transfer_coins(text,text,text,bigint) TO hokm_app;
+GRANT EXECUTE ON FUNCTION public.hokm_reserve_game_fees(jsonb) TO hokm_app;
+GRANT EXECUTE ON FUNCTION public.hokm_apply_refund_batch(jsonb) TO hokm_app;
+GRANT EXECUTE ON FUNCTION public.hokm_apply_payout_batch(jsonb) TO hokm_app;
 GRANT EXECUTE ON FUNCTION public.hokm_apply_bot_ledger_batch(jsonb) TO hokm_app;
 GRANT EXECUTE ON FUNCTION public.hokm_apply_coin_delta(text,bigint,text,text,text) TO hokm_app;
 GRANT EXECUTE ON FUNCTION public.hokm_apply_game_event(text,text,bigint,text,text,integer) TO hokm_app;
