@@ -296,3 +296,24 @@ Added `node-api/postgres-store.js`, a bounded compatibility layer for the exact 
 A static audit found an important privilege gap in the previous 29-RPC grant count: the four financial RPCs above are selected dynamically by the HMAC-protected internal endpoints, so they were missed by a simple literal `db.rpc("name")` scan. The self-host EXECUTE allowlist now grants all 33 functions actually invoked by the API, while still withholding internal helpers and trigger functions. The clean-install CI assertions were updated from 29 to 33.
 
 Added unit tests with a fake SQL pool and a CI job that installs the pinned `postgres` driver and tests the adapter. The Node API has **not yet been switched** to this adapter; no game code or runtime behavior has been changed in this slice. The next step is to run these tests, reconcile any SQL differences, then integrate the adapter behind explicit `DATABASE_URL` configuration and add LISTEN/NOTIFY event delivery.
+
+
+## Local PostgreSQL runtime integration — verified in CI (2026-12-30)
+
+The Node API transport is now switched from Supabase to the local PostgreSQL adapter:
+- `node-api/server.js` imports `createPostgresStore`; `DATABASE_URL` is mandatory and points to the local/private PostgreSQL service.
+- `@supabase/supabase-js` and its transitive packages have been removed from `node-api/package.json` and the lockfile.
+- The adapter covers all 22 direct-query tables and 33 RPCs, including four finance RPCs reached through the HMAC-protected internal route. It uses parameter binding, named RPC argument notation, explicit JSONB serialization, and the exact single/maybe-single/table/scalar response shapes required by current call sites.
+- The clean table baseline now inserts the required `hokm_runtime_store(singleton=true)` row. Without this seed, the old claim function could report success without persisting an owner token; the integration test now verifies the stored token and successful release.
+- The adapter exposes PostgreSQL.js `LISTEN` with its dedicated reconnecting listener. The Node runtime subscribes to `hokm_room_action`; notifications only wake `recoverPending`, which rereads durable action rows. The existing five-second recovery poll remains as a safety net. On listener registration/reconnect, the runtime reconciles pending durable actions.
+
+### Verified checks
+
+GitHub Actions on the self-host branch passed:
+1. PostgreSQL SQL parser and static privilege checks.
+2. Clean PostgreSQL 17.12 install from an empty database: 40 tables, 40 functions, 22 RLS policies, 33 app RPC grants, ownership transfer, and identity-sequence ownership checks.
+3. Adapter integration as the restricted `hokm_app` role: direct table read, auth rate-limit table RPC, persisted runtime lease claim/release, and actual local LISTEN/NOTIFY delivery.
+4. Node API end-to-end smoke test against that clean PostgreSQL database: process startup, health, registration, login, authenticated profile, room list, leaderboard, one-time WebSocket ticket, WebSocket upgrade, static game page, CORS rejection, logout/session invalidation, and graceful shutdown/lease release.
+5. The regular Node API test suite also passed.
+
+These are clean CI/staging validations, not a claim that the production VPS has been migrated or that thousands of real human users have tested the game. No VPS deployment, hosted database write, PR merge, or production cutover has occurred.
