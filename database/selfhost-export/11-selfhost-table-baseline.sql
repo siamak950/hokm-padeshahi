@@ -532,6 +532,11 @@ installed_at timestamptz NOT NULL DEFAULT now(),
 CONSTRAINT hokm_theme_installs_pkey PRIMARY KEY (user_id,version)
 );
 
+-- Required singleton row: runtime lease RPCs update this row and otherwise
+-- could report a claimed lease without persisting an owner token.
+INSERT INTO public.hokm_runtime_store(singleton) VALUES (true)
+ON CONFLICT (singleton) DO NOTHING;
+
 -- Add all foreign keys after all 40 tables exist.
 ALTER TABLE public.hokm_bot_ledger ADD CONSTRAINT hokm_bot_ledger_bot_id_fkey FOREIGN KEY (bot_id) REFERENCES hokm_bot_seats(id) ON DELETE RESTRICT;
 ALTER TABLE public.hokm_chat_messages ADD CONSTRAINT hokm_chat_messages_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id);
