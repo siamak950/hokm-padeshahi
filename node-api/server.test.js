@@ -175,7 +175,8 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     const authResults=await Promise.all(authUsers.map(async(user,i)=>{
       const headers={"content-type":"application/json","x-real-ip":"198.51.100."+String(1+(i%50))};
       const registered=await fetch(`http://127.0.0.1:${port}/api/register`,{method:"POST",headers,body:JSON.stringify({username:user.username,password:user.password,displayName:"QA Player "+i})});
-      assert.equal(registered.status,201,"synthetic registration must succeed for player "+i);
+      const registeredBody=await registered.text();
+      assert.equal(registered.status,201,"synthetic registration must succeed for player "+i+"; HTTP "+registered.status+"; response "+registeredBody);
       const login=await fetch(`http://127.0.0.1:${port}/api/login`,{method:"POST",headers,body:JSON.stringify({username:user.username,password:user.password})});
       assert.equal(login.status,200,"synthetic login must succeed for player "+i);
       const session=await login.json();assert.ok(session.token&&session.expiresAt>Date.now());
