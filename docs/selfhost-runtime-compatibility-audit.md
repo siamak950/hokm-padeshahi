@@ -308,6 +308,7 @@ GitHub Actions on the self-host branch passed:
 3. Adapter integration as the restricted `hokm_app` role: direct table read, auth rate-limit table RPC, persisted runtime lease claim/release, and actual local LISTEN/NOTIFY delivery.
 4. Node API end-to-end smoke test against that clean PostgreSQL database: process startup, health, registration, login, authenticated profile, room list, leaderboard, one-time WebSocket ticket, WebSocket upgrade, static game page, CORS rejection, logout/session invalidation, and graceful shutdown/lease release.
 5. The regular Node API test suite also passed.
+6. A separate disposable-PostgreSQL load test created 1,000 synthetic accounts and sessions, issued 1,000 authenticated one-time WebSocket tickets, and held 1,000 authenticated WebSocket connections concurrently; the test passed on Node 22 and Node 24.
 
 These are clean CI/staging validations, not a claim that the production VPS has been migrated or that thousands of real human users have tested the game. No VPS deployment, hosted database write, PR merge, or production cutover has occurred.
 
