@@ -88,6 +88,7 @@ jobs:
       PGDATABASE: hokm_selfhost_test
       HOKM_APP_PASSWORD: ci-only-test-password-not-for-production-2026
       DATABASE_URL: postgresql://hokm_app:ci-only-test-password-not-for-production-2026@127.0.0.1:5432/hokm_selfhost_test
+      DATABASE_URL_ADMIN: postgresql://postgres:postgres@127.0.0.1:5432/hokm_selfhost_test
     steps:
       - uses: actions/checkout@v4
       - name: Install PostgreSQL client
