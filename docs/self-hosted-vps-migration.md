@@ -126,3 +126,37 @@ Read-only catalog exports have now been committed under `database/selfhost-expor
 All 38 application functions are currently marked `SECURITY DEFINER` and have a pinned `search_path`; preserve their authorization and transactional semantics, then restrict execution to the private VPS application role. One function, `hokm_broadcast_room_action()`, calls Supabase `realtime.send`; this must be replaced with local Node.js WebSocket fan-out. The live public schema has RLS enabled but no public policies, so the VPS database should be private and inaccessible to player clients; only the Node API's restricted local database role should connect.
 
 These exports are source material only. They have not been executed or validated on a clean PostgreSQL instance and must not be applied directly to production.
+
+## Status reconciliation — latest verified run (2026-12-30, 10:00 UTC)
+
+This section supersedes earlier status statements in this document wherever they conflict.
+
+### Verified on the actual VPS staging environment
+- PostgreSQL 17.12 is installed and online on localhost port 5432.
+- The isolated staging Node API is deployed under /opt/hokm-staging/app, runs on port 3101, and returned HTTP 200 from /health.
+- The existing production service on port 3000 remained active and healthy. No production service restart, production database write, hosted database write, or cutover was performed.
+- Staging API acceptance passed registration, login, profile, wallet/profile balance equality, rooms, leaderboard, WebSocket ticket/connection, logout, and revoked-session rejection.
+- The isolated wallet transaction acceptance passed credit/debit, overdraft rejection, game-event debit, duplicate-event idempotency, payload mismatch rejection, and single-ledger-row verification.
+- A staging-only database backup was restored into the disposable hokm_restore_test database; the check reported HOKM_BACKUP_RESTORE_OK with matching 40:40:22 object counts.
+- The VPS staging load test passed with 1,000 synthetic accounts, sessions, tickets, and 1,000 simultaneously open WebSockets held for 5 seconds. The test process reported approximately 155 MB RSS. This is a short concurrency smoke test, not sustained-capacity or real-user proof.
+
+### Verified in CI on the current self-host branch
+- Node API checks completed successfully on Node.js 22 and 24.
+- Clean PostgreSQL 17 installation completed successfully on Node.js 22 and 24.
+- PostgreSQL adapter compatibility tests passed 8/8.
+- SQL parsing, role/ownership/grant, and clean-install invariants passed.
+- The CI test named 'Load-test 1,000 authenticated WebSocket users against local PostgreSQL' is skipped in the clean-install matrix because its test explicitly requires the isolated VPS staging URL on port 3101; the actual VPS load test above ran separately and passed. Do not count the skipped CI test as a load-test pass.
+
+Evidence:
+- VPS staging readiness: https://github.com/siamak950/hokm-padeshahi/actions/runs/52726233685
+- PostgreSQL clean-install and SQL checks: https://github.com/siamak950/hokm-padeshahi/actions/runs/52726233676
+- Node API checks: https://github.com/siamak950/hokm-padeshahi/actions/runs/52726233666
+
+### Remaining blockers before production cutover
+1. The live hosted database data has not been exported and imported into the VPS. The counts in docs/hosted-data-migration-baseline.md are a read-only point-in-time reference, not a migrated dataset.
+2. A controlled export/import and reconciliation process is still required for users, sessions, wallets, every ledger row and idempotency key, rooms/runtime snapshots, league seasons/teams/fixtures/results, coin requests, theme releases/installs, and the hosted web object.
+3. Reconcile per-user wallet balances against ledger sums, foreign keys, event IDs, idempotency keys, and runtime snapshot hashes on staging. Matching aggregate totals alone is insufficient.
+4. Test room reconnect/recovery and league scheduling/result/payout behavior on the imported staging dataset, then run a longer ramped load test with CPU, memory, PostgreSQL connection, disk, and WebSocket telemetry.
+5. Prepare a root-owned production deployment/rollback procedure and a maintenance-window plan. The currently running production service must remain untouched until explicit approval.
+
+PR #3 remains draft/open. Successful CI and staging checks do not authorize merging, production deployment, or data cutover.
