@@ -39,8 +39,6 @@ REVOKE EXECUTE ON FUNCTION public.hokm_record_room_match(text,text,smallint,json
 REVOKE EXECUTE ON FUNCTION public.hokm_register_user(text,text,text,text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.hokm_reject_orphan_room_action(text,text,bigint,text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.hokm_reserve_game_fees(jsonb) FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION public.hokm_publish_theme_release(uuid,text) FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION public.hokm_resolve_coin_request(uuid,text,boolean,text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.hokm_resolve_coin_request(uuid,text,boolean,text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.hokm_room_join(text,text,text,integer) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.hokm_room_leave(text,text) FROM PUBLIC;
