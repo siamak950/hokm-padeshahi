@@ -31,7 +31,8 @@ test("VPS deployment templates describe local PostgreSQL and no hosted runtime",
   readFile(new URL("../deploy/systemd/hokm-padeshahi.service",import.meta.url),"utf8"),
   readFile(new URL("../deploy/nginx/hokm-padeshahi.conf.example",import.meta.url),"utf8"),
   readFile(new URL("./.env.example",import.meta.url),"utf8"),
-  readFile(new URL("./package.json",import.meta.url),"utf8")
+  readFile(new URL("./package.json",import.meta.url),"utf8"),
+  readFile(new URL("../index.html",import.meta.url),"utf8")
  ]);
  assert.match(guide,/DATABASE_URL/);
  assert.match(guide,/PostgreSQL محلی|PostgreSQL روی VPS/);
@@ -40,6 +41,9 @@ test("VPS deployment templates describe local PostgreSQL and no hosted runtime",
  assert.doesNotMatch(env,/SUPABASE/i);
  assert.match(pkg,/"postgres": "4\.4\.0"/);
  assert.doesNotMatch(pkg,/supabase-js/i);
+ assert.doesNotMatch(client,/supabase\\.co|sb_publishable|apikey/i,"source client must not contain hosted Supabase URLs or API-key headers");
+ assert.match(client,/const HK_API=window\\.HOKM_API_BASE\\|\\|location\\.origin/);
+ assert.match(client,/const HK_API_KEY=\\x27\\x27/);
  assert.match(service,/After=network-online\.target/);
  assert.match(service,/EnvironmentFile=\/etc\/hokm-padeshahi\.env/);
  assert.match(service,/ExecStart=\/usr\/bin\/node server\.js/);
