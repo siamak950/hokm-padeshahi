@@ -67,7 +67,7 @@ jobs:
           add("hokm_staging", os.environ["HOKM_STAGING_DATABASE_URL"])
           with (work / "pg_service.conf").open("w") as f:
               cfg.write(f)
-          (work / "pgpass").write_text("\\n".join(pgpass) + "\\n")
+          (work / "pgpass").write_text("\n".join(pgpass) + "\n")
           os.chmod(work / "pg_service.conf", 0o600)
           os.chmod(work / "pgpass", 0o600)
           PY
