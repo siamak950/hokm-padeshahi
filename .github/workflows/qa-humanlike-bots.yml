@@ -6,6 +6,7 @@ on:
       - selfhost/vps-postgres-migration-20261230
     paths:
       - "node-api/humanlike-bots.test.js"
+      - "node-api/server.js"
       - "backend/game-room.js"
       - ".github/workflows/qa-humanlike-bots.yml"
   workflow_dispatch:
