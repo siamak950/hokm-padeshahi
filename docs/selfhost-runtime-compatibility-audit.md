@@ -165,3 +165,17 @@ The current hosted PostgreSQL catalog was queried read-only after the role/realt
 6. Because all live functions are SECURITY DEFINER, review every function body for authorization invariants and caller-controlled IDs before porting. The current Node API supplies authenticated IDs in many routes, but that alone does not prove every RPC is safe to expose to an arbitrary database client. The local DB must remain private to the API.
 
 This section is based on live catalog metadata and text scans only. It does not establish a clean-install migration, complete dependency graph, or production-ready privilege script.
+
+
+## Self-hosted function EXECUTE allowlist (source-level review, 2026-12-30)
+
+A separate SQL fragment, `database/selfhost-export/06-runtime-rpc-execute-grants.sql`, now defines the narrow function-level privilege plan:
+
+- It revokes `EXECUTE` from `PUBLIC` on all **40** reviewed application functions: the 38 live catalog exports plus the two recovered runtime RPC definitions.
+- It grants `EXECUTE` to `hokm_app` on exactly the **29** distinct RPCs invoked by `node-api/server.js`.
+- The 29 grant names and argument type signatures were mechanically cross-checked against the Node API call names and the exported/recovered SQL function declarations; no name or signature mismatch remained.
+- Trigger/internal helpers and non-direct functions are not granted to `hokm_app`. In particular, `hokm_broadcast_room_action()` and `hokm_league_guard_roster()` remain outside the application allowlist.
+- The fragment deliberately grants no table or sequence privileges. Those must be derived separately from the API's direct query-builder access and the reviewed SECURITY DEFINER function bodies.
+- The file assumes `hokm_app` already exists and must be applied only after the clean-install schema/function definitions and role bootstrap are in place.
+
+This is a source-level privilege plan only. It has **not** been executed against PostgreSQL, parsed by a live PostgreSQL server, or validated with a staging Node API. Function ownership transfer to `hokm_owner`, underlying object privileges, RLS policy decisions, and the complete function call graph remain open prerequisites. Do not treat this fragment as a complete bootstrap or production-ready migration.
