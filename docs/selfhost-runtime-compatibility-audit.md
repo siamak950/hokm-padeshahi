@@ -197,3 +197,22 @@ The live project was checked read-only through the Supabase table catalog (Postg
 For the private VPS model, RLS remains enabled and the fragment adds a narrowly role-scoped `FOR ALL TO hokm_app` policy on each of the 22 API tables. Actual permitted verbs remain bounded by the table grants above. This assumes the PostgreSQL listener is not exposed to player devices, the `hokm_app` credential exists only on the VPS, and the Node API is the only player-facing access path. The app role must remain `NOBYPASSRLS`; no `PUBLIC`, `anon`, or `authenticated` policy is added.
 
 The table grant/policy fragment is a reviewed source artifact only. It has not been run on a clean PostgreSQL instance or tested against a staging Node API. Confirm all 22 tables have RLS enabled after the complete migration sequence before applying it. This file is not a complete database bootstrap.
+
+
+## Live ownership and RLS posture (read-only catalog check, 2026-12-30)
+
+A fresh read-only catalog query against the hosted PostgreSQL 17.12 project confirmed:
+
+- All 37 currently existing public tables are owned by `postgres`.
+- RLS is enabled on all 37; `relforcerowsecurity` is false on all 37.
+- There are currently zero policies in schema `public`.
+- All 38 currently existing public functions are `SECURITY DEFINER` and share one owner (previous catalog inspection identified that owner as `postgres`).
+- Roles `hokm_app` and `hokm_owner` do not exist in the hosted project. No role was created.
+- Hosted `service_role` is NOLOGIN and BYPASSRLS; hosted `postgres` is LOGIN and BYPASSRLS with elevated database/role/replication attributes. Neither role is suitable as the runtime identity on the standalone VPS.
+
+Self-host ownership target remains:
+- `hokm_owner`: NOLOGIN, NOBYPASSRLS; owns the application tables and SECURITY DEFINER functions. Because tables are not FORCE ROW LEVEL SECURITY, these owner-executed functions can perform their intended internal table operations without granting broad table rights to the app login.
+- `hokm_app`: LOGIN, NOBYPASSRLS; only direct table verbs in `07-runtime-table-grants-and-policies.sql` and the 29 direct RPC EXECUTE grants in `06-runtime-rpc-execute-grants.sql`.
+- Keep RLS enabled and not forced on the app tables. Role-scoped policies allow `hokm_app` only; no PUBLIC/anon/authenticated policies. The PostgreSQL port and credentials must remain private to the VPS backend.
+
+This is a target design, not an applied change. No role, owner, grant, policy, or table was modified in the hosted project.
