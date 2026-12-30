@@ -627,18 +627,18 @@ const hx=(x,y)=>`M${x} ${y-72}l62 36v72l-62 36l-62-36v-72z`;
 for(let r=0;r<12;r++)for(let c=0;c<10;c++){const x=c*124+(r%2)*62,y=r*108+40;if(r>7&&(r*7+c*3)%(13-r)!==0)continue;if((r*5+c)%17===3)h+=`<path d="${hx(x,y)}" fill="#c86fe8"/>`;else cl+=`<path d="${hx(x,y)}"/>`}
 const fan=['AS','KH','QC','JD','AH'].map((c,k)=>`<foreignObject x="370" y="260" width="340" height="510" transform="rotate(${(k-2)*19} 540 900)"><div xmlns="http://www.w3.org/1999/xhtml" style="width:340px;height:510px">${face(c)}</div></foreignObject>`).join('');
 H.innerHTML=`<clipPath id="hc">${cl}</clipPath><g clip-path="url(#hc)"><rect width="1080" height="1400" fill="#26386b"/>${fan}</g><path d="${cl.replace(/<path d="|"\/>/g,'')}" fill="none" stroke="#0a0f26" stroke-width="6"/>${h}`;
-const HK_API='https://cfycepzmzvhytplqrnkn.supabase.co/functions/v1/hokm-api';const HK_API_KEY='sb_publishable_mjvIRCdxVmR5tfu2AoYg6w_nxAReM5c';window.HK_API=HK_API;window.HK_API_KEY=HK_API_KEY;
+const HK_API=window.HOKM_API_BASE||location.origin;const HK_API_KEY='';window.HK_API=HK_API;window.HK_API_KEY=HK_API_KEY;
 const enter=n=>{name=n;$('pass').value='';$('login').hidden=true;$('rooms').hidden=false};
 async function hkAuth(){
  let profile=null,token=localStorage.hkSessionToken||'',payload=window.__hokmAuthPayload||null;
- const call=async(path,body)=>{const r=await fetch(HK_API+path,{method:'POST',headers:{'Content-Type':'application/json','apikey':HK_API_KEY},body:JSON.stringify(body)});const d=await r.json().catch(()=>({error:'پاسخ نامعتبر سرور'}));if(!r.ok)throw Error(d.error||'خطای سرور');return d};
+ const call=async(path,body)=>{const r=await fetch(HK_API+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json().catch(()=>({error:'پاسخ نامعتبر سرور'}));if(!r.ok)throw Error(d.error||'خطای سرور');return d};
  if(payload){localStorage.removeItem('hkSessionToken');token=''}
- if(token){try{const r=await fetch(HK_API+'/api/me',{headers:{Authorization:'Bearer '+token,'apikey':HK_API_KEY}});if(r.ok)profile=await r.json();else{localStorage.removeItem('hkSessionToken');token=''}}catch(e){throw Error('ارتباط با سرور برقرار نشد')}}
+ if(token){try{const r=await fetch(HK_API+'/api/me',{headers:{Authorization:'Bearer '+token}});if(r.ok)profile=await r.json();else{localStorage.removeItem('hkSessionToken');token=''}}catch(e){throw Error('ارتباط با سرور برقرار نشد')}}
  if(!profile){const username=(payload?.username||$('user').value).trim().toLowerCase(),password=payload?.password||$('pass').value,mode=payload?.mode||'login';
   if(!username||!password)throw Error('نام کاربری و رمز عبور را وارد کنید');
   if(mode==='register'){await call('/api/register',{username,password,displayName:username});}
   const d=await call('/api/login',{username,password});token=d.token;localStorage.hkSessionToken=token;
-  const r=await fetch(HK_API+'/api/me',{headers:{Authorization:'Bearer '+token,'apikey':HK_API_KEY}});if(!r.ok)throw Error('حساب ساخته شد، اما دریافت اطلاعات حساب ناموفق بود');profile=await r.json();
+  const r=await fetch(HK_API+'/api/me',{headers:{Authorization:'Bearer '+token}});if(!r.ok)throw Error('حساب ساخته شد، اما دریافت اطلاعات حساب ناموفق بود');profile=await r.json();
  }
  window.__hokmAuthPayload=null;window.hkProfile=profile;localStorage.hokmUser=profile.username;localStorage.hkMe=profile.displayName||profile.username;
  return profile;
@@ -1432,7 +1432,7 @@ window.hkTable=(seats,me,center)=>'<div class="tbl"><div class="felt">'+center+'
 <script>// اتصال صفحهٔ بازی به سرور آنلاین (سرور خودش این فایل را به صفحه اضافه می‌کند)
 {let lb,leave=()=>{},ws,queue=[],code=(new URLSearchParams(location.search).get('code')||''),create=false;
 const token=()=>localStorage.hkSessionToken||'';
-window.hkRequest=async(path,options={})=>{const headers={...(options.headers||{}),Authorization:'Bearer '+token(),'apikey':window.HK_API_KEY};if(options.body&&!headers['Content-Type'])headers['Content-Type']='application/json';const r=await fetch(window.HK_API+path,{...options,headers});const d=await r.json().catch(()=>({error:'پاسخ نامعتبر سرور'}));if(!r.ok)throw Error(d.error||'خطای سرور');return d};
+window.hkRequest=async(path,options={})=>{const headers={...(options.headers||{}),Authorization:'Bearer '+token()};if(options.body&&!headers['Content-Type'])headers['Content-Type']='application/json';const r=await fetch(window.HK_API+path,{...options,headers});const d=await r.json().catch(()=>({error:'پاسخ نامعتبر سرور'}));if(!r.ok)throw Error(d.error||'خطای سرور');return d};
 const out=m=>{if(m.t==='join'){m={...m,code,create,name,options:create?options:undefined};create=false}ws?.readyState===1?ws.send(JSON.stringify(m)):queue.push(m)};
 connect=function(){
   send=out;if(ws&&ws.readyState<2)return;
