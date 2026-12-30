@@ -91,10 +91,10 @@ jobs:
           d=pathlib.Path(os.environ["RUNNER_TEMP"])
           (d/"hokm-owner-password").write_text(p)
           (d/"hokm-owner-password").chmod(0o600)
-          with open(os.environ["GITHUB_ENV"],"a") as f: f.write("HOKM_BOOTSTRAP_OWNER_PASSWORD="+p+"\\n")
+          with open(os.environ["GITHUB_ENV"],"a") as f: f.write("HOKM_BOOTSTRAP_OWNER_PASSWORD="+p+chr(10))
           PY
           cat > "$RUNNER_TEMP/enable-hokm-owner-login.sql" <<'SQL'
-          \\getenv bootstrap_pw HOKM_BOOTSTRAP_OWNER_PASSWORD
+          \getenv bootstrap_pw HOKM_BOOTSTRAP_OWNER_PASSWORD
           ALTER ROLE hokm_owner LOGIN PASSWORD :'bootstrap_pw';
           SQL
           psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/enable-hokm-owner-login.sql"
@@ -103,7 +103,7 @@ jobs:
           d=pathlib.Path(os.environ["RUNNER_TEMP"])
           p=(d/"hokm-owner-password").read_text()
           (d/"hokm-owner.conf").write_text(chr(10).join(["[owner]","host=127.0.0.1","port=5432","dbname=postgres","user=hokm_owner","sslmode=disable","connect_timeout=5",""]))
-          (d/"hokm-owner.pass").write_text("127.0.0.1:5432:*:hokm_owner:"+p+"\\n")
+          (d/"hokm-owner.pass").write_text("127.0.0.1:5432:*:hokm_owner:"+p+chr(10))
           (d/"hokm-owner.conf").chmod(0o600); (d/"hokm-owner.pass").chmod(0o600)
           PY
           pg_dump --schema-only --no-owner --no-acl --dbname="service=migration_admin dbname=hokm_staging_v2" --file="$DUMP"
@@ -146,9 +146,7 @@ jobs:
           exists="$(psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -Atc "SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname='hokm_padeshahi')")"
           test "$exists" = "f" || { echo "PROMOTION_BLOCKED: production database appeared; candidate retained"; exit 30; }
           psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE $CANDIDATE TO hokm_app"
-          psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -c "ALTER DATABASE $CANDIDATE OWNER TO hokm_owner"
           psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -c "ALTER DATABASE $CANDIDATE RENAME TO hokm_padeshahi"
-          psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -c "REVOKE hokm_owner FROM hokm_migration_admin"
           psql "service=migration_admin dbname=hokm_padeshahi" -X -v ON_ERROR_STOP=1 -Atc "SELECT 'PRODUCTION_DATABASE_READY owner='||r.rolname||';tables='||(SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p'))||';functions='||(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public')||';policies='||(SELECT count(*) FROM pg_policies WHERE schemaname='public') FROM pg_database d JOIN pg_roles r ON r.oid=d.datdba WHERE d.datname='hokm_padeshahi'"
           echo "NOTE: API service and /etc/hokm-padeshahi.env were not changed or restarted."
 
