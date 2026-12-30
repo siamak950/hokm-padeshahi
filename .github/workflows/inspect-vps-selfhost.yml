@@ -7,6 +7,12 @@ on:
     paths:
       - .github/workflows/inspect-vps-selfhost.yml
       - ops/hokm-staging-backup-restore-check.sh
+      - node-api/**
+      - backend/**
+      - database/selfhost-export/**
+      - deploy/**
+      - tests/**
+      - index.html
   pull_request:
     branches:
       - qa/room-message-concurrency-20261230
