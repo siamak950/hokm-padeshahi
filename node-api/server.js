@@ -138,7 +138,29 @@ if(path==="/api/invites/respond"&&req.method==="POST"){
  return ue?out(500,{error:"ثبت پاسخ دعوت ناموفق بود"}):out(200,{ok:true,accepted:accept,roomCode:accept?invite.room_code:null});
 }
 if(path==="/api/logout"&&req.method==="POST"){if(u)await db.from("hokm_sessions").delete().eq("token_hash",hash(u.token));return out(200,{ok:true})}
+if(path==="/api/coins/requests"&&req.method==="POST"){
+ if(!u)return out(401,{error:"ورود لازم است"});
+ const type=input.requestType,amount=Number(input.amount),receipt=typeof input.receiptData==="string"?input.receiptData:"";
+ if(!["free","purchase"].includes(type)||!Number.isSafeInteger(amount)||amount<1||amount>100000000)return out(400,{error:"درخواست نامعتبر است"});
+ if(type==="purchase"&&(!receipt.startsWith("data:image/")||receipt.length>900000))return out(400,{error:"رسید تصویر معتبر و کمتر از 650 کیلوبایت لازم است"});
+ if(type==="free"&&receipt)return out(400,{error:"درخواست رایگان نباید رسید داشته باشد"});
+ const {data,error}=await db.from("hokm_coin_requests").insert({user_id:u.id,request_type:type,amount,receipt_data:type==="purchase"?receipt:null}).select("id,request_type,amount,status,created_at").single();
+ return error?out(400,{error:"ثبت درخواست سکه ناموفق بود"}):out(201,{ok:true,request:data});
+}
 if(path.startsWith("/api/admin/")){if(!u||u.role!=="admin")return out(403,{error:"دسترسی مدیر لازم است"});
+if(path==="/api/admin/coin-requests"&&req.method==="GET"){
+ const {data,error}=await db.from("hokm_coin_requests").select("id,user_id,request_type,amount,receipt_data,status,admin_user_id,admin_reason,created_at,resolved_at").order("created_at",{ascending:false}).limit(200);
+ if(error)return out(500,{error:"دریافت درخواست‌های سکه ناموفق بود"});
+ const ids=[...new Set((data||[]).map(x=>x.user_id))],{data:users}=await db.from("hokm_users").select("id,username,display_name").in("id",ids.length?ids:[""]);
+ const names=new Map((users||[]).map(x=>[x.id,x]));
+ return out(200,{requests:(data||[]).map(x=>({...x,user:names.get(x.user_id)||null}))});
+}
+if(path.startsWith("/api/admin/coin-requests/")&&req.method==="POST"){
+ const id=path.split("/").pop();
+ if(!/^[0-9a-f-]{36}$/i.test(id)||typeof input.approve!=="boolean")return out(400,{error:"درخواست نامعتبر است"});
+ const {data,error}=await db.rpc("hokm_resolve_coin_request",{p_request_id:id,p_admin_id:u.id,p_approve:input.approve,p_reason:clean(input.reason||"",300)});
+ return error?out(400,{error:"تعیین تکلیف درخواست سکه انجام نشد"}):out(200,data);
+}
 if(path==="/api/admin/users"&&req.method==="GET"){const {data,error}=await db.from("hokm_users").select("id,username,display_name,level,banned,role,created_at").order("created_at",{ascending:false}).limit(200);if(error)return out(500,{error:"دریافت کاربران ناموفق بود"});const ids=(data||[]).map(x=>x.id),{data:w}=await db.from("hokm_wallets").select("user_id,balance").in("user_id",ids.length?ids:[""]);return out(200,{users:(data||[]).map(x=>({...x,balance:Number(w?.find(y=>y.user_id===x.id)?.balance||0)}))})}
 if(path==="/api/admin/ledger"&&req.method==="GET"){const {data,error}=await db.from("hokm_coin_ledger").select("id,user_id,amount,balance_after,kind,reason,created_at").order("created_at",{ascending:false}).limit(100);return error?out(500,{error:"دریافت دفتر تراکنش ناموفق بود"}):out(200,{entries:data||[]})}
 if(path==="/api/admin/coins"&&req.method==="POST"){const id=clean(input.userId,64),amount=Math.trunc(Number(input.amount));if(!id||!Number.isSafeInteger(amount)||!amount||Math.abs(amount)>1e8)return out(400,{error:"مقادیر نامعتبر است"});const {data,error}=await db.rpc("hokm_apply_coin_delta",{p_user_id:id,p_amount:amount,p_kind:amount>0?"admin_credit":"admin_debit",p_reason:clean(input.reason||"تغییر توسط مدیر"),p_actor_id:u.id});return error?out(400,{error:"کاربر پیدا نشد یا موجودی کافی نیست"}):out(200,{ok:true,balance:data})}
