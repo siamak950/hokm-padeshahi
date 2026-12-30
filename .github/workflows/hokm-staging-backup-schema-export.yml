@@ -30,7 +30,7 @@ jobs:
           command -v pg_restore >/dev/null
           command -v python3 >/dev/null
           WORK="/tmp/hokm-schema-export-$GITHUB_RUN_ID"
-          BACKUP_DIR="/var/backups/hokm-padeshahi"
+          BACKUP_DIR="$HOME/backups/hokm-padeshahi"
           mkdir -m 700 "$WORK"
           trap 'rm -rf "$WORK"' EXIT
           mkdir -p "$BACKUP_DIR"
