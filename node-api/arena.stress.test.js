@@ -262,7 +262,7 @@ test("20 synthetic players exercise five concurrent Hokm rooms with varied behav
 
 test("four synthetic league players enter one private fixture room and start without game-entry fees", { timeout: 15000 }, async () => {
   const originalFetch=globalThis.fetch;
-  const joined=new Map(),calls={fixtureStarted:[],reserveFees:0,payouts:0};
+  const joined=new Map(),calls={fixtureStarted:[],reserveFees:0,payouts:0,snapshots:[]};
   const storage={
     async ensureRoom(){return {ok:true}},
     async roomJoin(code,userId,role,preferredSeat){
@@ -275,7 +275,7 @@ test("four synthetic league players enter one private fixture room and start wit
       seats.set(userId,seat);return {seat};
     },
     async markLeagueFixtureStarted(code){calls.fixtureStarted.push(code);return {ok:true}},
-    async put(){},async roomLeave(){}
+    async put(key,value){if(key==="hub_snapshot")calls.snapshots.push(structuredClone(value))},async roomLeave(){}
   };
   const engine=makeEngine({HOKM_INTERNAL_KEY:"synthetic-league-key".padEnd(64,"x"),HOKM_NODE_API_URL:"http://qa.invalid"},storage,{accounts:{},saved:{},tables:[]});
   globalThis.fetch=async(url,init={})=>{
@@ -307,6 +307,12 @@ test("four synthetic league players enter one private fixture room and start wit
     assert.ok(states.every(s=>s&&["trump","play","vasat"].includes(s.phase)),"all four players must receive the started game state");
     assert.equal(new Set(states.map(s=>s.code)).size,1,"all players must be in the same fixture room");
     assert.equal(calls.fixtureStarted.length,1,"the fixture must transition to playing exactly once after four ready seats");
+    assert.equal(new Set(states.map(s=>s.seat)).size,4,"all four authenticated fixture players must occupy distinct seats");
+    assert.ok(states.every(s=>s.users?.filter(x=>!x.spectator).length===4),"the live state must retain exactly four human participants");
+    const persisted=calls.snapshots.flatMap(snapshot=>snapshot.tables||[]).find(table=>table.code===code);
+    assert.ok(persisted?.league&&persisted?.rules?.league,"the fixture room must be persisted as a league room");
+    assert.equal(persisted.fee,0,"the persisted league room must have a zero entry fee");
+    assert.equal(persisted.rules.fee,0,"the persisted league rules must not carry an ordinary room fee");
     assert.equal(calls.reserveFees,0,"league matches must not reserve ordinary room entry fees");
     assert.equal(calls.payouts,0,"the room-start smoke test must not execute a real or simulated prize payout");
     engine.close(players[2]);
