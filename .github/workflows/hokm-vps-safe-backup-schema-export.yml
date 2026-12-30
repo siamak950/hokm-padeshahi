@@ -65,7 +65,7 @@ jobs:
               return s.replace("\\", "\\\\").replace(":", "\\:")
           def add(name, raw):
               # Keep this allowlist aligned with the read-only migration preflight.
-              raw = re.sub(r"@\[( [A-Za-z0-9.-]+ )\](?=:)", r"@\1", raw)
+              raw = re.sub(r"@\[([A-Za-z0-9.-]+)\](?=:)", r"@\1", raw)
               u = urllib.parse.urlparse(raw)
               try:
                   host, port = u.hostname, u.port or 5432
