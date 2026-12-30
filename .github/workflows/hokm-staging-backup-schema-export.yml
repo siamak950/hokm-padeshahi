@@ -84,6 +84,8 @@ jobs:
           SCHEMA="$RUNNER_TEMP/hokm_supabase_public_schema-$STAMP.dump"
           echo "Checking staging identity before backup"
           psql "service=hokm_staging" -X -v ON_ERROR_STOP=1 -Atc "BEGIN READ ONLY; SELECT current_database() || ':' || current_user; COMMIT;"
+          echo "Granting backup-read permissions on local staging only"
+          sudo -n -u postgres psql -d hokm_staging -v ON_ERROR_STOP=1 -c "GRANT SELECT ON ALL TABLES IN SCHEMA public TO hokm_app; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO hokm_app;"
           echo "Creating and verifying staging backup on VPS"
           pg_dump "service=hokm_staging" --format=custom --no-owner --no-acl --file="$BACKUP"
           pg_restore --list "$BACKUP" >/dev/null
