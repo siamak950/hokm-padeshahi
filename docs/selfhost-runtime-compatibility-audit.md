@@ -258,3 +258,14 @@ The read-only migration-history comparison is recorded in `docs/selfhost-migrati
 This is strictly a name comparison. Several unmatched entries are plausible renamed or consolidated counterparts, and the baseline `hokm_padeshahi_core_schema` is not present as a repository migration file. No unmatched entry is declared missing or unapplied solely from its name. The clean VPS baseline must be reconstructed from the read-only catalog export and verified SQL bodies; blindly replaying all incremental migrations over the export is unsafe.
 
 Three repository-only migrations dated 2026-12-30 create coin requests and versioned/targeted theme releases; they are not in the returned hosted migration history and are required by the current Node API unless subsequent source/runtime analysis proves otherwise.
+
+
+## Clean PostgreSQL 17 table/function install artifacts (2026-12-30)
+
+Added:
+- `database/selfhost-export/11-selfhost-table-baseline.sql`: executable normalized table baseline with 40 tables, 51 deferred foreign-key constraints, 36 indexes, and RLS enabled on all 40 tables. Foreign keys are added after all tables are created to handle forward/cyclic references. It includes the three current-runtime tables from the 2026-12-30 coin-request/theme migrations, with the final theme `target` column and per-target publication index.
+- `database/selfhost-export/12-selfhost-functions-normalized.sql`: normalized executable copy of the 38 live catalog function definitions. The original read-only export omitted statement terminators at function boundaries; the normalized copy adds the SQL statement terminators and repairs 15 PL/pgSQL block-ending semicolons identified during the first clean-install attempt. The original catalog export remains unchanged as evidence.
+
+A disposable PostgreSQL 17 CI job now attempts the full sequence: role bootstrap, table baseline, functions, recovered RPCs, local NOTIFY replacement, triggers, ownership transfer, function grants, table grants/RLS policies, and invariant checks. The first attempt exposed the missing function terminators in the source export and failed before completion; the normalized copy is now used by the retry. SQL parser checks have passed for the normalized baseline and privilege/ownership fragments. The full PostgreSQL 17 install result is pending at this report revision.
+
+The clean-install artifacts are still drafts until the full PostgreSQL 17 integration job passes. No VPS or hosted database was modified.
