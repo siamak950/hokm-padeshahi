@@ -178,14 +178,34 @@ jobs:
           pg_lsclusters 2>&1
           pg_isready -h 127.0.0.1 -p 5432 2>&1
           systemctl show postgresql@17-main --no-pager -p LoadState -p ActiveState -p SubState
-          echo "=== DATABASE METADATA (READ ONLY; NO PASSWORDS) ==="
-          if sudo -n -u postgres psql -d postgres -Atc "SELECT datname FROM pg_database WHERE datname IN ('hokm_staging','hokm_padeshahi') ORDER BY datname;" 2>&1; then
-            sudo -n -u postgres psql -d hokm_staging -Atc "SELECT 'tables='||(SELECT count(*) FROM information_schema.tables WHERE table_schema='public')||' functions='||(SELECT count(*) FROM information_schema.routines WHERE routine_schema='public')||' policies='||(SELECT count(*) FROM pg_policies WHERE schemaname='public');" 2>&1
+          echo "=== DATABASE METADATA VIA RESTRICTED MIGRATION ADMIN (READ ONLY) ==="
+          if test -n "${HOKM_STAGING_ADMIN_DATABASE_URL:-}"; then
+            export ADMIN_DATABASE_URL="$HOKM_STAGING_ADMIN_DATABASE_URL"
+            export RUN_ID="$GITHUB_RUN_ID"
+            python3 - <<'PY'
+          import os, pathlib, urllib.parse
+          u=urllib.parse.urlparse(os.environ["ADMIN_DATABASE_URL"])
+          if u.hostname not in ("127.0.0.1","localhost","::1") or (u.port or 5432)!=5432 or u.path.lstrip("/")!="postgres" or urllib.parse.unquote(u.username or "")!="hokm_migration_admin":
+              raise SystemExit("BLOCKED: unexpected local migration-admin connection target")
+          d=pathlib.Path(os.environ["RUNNER_TEMP"])/("hokm-readonly-admin-"+os.environ["RUN_ID"])
+          d.mkdir(mode=0o700)
+          (d/"service.conf").write_text("[migration_admin]\\nhost=127.0.0.1\\nport=5432\\ndbname=postgres\\nuser=hokm_migration_admin\\nsslmode=disable\\nconnect_timeout=5\\n")
+          esc=lambda x:x.replace("\\\\","\\\\\\\\").replace(":","\\\\:")
+          (d/"pgpass").write_text(":".join(["127.0.0.1","5432","*",esc(urllib.parse.unquote(u.username)),esc(urllib.parse.unquote(u.password or ""))])+"\\n")
+          os.chmod(d/"service.conf",0o600); os.chmod(d/"pgpass",0o600)
+          print(d)
+          PY
+            ADMIN_DIR="$RUNNER_TEMP/hokm-readonly-admin-$GITHUB_RUN_ID"
+            trap 'rm -rf "$ADMIN_DIR"' EXIT
+            export PGSERVICEFILE="$ADMIN_DIR/service.conf" PGPASSFILE="$ADMIN_DIR/pgpass"
+            psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'hokm%' ORDER BY datname;"
+            for db in hokm_staging hokm_staging_v2 hokm_padeshahi; do
+              echo "--- $db ---"
+              psql "service=migration_admin dbname=$db" -X -v ON_ERROR_STOP=1 -Atc "SELECT 'tables='||(SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE')||' columns='||(SELECT count(*) FROM information_schema.columns WHERE table_schema='public')||' functions='||(SELECT count(*) FROM information_schema.routines WHERE routine_schema='public')||' policies='||(SELECT count(*) FROM pg_policies WHERE schemaname='public');" 2>&1 || echo "database_unavailable=$db"
+            done
           else
-            echo "postgres_catalog_read=blocked_by_runner_privileges"
+            echo "BLOCKED: migration-admin secret unavailable"
           fi
-          echo "=== APP ROLE CONNECTIVITY (NO PASSWORD PROMPT) ==="
-          PGPASSWORD= psql -w -h 127.0.0.1 -U hokm_app -d hokm_staging -Atc "SELECT current_user,current_database();" 2>&1
           echo "=== STAGING WORKTREE ==="
           for p in "$STAGING" "$STAGING/.git" "$STAGING/node-api" "$STAGING/node-api/package.json" "$STAGING/node-api/package-lock.json" "$STAGING/index.html"; do
             stat -c '%U:%G %a %s bytes %n' "$p" 2>&1
