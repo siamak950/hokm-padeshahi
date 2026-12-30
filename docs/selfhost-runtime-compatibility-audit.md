@@ -1,0 +1,92 @@
+# Self-hosted runtime compatibility audit
+
+Generated from `node-api/server.js` on branch `selfhost/vps-postgres-migration-20261230`.
+This is an inventory only; it does not change runtime behavior.
+
+## Verified direct database surface
+
+- 22 distinct tables referenced with `.from()`.
+- 29 distinct RPCs referenced with `.rpc()`.
+- Query-builder methods used: `delete`, `eq`, `filter`, `gt`, `in`, `insert`, `is`, `limit`, `maybeSingle`, `not`, `or`, `order`, `select`, `single`, `update`, `upsert`.
+- The room engine `backend/game-room.js` does not call Supabase directly; it delegates durable wallet, room-chest, and match operations to signed internal HTTP endpoints in the Node API.
+
+### Tables
+- `hokm_chat_messages`
+- `hokm_coin_ledger`
+- `hokm_coin_requests`
+- `hokm_league_chat_messages`
+- `hokm_league_fixture_admin_actions`
+- `hokm_league_fixtures`
+- `hokm_league_prize_payouts`
+- `hokm_league_seasons`
+- `hokm_league_teams`
+- `hokm_player_invites`
+- `hokm_player_stats`
+- `hokm_room_actions`
+- `hokm_room_chests`
+- `hokm_room_members`
+- `hokm_rooms`
+- `hokm_service_settings`
+- `hokm_sessions`
+- `hokm_theme_installs`
+- `hokm_theme_releases`
+- `hokm_user_follows`
+- `hokm_users`
+- `hokm_wallets`
+
+### RPCs
+- `hokm_apply_bot_ledger_batch`
+- `hokm_apply_coin_delta`
+- `hokm_apply_game_event`
+- `hokm_check_auth_rate_limit`
+- `hokm_claim_room_engine`
+- `hokm_deposit_room_chest`
+- `hokm_get_leaderboard`
+- `hokm_league_admin_config`
+- `hokm_league_admin_resolve_fixture`
+- `hokm_league_fixture_mark_started`
+- `hokm_league_record_result`
+- `hokm_league_register_team`
+- `hokm_league_room_join`
+- `hokm_league_start`
+- `hokm_league_start_due`
+- `hokm_league_update_team`
+- `hokm_publish_theme_release`
+- `hokm_record_match`
+- `hokm_register_user`
+- `hokm_reject_orphan_room_action`
+- `hokm_resolve_coin_request`
+- `hokm_room_join`
+- `hokm_room_leave`
+- `hokm_runtime_claim`
+- `hokm_runtime_commit_room_action`
+- `hokm_runtime_release`
+- `hokm_runtime_renew`
+- `hokm_runtime_store_put`
+- `hokm_submit_room_action`
+
+## Adapter requirements before implementation
+
+A local PostgreSQL adapter must preserve the observable Supabase result contract used by this server:
+- `{ data, error }` return shape, including nullable results and error handling.
+- `select`, `insert`, `update`, `upsert`, and `delete` semantics.
+- Chained `eq`, `gt`, `in`, `is`, `or`, `not`, `filter`, `order`, and `limit` predicates.
+- `single()` versus `maybeSingle()` cardinality and error behavior.
+- `upsert(..., { onConflict, ignoreDuplicates })` conflict behavior.
+- Atomic RPC semantics, row locking, idempotency, and exact JSON/NULL behavior for all 29 functions.
+- Parameterized SQL only; never interpolate user-controlled values or filter expressions into SQL.
+- Transaction boundaries must remain equivalent, especially for wallet ledger writes, room leases/action queues, league result/payout, and registration/auth rate limits.
+
+## Important implementation finding
+
+The code-level inventory is 29 RPC names (not a guessed partial subset). Do not build a generic adapter and then silently emulate missing RPCs. The local database implementation is not ready until each function has a reviewed PostgreSQL equivalent and contract tests.
+
+## Current migration blockers
+- The checked-in migration history does not yet provide a reconciled clean-install baseline.
+- Existing exports are catalog snapshots, not a tested deployment migration.
+- `hokm_broadcast_room_action()` references Supabase `realtime.send`; replace this with the local WebSocket event fan-out and verify ordering/reconnect behavior.
+- Existing public tables have RLS enabled but no public policies in the inspected live catalog. Local deployment must use a private network/database role model and explicit least-privilege grants; do not copy broad Supabase service-role assumptions.
+- No production data has been copied and no VPS has been changed.
+
+## Acceptance gate
+Do not claim self-hosted readiness until a clean PostgreSQL 17 instance passes schema install, all RPC contract tests, room reconnect/concurrency tests, wallet/ledger invariants, league scheduling/payout tests, backup/restore, and a runtime test with outbound Supabase/GitHub access blocked.
