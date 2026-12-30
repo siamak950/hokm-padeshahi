@@ -24,6 +24,7 @@ jobs:
         run: |
           set -euo pipefail
           set +x
+          trap 'rm -rf "/tmp/hokm-preflight-$GITHUB_RUN_ID" "$RUNNER_TEMP/hokm-source-schema.txt" "$RUNNER_TEMP/hokm-staging-schema.txt"' EXIT
           test -n "${HOKM_SOURCE_DATABASE_URL:-}" || { echo "BLOCKED: HOKM_SOURCE_DATABASE_URL secret is not configured"; exit 2; }
           test -n "${HOKM_STAGING_DATABASE_URL:-}" || { echo "BLOCKED: HOKM_STAGING_DATABASE_URL secret is not configured"; exit 2; }
           command -v psql >/dev/null
