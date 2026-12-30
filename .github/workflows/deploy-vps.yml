@@ -1,10 +1,13 @@
 name: Deploy Hokm Padeshahi VPS
 
 on:
-  push:
-    branches:
-      - fix/hokm-runtime-smoke-20261227
   workflow_dispatch:
+    inputs:
+      confirm_production_deploy:
+        description: "Only enable after staging, backup, and rollback checks are complete"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,7 +38,7 @@ jobs:
 
   deploy:
     needs: test
-    if: github.ref == 'refs/heads/fix/hokm-runtime-smoke-20261227'
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_production_deploy == true
     runs-on: [self-hosted, linux, x64, hokm-vps]
     environment: production
     steps:
