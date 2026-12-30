@@ -44,3 +44,17 @@ test("manager UI exposes receipt viewing and explicit approve/reject actions",as
   assert.ok(source.includes("window.hkRequest('/api/admin/coin-requests/'+id+'/receipt')"));
   assert.ok(source.includes("hokm_resolve_coin_request"));
 });
+
+test("runtime manager UI injection anchors still match the served HTML",async()=>{
+ const source=await readFile(new URL("./server.js",import.meta.url),"utf8");
+ const page=await readFile(new URL("../index.html",import.meta.url),"utf8");
+ const refresh="async function refreshAdmin(){if(window.hkProfile?.role!=='admin')throw Error('دسترسی مدیر لازم است');const [u,l]=await Promise.all([window.hkRequest('/api/admin/users'),window.hkRequest('/api/admin/ledger')]);window.hkAdminCache={users:u.users||[],entries:l.entries||[]};admin=true;open('p')}";
+ const cache="const cache=window.hkAdminCache||{users:[],entries:[]};";
+ const render="`<h3>آخرین تراکنش‌ها</h3>`+cache.entries.map(x=>`<div class=\"pane\">${esc(x.username)} | ${+x.amount} | مانده ${+x.balance_after}<br>${esc(x.kind)} — ${esc(x.reason||'')}</div>`).join('');";
+ const handler="if(a==='admincoin'){const amount=Number(prompt('مقدار تغییر سکه؛ مثبت برای افزایش و منفی برای کاهش'));";
+ assert.ok(page.includes(refresh),"admin refresh replacement anchor must exist");
+ assert.ok(page.includes(cache),"admin cache replacement anchor must exist");
+ assert.ok(page.includes(render),"admin render replacement anchor must exist");
+ assert.ok(page.includes(handler),"admin action replacement anchor must exist");
+ assert.ok(source.includes("const adminRefreshNew=")&&source.includes("const cacheNew=")&&source.includes("const renderNew=")&&source.includes("const handlerNew="),"server must define all manager UI replacements");
+});
