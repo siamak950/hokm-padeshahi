@@ -55,6 +55,8 @@ jobs:
           CREATE TABLE public.qa_coin_calls(user_id text,amount bigint,reason text);
           CREATE OR REPLACE FUNCTION public.hokm_apply_coin_delta(p_user text,p_amount bigint,p_kind text,p_description text,p_reference text)
           RETURNS jsonb LANGUAGE plpgsql AS 'BEGIN INSERT INTO public.qa_coin_calls VALUES(p_user,p_amount,p_kind); RETURN jsonb_build_object(''ok'',true); END';
+          CREATE OR REPLACE FUNCTION public.hokm_apply_coin_delta(p_user_id text,p_amount bigint,p_kind text,p_reason text,p_actor_id text)
+          RETURNS bigint LANGUAGE plpgsql AS $ BEGIN INSERT INTO public.qa_coin_calls VALUES(p_user_id,p_amount,p_kind||':'||p_reason); RETURN 1000+p_amount; END $;
           INSERT INTO public.hokm_users(id,role) VALUES
             ('admin-qa','admin'),
             ('p1','player'),('p2','player'),('p3','player'),('p4','player'),
@@ -77,6 +79,7 @@ jobs:
             supabase/migrations/20261228143000_admin_resolve_postponed_league_fixtures.sql \
             supabase/migrations/20261228160000_require_valid_forfeit_team.sql \
             supabase/migrations/20261230120000_restore_league_loser_one_point.sql
+            supabase/migrations/20261230150000_add_idempotent_coin_requests.sql
           do
             echo "Applying $file"
             psql -v ON_ERROR_STOP=1 -f "$file"
