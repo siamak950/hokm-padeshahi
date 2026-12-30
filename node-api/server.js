@@ -142,7 +142,7 @@ if(path==="/api/coins/requests"&&req.method==="POST"){
  if(!u)return out(401,{error:"ورود لازم است"});
  const type=input.requestType,amount=Number(input.amount),receipt=typeof input.receiptData==="string"?input.receiptData:"";
  if(!["free","purchase"].includes(type)||!Number.isSafeInteger(amount)||amount<1||amount>100000000)return out(400,{error:"درخواست نامعتبر است"});
- if(type==="purchase"&&(!receipt.startsWith("data:image/")||receipt.length>900000))return out(400,{error:"رسید تصویر معتبر و کمتر از 650 کیلوبایت لازم است"});
+ if(type==="purchase"&&(!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(receipt)||receipt.length>900000))return out(400,{error:"رسید تصویر معتبر و کمتر از 650 کیلوبایت لازم است"});
  if(type==="free"&&receipt)return out(400,{error:"درخواست رایگان نباید رسید داشته باشد"});
  const {data,error}=await db.from("hokm_coin_requests").insert({user_id:u.id,request_type:type,amount,receipt_data:type==="purchase"?receipt:null}).select("id,request_type,amount,status,created_at").single();
  return error?out(400,{error:"ثبت درخواست سکه ناموفق بود"}):out(201,{ok:true,request:data});
@@ -162,7 +162,7 @@ if(path.startsWith("/api/admin/coin-requests/")&&req.method==="GET"){
  if(!/^[0-9a-f-]{36}$/i.test(id))return out(404,{error:"رسید پیدا نشد"});
  const {data,error}=await db.from("hokm_coin_requests").select("id,request_type,receipt_data").eq("id",id).maybeSingle();
  if(error)return out(500,{error:"دریافت رسید ناموفق بود"});
- if(!data||data.request_type!=="purchase"||typeof data.receipt_data!=="string"||!data.receipt_data.startsWith("data:image/"))return out(404,{error:"رسید تصویر پیدا نشد"});
+ if(!data||data.request_type!=="purchase"||typeof data.receipt_data!=="string"||!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(data.receipt_data))return out(404,{error:"رسید تصویر پیدا نشد"});
  return out(200,{id:data.id,receiptData:data.receipt_data});
 }
 if(path.startsWith("/api/admin/coin-requests/")&&req.method==="POST"){
