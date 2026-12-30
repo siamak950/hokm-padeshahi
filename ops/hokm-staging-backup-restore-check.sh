@@ -35,7 +35,7 @@ cleanup(){
 trap cleanup EXIT
 db_exists "$SOURCE_DB" || fail "source staging database not found"
 if db_exists "$RESTORE_DB"; then fail "restore scratch database already exists; refusing to touch it"; fi
-runuser -u postgres -- pg_dump --format=custom --no-owner --no-acl --file="$BACKUP" "$SOURCE_DB"
+runuser -u postgres -- pg_dump --format=custom --no-owner --no-acl "$SOURCE_DB" > "$BACKUP"
 [[ -s "$BACKUP" ]] || fail "empty backup"
 chmod 600 "$BACKUP"
 sha256sum "$BACKUP"
