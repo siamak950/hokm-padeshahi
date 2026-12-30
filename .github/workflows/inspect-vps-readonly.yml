@@ -51,7 +51,11 @@ jobs:
           if test -r /usr/local/sbin/hokm-deploy; then
             sha256sum /usr/local/sbin/hokm-deploy
             bash -n /usr/local/sbin/hokm-deploy && echo "deploy_script_syntax=valid" || echo "deploy_script_syntax=invalid"
-            awk 'NF && $1 !~ /^#/ {print "script_line_" NR "_command=" $1}' /usr/local/sbin/hokm-deploy | head -100
+            echo "DEPLOY SCRIPT SOURCE (COMMON SECRET ASSIGNMENTS REDACTED)"
+            sed -E 's/((TOKEN|PASSWORD|SECRET|PRIVATE_KEY|SUPABASE_SERVICE_ROLE_KEY|HOKM_INTERNAL_KEY)[A-Z_]*[[:space:]]*=[[:space:]]*).*/\\1[REDACTED]/I' /usr/local/sbin/hokm-deploy
+            echo "=== POSSIBLE REVERSE PROXY SERVICES ==="
+            for bin in nginx caddy haproxy traefik apache2; do command -v "$bin" 2>/dev/null || true; done
+            systemctl list-units --type=service --state=running --no-legend 2>/dev/null | grep -Ei 'nginx|caddy|haproxy|traefik|apache|proxy' | sed -E 's/[[:space:]]+/ /g' | head -30
           fi
           echo "=== PROJECT FILE METADATA ==="
           for p in "$PROJECT" "$PROJECT/node-api" "$PROJECT/node-api/server.js" "$PROJECT/node-api/package.json" "$PROJECT/node-api/package-lock.json" "$PROJECT/node-api/server.js.backup"; do
