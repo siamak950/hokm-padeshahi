@@ -52,6 +52,7 @@ REVOKE EXECUTE ON FUNCTION public.hokm_runtime_store_put(text,text,jsonb) FROM P
 REVOKE EXECUTE ON FUNCTION public.hokm_runtime_takeover(text,integer) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.hokm_submit_room_action(text,text,text,text,jsonb) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.hokm_transfer_coins(text,text,text,bigint) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.hokm_broadcast_room_action() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.hokm_apply_payout_batch(jsonb) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.hokm_apply_refund_batch(jsonb) FROM PUBLIC;
 
