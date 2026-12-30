@@ -6,6 +6,11 @@ on:
       - selfhost/vps-postgres-migration-20261230
     paths:
       - .github/workflows/hokm-source-vps-structural-inventory.yml
+  pull_request:
+    branches:
+      - qa/room-message-concurrency-20261230
+    paths:
+      - .github/workflows/hokm-source-vps-structural-inventory.yml
   workflow_dispatch:
 
 permissions:
