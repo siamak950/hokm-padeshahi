@@ -56,6 +56,13 @@ jobs:
             if curl --fail --silent http://127.0.0.1:3101/health >/dev/null; then
               echo "STAGING_HEALTH_OK"
               curl --fail --silent http://127.0.0.1:3101/health
+              code="$(curl --silent --output /tmp/hokm-staging-db-smoke.json --write-out '%{http_code}' -H 'content-type: application/json' -X POST http://127.0.0.1:3101/api/login --data '{"username":"__staging_db_probe_user__","password":"invalid-probe-password"}')"
+              if [ "$code" != "401" ]; then
+                echo "STAGING_DATABASE_SMOKE_FAILED status=$code"
+                cat /tmp/hokm-staging-db-smoke.json
+                exit 1
+              fi
+              echo "STAGING_DATABASE_QUERY_OK (expected invalid-login 401)"
               exit 0
             fi
             sleep 2
