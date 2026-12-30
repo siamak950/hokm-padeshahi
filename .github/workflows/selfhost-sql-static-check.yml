@@ -40,6 +40,7 @@ jobs:
               root / "09-selfhost-owner-transfer.sql",
               root / "10-local-room-action-notify.sql",
               root / "11-selfhost-table-baseline.sql",
+              root / "12-selfhost-functions-normalized.sql",
           ]
           for path in files:
               sql = path.read_text()
@@ -96,7 +97,7 @@ jobs:
       - name: Install reviewed SQL functions
         run: |
           set -euo pipefail
-          psql -v ON_ERROR_STOP=1 -f database/selfhost-export/02-public-functions-a.sql
+          psql -v ON_ERROR_STOP=1 -f database/selfhost-export/12-selfhost-functions-normalized.sql
           psql -v ON_ERROR_STOP=1 -f database/selfhost-export/05-recovered-runtime-rpcs.sql
           psql -v ON_ERROR_STOP=1 -f database/selfhost-export/10-local-room-action-notify.sql
           psql -v ON_ERROR_STOP=1 -f database/selfhost-export/04-public-triggers.sql
