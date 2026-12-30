@@ -38,12 +38,12 @@ jobs:
           import re
           p=Path("index.html")
           s=p.read_text(encoding="utf-8")
-          pattern=r"const HK_API='[^']*supabase\\.co/functions/v1/hokm-api';const HK_API_KEY='[^']*';window\\.HK_API=HK_API;window\\.HK_API_KEY=HK_API_KEY;"
+          pattern=r"const HK_API='[^']*supabase\.co/functions/v1/hokm-api';const HK_API_KEY='[^']*';window\.HK_API=HK_API;window\.HK_API_KEY=HK_API_KEY;"
           s2,n=re.subn(pattern,"const HK_API=window.HOKM_API_BASE||location.origin;const HK_API_KEY='';window.HK_API=HK_API;window.HK_API_KEY=HK_API_KEY;",s)
           if n != 1:
               raise SystemExit(f"Expected exactly one legacy API declaration; found {n}")
-          s2=re.sub(r",\\s*['\\\"]apikey['\\\"]\\s*:\\s*(?:window\\.)?HK_API_KEY","",s2)
-          leftovers={k:len(re.findall(k,s2,re.I)) for k in (r"supabase\\.co",r"sb_publishable",r"apikey")}
+          s2=re.sub(r",\s*['\"]apikey['\"]\s*:\s*(?:window\.)?HK_API_KEY","",s2)
+          leftovers={k:len(re.findall(k,s2,re.I)) for k in (r"supabase\.co",r"sb_publishable",r"apikey")}
           if any(leftovers.values()):
               raise SystemExit(f"Legacy API references remain: {leftovers}")
           p.write_text(s2,encoding="utf-8")
