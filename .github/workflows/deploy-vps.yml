@@ -15,21 +15,23 @@ concurrency:
 
 jobs:
   test:
-    timeout-minutes: 4
+    timeout-minutes: 5
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install dependencies
+          cache: npm
+          cache-dependency-path: node-api/package-lock.json
+      - name: Install locked dependencies
         working-directory: node-api
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Syntax check
         working-directory: node-api
         run: node --check server.js
       - name: Test
-        timeout-minutes: 2
+        timeout-minutes: 3
         working-directory: node-api
         run: npm test
 
@@ -39,32 +41,36 @@ jobs:
     runs-on: [self-hosted, linux, x64, hokm-vps]
     environment: production
     steps:
-      - name: Inspect VPS local dependency changes safely
+      - name: Fail-closed VPS deployment safety gate
         shell: bash
         run: |
-          set +e
+          set -Eeuo pipefail
           PROJECT=/opt/hokm-padeshahi
-          echo "PACKAGE JSON DIFF"
-          git -c safe.directory="$PROJECT" -C "$PROJECT" diff -- node-api/package.json
-          echo "SERVER JS DIFF"
-          git -c safe.directory="$PROJECT" -C "$PROJECT" diff -- node-api/server.js
-          echo "LOCKFILE PACKAGE METADATA"
-          node -e 'const fs=require("fs");const p="/opt/hokm-padeshahi/node-api/package-lock.json";const x=JSON.parse(fs.readFileSync(p));console.log(JSON.stringify({lockfileVersion:x.lockfileVersion,root:x.packages?.[""],packages:Object.fromEntries(Object.entries(x.packages||{}).filter(([k])=>k && !k.includes("/node_modules/") && k.startsWith("node_modules/")).map(([k,v])=>[k,{version:v.version}]))}))'
-          echo "BACKUP HASH ONLY"
-          sha256sum "$PROJECT/node-api/server.js.backup"
-          echo "LOCAL STATUS"
-          git -c safe.directory="$PROJECT" -C "$PROJECT" status --short
-          echo "PATH OWNERSHIP AND MODES"
-          stat -c "%U:%G %a %n" "$PROJECT" "$PROJECT/node-api" "$PROJECT/node-api/server.js" "$PROJECT/node-api/package.json" "$PROJECT/node-api/package-lock.json" "$PROJECT/node-api/server.js.backup" /usr/local/sbin/hokm-deploy 2>&1
-          echo "RUNNER WRITE ACCESS"
-          id
-          for p in "$PROJECT" "$PROJECT/node-api" "$PROJECT/node-api/server.js" "$PROJECT/node-api/package.json" "$PROJECT/node-api/package-lock.json" "$PROJECT/node-api/server.js.backup"; do if test -w "$p"; then echo "WRITABLE $p"; else echo "NOT_WRITABLE $p"; fi; done
-          echo "DEPLOY SCRIPT PERMISSION"
-          if test -x /usr/local/sbin/hokm-deploy; then echo "DEPLOY_SCRIPT_EXECUTABLE"; else echo "DEPLOY_SCRIPT_NOT_EXECUTABLE"; fi
-          echo "SUDO ALLOWLIST"
-          sudo -n -l 2>&1 || true
-          echo "DEPLOY SCRIPT CONTENT (NO EXECUTION)"
-          sed -n "1,180p" /usr/local/sbin/hokm-deploy 2>&1 || true
+          SCRIPT=/usr/local/sbin/hokm-deploy
+          test -x "$SCRIPT"
+          test "$(stat -c '%U' "$SCRIPT")" = "root"
+          bash -n "$SCRIPT"
+          test -f "$PROJECT/node-api/package-lock.json" || {
+            echo "BLOCKED: VPS package-lock.json is missing."
+            exit 1
+          }
+          grep -Eiq 'npm[[:space:]]+ci' "$SCRIPT" || {
+            echo "BLOCKED: root deploy script does not use npm ci."
+            exit 1
+          }
+          grep -Eiq 'backup' "$SCRIPT" || {
+            echo "BLOCKED: root deploy script has no backup step."
+            exit 1
+          }
+          grep -Eiq 'rollback|restore' "$SCRIPT" || {
+            echo "BLOCKED: root deploy script has no rollback/restore path."
+            exit 1
+          }
+          grep -Eiq 'trap[[:space:]]' "$SCRIPT" || {
+            echo "BLOCKED: root deploy script has no failure handler."
+            exit 1
+          }
+          echo "VPS deployment safety gate passed."
 
       - name: Deploy and verify VPS service
         shell: bash
@@ -87,5 +93,5 @@ jobs:
           test "$status" = "400" || { echo "Invalid registration returned $status"; exit 1; }
           status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$BASE/api/ws-ticket" -H 'authorization: Bearer invalid-smoke-token')
           test "$status" = "401" || { echo "Invalid session ticket request returned $status"; exit 1; }
-          cd /opt/hokm-padeshahi
+          cd "$PROJECT"
           HOKM_TEST_URL="$BASE" node tests/websocket-smoke.mjs
