@@ -1,0 +1,76 @@
+name: Self-host VPS readiness inspection
+
+on:
+  push:
+    branches:
+      - selfhost/vps-postgres-migration-20261230
+    paths:
+      - .github/workflows/inspect-vps-selfhost.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hokm-padeshahi-vps-readonly-inspection
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: [self-hosted, linux, x64, hokm-vps]
+    timeout-minutes: 5
+    steps:
+      - name: Read-only VPS and project readiness
+        shell: bash
+        run: |
+          set +e
+          PROJECT=/opt/hokm-padeshahi
+          SERVICE=hokm-padeshahi
+          echo "=== HOST / OS / RUNNER ==="
+          hostname
+          . /etc/os-release && echo "$PRETTY_NAME"
+          uname -a
+          id
+          echo "=== RESOURCE HEADROOM ==="
+          df -h / /opt
+          free -h
+          echo "=== NODE / NPM / POSTGRESQL CLIENT ==="
+          node --version 2>&1
+          npm --version 2>&1
+          psql --version 2>&1
+          pg_dump --version 2>&1
+          echo "=== POSTGRESQL SERVICE (NO CREDENTIALS) ==="
+          systemctl show postgresql --no-pager -p LoadState -p ActiveState -p SubState
+          pg_isready 2>&1
+          echo "=== PROJECT GIT STATE ==="
+          if test -d "$PROJECT/.git"; then
+            git -c safe.directory="$PROJECT" -C "$PROJECT" branch --show-current
+            git -c safe.directory="$PROJECT" -C "$PROJECT" rev-parse HEAD
+            git -c safe.directory="$PROJECT" -C "$PROJECT" status --short
+            git -c safe.directory="$PROJECT" -C "$PROJECT" diff --stat
+            git -c safe.directory="$PROJECT" -C "$PROJECT" remote -v | sed -E 's#(https?://)[^/@]+:[^/@]+@#\1[REDACTED]@#'
+          else
+            echo "project_git_repository_missing"
+          fi
+          echo "=== PROJECT FILE METADATA ==="
+          for p in "$PROJECT" "$PROJECT/node-api" "$PROJECT/node-api/server.js" "$PROJECT/node-api/package.json" "$PROJECT/node-api/package-lock.json" "$PROJECT/node-api/server.js.backup"; do
+            stat -c '%U:%G %a %s bytes %n' "$p" 2>&1
+          done
+          echo "=== SERVICE METADATA / ENVIRONMENT NAMES ONLY ==="
+          systemctl show "$SERVICE" --no-pager -p LoadState -p ActiveState -p SubState -p User -p Group -p WorkingDirectory -p FragmentPath -p EnvironmentFiles -p MainPID
+          PID=$(systemctl show "$SERVICE" -p MainPID --value 2>/dev/null)
+          if [[ "$PID" =~ ^[1-9][0-9]*$ ]] && test -r "/proc/$PID/environ"; then
+            tr '\0' '\n' < "/proc/$PID/environ" | sed 's/=.*//' | sort -u
+          fi
+          echo "=== DEPLOY SCRIPT METADATA (NO EXECUTION) ==="
+          if test -e /usr/local/sbin/hokm-deploy; then
+            stat -c '%U:%G %a %s bytes %n' /usr/local/sbin/hokm-deploy
+            sha256sum /usr/local/sbin/hokm-deploy
+            bash -n /usr/local/sbin/hokm-deploy && echo "deploy_script_syntax=valid" || echo "deploy_script_syntax=invalid"
+          else
+            echo "deploy_script_missing"
+          fi
+          echo "=== SUDO PERMISSIONS ==="
+          sudo -n -l 2>&1
+          echo "=== LISTENING PORTS ==="
+          ss -ltn 2>/dev/null | grep -E ':(3000|5432|80|443)\b' || true
+          echo "=== COMPLETE: NO FILES, DATABASES, OR SERVICES MODIFIED ==="
