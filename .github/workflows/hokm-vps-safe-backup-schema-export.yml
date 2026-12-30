@@ -57,7 +57,7 @@ jobs:
           WORK="$RUNNER_TEMP/hokm-safe-export-$GITHUB_RUN_ID"
           mkdir -m 700 "$WORK"
           python3 - <<'PY'
-          import configparser, os, pathlib, re, urllib.parse
+          import configparser, os, pathlib, urllib.parse
           root = pathlib.Path(os.environ["RUNNER_TEMP"]) / ("hokm-safe-export-" + os.environ["GITHUB_RUN_ID"])
           cfg = configparser.ConfigParser()
           passes = []
@@ -65,7 +65,7 @@ jobs:
               return s.replace("\\", "\\\\").replace(":", "\\:")
           def add(name, raw):
               # Keep this allowlist aligned with the read-only migration preflight.
-              raw = re.sub(r"@\\[([A-Za-z0-9.-]+)\\](?=:)", r"@\\1", raw)
+              raw = raw.replace("@[aws-1-eu-west-2.pooler.supabase.com]:", "@aws-1-eu-west-2.pooler.supabase.com:")
               u = urllib.parse.urlparse(raw)
               try:
                   host, port = u.hostname, u.port or 5432
