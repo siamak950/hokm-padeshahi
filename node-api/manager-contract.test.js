@@ -13,6 +13,11 @@ test("manager API is role-gated and coin changes go through the audited ledger R
   assert.match(admin,/p_actor_id:u\.id/,"ledger must identify the acting manager");
   assert.match(admin,/p_kind:amount>0\?"admin_credit":"admin_debit"/,"credits and debits must be distinguishable in the ledger");
   assert.match(admin,/Math\.abs\(amount\)>1e8/,"manager adjustments must enforce a bounded amount");
+  assert.match(admin,/select\\("id,user_id,request_type,amount,status,admin_user_id,admin_reason,created_at,resolved_at"\\)/,"manager request list must not transfer receipt image payloads");
+  assert.match(admin,/hasReceipt:x\\.request_type==="purchase"/,"manager request list must expose receipt availability only");
+  assert.match(admin,/path.endsWith\\(suffix\\)/,"receipt retrieval must use a separate admin-only endpoint");
+  assert.match(admin,/select\\("id,request_type,receipt_data"\\)/,"receipt bytes must be fetched only on demand");
+  assert.match(admin,/hokm_resolve_coin_request/,"approval and rejection must use the idempotent audited database RPC");
 });
 
 test("manager-only API must not be exposed through unauthenticated or player routes",async()=>{
