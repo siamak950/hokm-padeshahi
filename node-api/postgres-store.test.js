@@ -41,7 +41,7 @@ test("RPC calls are allowlisted and parameters are bound",async()=>{
  const pool=fakePool([{rows:[{allowed:true}]}]);
  const db=createPostgresStore({pool});
  const r=await db.rpc("hokm_check_auth_rate_limit",{p_scope:"login",p_limit:8});
- assert.deepEqual(r.data,{allowed:true});
+ assert.deepEqual(r.data,[{allowed:true}]);
  assert.match(pool.calls[0].text,/SELECT \* FROM public\."hokm_check_auth_rate_limit"\("p_scope" => \$1,"p_limit" => \$2\)/);
  assert.deepEqual(pool.calls[0].params,["login",8]);
  const denied=await db.rpc("drop_table",{});
@@ -52,4 +52,11 @@ test("table and identifier allowlists reject unsafe SQL",async()=>{
  assert.throws(()=>db.from("users; DROP TABLE hokm_users"),/table_not_allowed/);
  assert.throws(()=>db.from("hokm_users").select("id;DROP TABLE hokm_users"),/invalid_identifier/);
  assert.equal(pool.calls.length,0);
+});
+
+test("scalar RPC results stay scalar",async()=>{
+ const pool=fakePool([{rows:[{hokm_runtime_renew:true}]}]);
+ const db=createPostgresStore({pool});
+ const r=await db.rpc("hokm_runtime_renew",{p_owner_token:"token",p_lease_seconds:30});
+ assert.equal(r.data,true);
 });
