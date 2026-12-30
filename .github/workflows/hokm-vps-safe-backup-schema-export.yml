@@ -35,8 +35,7 @@ jobs:
           command -v pg_dump >/dev/null
           command -v pg_restore >/dev/null
           test -x /usr/local/sbin/hokm-staging-backup-restore-check
-          sudo -n -l | grep -F '/usr/local/sbin/hokm-staging-backup-restore-check'
-          echo "SAFE_BACKUP_PREREQUISITES_OK"
+          echo "SAFE_BACKUP_PREREQUISITES_OK; sudo permission will be verified by the actual backup helper invocation"
 
       - name: Create isolated PostgreSQL connection files
         shell: bash
