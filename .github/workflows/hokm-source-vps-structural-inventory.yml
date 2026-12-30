@@ -1,0 +1,100 @@
+name: Hokm source-to-VPS structural inventory (read-only)
+
+on:
+  push:
+    branches:
+      - selfhost/vps-postgres-migration-20261230
+    paths:
+      - .github/workflows/hokm-source-vps-structural-inventory.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hokm-source-vps-structural-inventory
+  cancel-in-progress: false
+
+jobs:
+  inventory:
+    runs-on: [self-hosted, linux, x64, hokm-vps]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare constraints, indexes, triggers, routines and RLS policies (read-only)
+        shell: bash
+        env:
+          HOKM_SOURCE_DATABASE_URL: ${{ secrets.HOKM_SOURCE_DATABASE_URL }}
+          HOKM_STAGING_ADMIN_DATABASE_URL: ${{ secrets.HOKM_STAGING_ADMIN_DATABASE_URL }}
+          RUN_ID: ${{ github.run_id }}
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          set +x
+          python3 - <<'PY'
+          import os,pathlib,urllib.parse
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/("hokm-struct-"+os.environ["RUN_ID"])
+          root.mkdir(mode=0o700)
+          services=[]; passes=[]
+          def add(name,raw,allowed,db_override=None):
+              u=urllib.parse.urlparse(raw)
+              host=u.hostname; port=u.port or 5432
+              if u.scheme not in ("postgres","postgresql") or not host or not u.username or not u.password:
+                  raise SystemExit("BLOCKED: invalid connection URL")
+              if host not in allowed: raise SystemExit("BLOCKED: unexpected database host")
+              db=urllib.parse.unquote(u.path.lstrip("/"))
+              if name=="source" and db!="postgres": raise SystemExit("BLOCKED: source database must be postgres")
+              if name=="target" and (host not in ("127.0.0.1","localhost","::1") or db!="postgres"):
+                  raise SystemExit("BLOCKED: target admin URL must point to local postgres")
+              user=urllib.parse.unquote(u.username); pwd=urllib.parse.unquote(u.password)
+              services.extend(["["+name+"]","host="+host,"port="+str(port),"dbname="+(db_override or db),"user="+user,"sslmode="+("disable" if name=="target" else "require"),"connect_timeout=8",""])
+              esc=lambda x:x.replace("\\","\\\\").replace(":","\\:")
+              passes.append(":".join(map(esc,[host,str(port),db_override or db,user,pwd])))
+          add("source",os.environ["HOKM_SOURCE_DATABASE_URL"],{"db.cfycepzmzvhytplqrnkn.supabase.co","aws-1-eu-west-2.pooler.supabase.com"})
+          add("target",os.environ["HOKM_STAGING_ADMIN_DATABASE_URL"],{"127.0.0.1","localhost","::1"},"hokm_staging_v2")
+          (root/"service.conf").write_text("\\n".join(services))
+          (root/"pgpass").write_text("\\n".join(passes)+"\\n")
+          os.chmod(root/"service.conf",0o600); os.chmod(root/"pgpass",0o600)
+          PY
+          ROOT="$RUNNER_TEMP/hokm-struct-$RUN_ID"
+          trap 'rm -rf "$ROOT"' EXIT
+          export PGSERVICEFILE="$ROOT/service.conf" PGPASSFILE="$ROOT/pgpass"
+          mkdir -m 700 "$ROOT/source" "$ROOT/target"
+          # Catalog object signatures; no application rows are read.
+          cat > "$ROOT/objects.sql" <<'SQL'
+          SELECT 'CONSTRAINT|'||conrelid::regclass::text||'|'||conname||'|'||pg_get_constraintdef(oid)
+          FROM pg_constraint WHERE connamespace='public'::regnamespace
+          UNION ALL
+          SELECT 'INDEX|'||tablename||'|'||indexname||'|'||indexdef
+          FROM pg_indexes WHERE schemaname='public' AND tablename LIKE 'hokm_%'
+          UNION ALL
+          SELECT 'TRIGGER|'||event_object_table||'|'||trigger_name||'|'||action_timing||'|'||event_manipulation||'|'||action_statement
+          FROM information_schema.triggers WHERE trigger_schema='public' AND event_object_table LIKE 'hokm_%'
+          UNION ALL
+          SELECT 'ROUTINE|'||n.nspname||'.'||p.proname||'('||pg_get_function_identity_arguments(p.oid)||')|'||p.prokind
+          FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+          WHERE n.nspname='public' AND p.proname LIKE 'hokm_%'
+          UNION ALL
+          SELECT 'POLICY|'||schemaname||'.'||tablename||'|'||policyname||'|'||cmd||'|'||roles::text||'|'||coalesce(qual,'')||'|'||coalesce(with_check,'')
+          FROM pg_policies WHERE schemaname='public' AND tablename LIKE 'hokm_%'
+          ORDER BY 1;
+          SQL
+          psql "service=source" -X -v ON_ERROR_STOP=1 -Atf "$ROOT/objects.sql" > "$ROOT/source/objects.txt"
+          psql "service=target" -X -v ON_ERROR_STOP=1 -Atf "$ROOT/objects.sql" > "$ROOT/target/objects.txt"
+          python3 - <<'PY'
+          import os,pathlib,collections
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/("hokm-struct-"+os.environ["RUN_ID"])
+          src=set((root/"source/objects.txt").read_text().splitlines())
+          dst=set((root/"target/objects.txt").read_text().splitlines())
+          missing=sorted(src-dst); extra=sorted(dst-src)
+          counts=collections.Counter(x.split("|",1)[0] for x in src)
+          target_counts=collections.Counter(x.split("|",1)[0] for x in dst)
+          print("SOURCE_OBJECT_COUNTS",dict(counts))
+          print("TARGET_OBJECT_COUNTS",dict(target_counts))
+          print("MISSING_SOURCE_OBJECTS",len(missing))
+          for x in missing: print("MISSING",x)
+          print("EXTRA_TARGET_OBJECTS",len(extra))
+          for x in extra: print("EXTRA",x)
+          print("STRUCTURAL_INVENTORY_COMPLETE")
+          PY
+          echo "READ_ONLY_ONLY: no rows, schema, files or services changed."
