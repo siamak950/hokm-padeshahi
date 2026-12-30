@@ -85,12 +85,12 @@ jobs:
           export PGSERVICEFILE="$RUNNER_TEMP/hokm-prod-bootstrap.conf" PGPASSFILE="$RUNNER_TEMP/hokm-prod-bootstrap.pass"
           CANDIDATE="hokm_p_candidate_${GITHUB_RUN_ID}"
           DUMP="$RUNNER_TEMP/hokm-production-schema.sql"
-          psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -c "CREATE DATABASE $CANDIDATE WITH OWNER hokm_migration_admin TEMPLATE template0 ENCODING 'UTF8'"
-          pg_dump --schema-only --no-owner --no-acl --dbname="service=migration_admin dbname=hokm_staging_v2" --file="$DUMP"
+          psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -c "GRANT hokm_owner TO hokm_migration_admin"
+          pg_dump --role=hokm_owner --schema-only --no-owner --no-acl --dbname="service=migration_admin dbname=hokm_staging_v2" --file="$DUMP"
           test -s "$DUMP"
+          psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -c "CREATE DATABASE $CANDIDATE WITH OWNER hokm_migration_admin TEMPLATE template0 ENCODING 'UTF8'"
           psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -f "$DUMP"
           psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -c "GRANT CREATE ON SCHEMA public TO hokm_owner"
-          psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -c "GRANT hokm_owner TO hokm_migration_admin"
           psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -f database/selfhost-export/09-selfhost-owner-transfer.sql
           psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -f database/selfhost-export/10-local-room-action-notify.sql
           psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -f database/selfhost-export/06-runtime-rpc-execute-grants.sql
