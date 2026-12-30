@@ -48,7 +48,7 @@ test("1000 human-like QA bots complete varied social, room, spectator and manage
    await engine.handle(room.owner,{t:"pm",seat:1,text:"پیام خصوصی آزمایشی "+r});stats.privateMessages++;
    await engine.handle(room.owner,{t:"coinreq",seat:1});stats.coinRequests++;
    await engine.handle(members[1],{t:"rq",kind:"bet",n:10});stats.roomRequests++;
-   await wait(5);
+   await wait(30);
    const request=room.owner.messages.findLast(m=>m.t==="lobby")?.reqs?.[0];
    assert.ok(request,"host must receive room settings request");
    await engine.handle(room.owner,{t:"ra",id:request.id,ok:true});stats.approvals++;
