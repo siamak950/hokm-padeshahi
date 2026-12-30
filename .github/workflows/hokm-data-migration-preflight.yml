@@ -64,7 +64,7 @@ jobs:
           add("hokm_staging", os.environ["HOKM_STAGING_DATABASE_URL"],
               expected_db="hokm_staging", local_only=True)
           service_file, pass_file = temp/"pg_service.conf", temp/"pgpass"
-          with service_file.open("w") as f: services.write(f)
+          with service_file.open("w") as f: services.write(f, space_around_delimiters=False)
           with pass_file.open("w") as f: f.write("\n".join(pass_lines)+"\n")
           os.chmod(service_file,0o600); os.chmod(pass_file,0o600)
           print("PGSERVICEFILE=" + str(service_file))
