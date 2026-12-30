@@ -179,3 +179,21 @@ A separate SQL fragment, `database/selfhost-export/06-runtime-rpc-execute-grants
 - The file assumes `hokm_app` already exists and must be applied only after the clean-install schema/function definitions and role bootstrap are in place.
 
 This is a source-level privilege plan only. It has **not** been executed against PostgreSQL, parsed by a live PostgreSQL server, or validated with a staging Node API. Function ownership transfer to `hokm_owner`, underlying object privileges, RLS policy decisions, and the complete function call graph remain open prerequisites. Do not treat this fragment as a complete bootstrap or production-ready migration.
+
+
+## Direct table access and RLS plan (source audit + live catalog, 2026-12-30)
+
+The 22 distinct `db.from(...)` table targets in `node-api/server.js` were enumerated and their direct query-builder verbs reviewed. A separate SQL fragment, `database/selfhost-export/07-runtime-table-grants-and-policies.sql`, records the least-privilege plan:
+
+- `SELECT` on all 22 direct-query tables.
+- `INSERT` only on `hokm_chat_messages`, `hokm_coin_requests`, `hokm_league_chat_messages`, `hokm_league_seasons`, `hokm_player_invites`, `hokm_rooms`, `hokm_sessions`, `hokm_theme_installs`, `hokm_theme_releases`, and `hokm_user_follows`.
+- `UPDATE` only on `hokm_league_fixtures`, `hokm_player_invites`, `hokm_rooms`, `hokm_theme_releases`, and `hokm_users`.
+- `DELETE` only on `hokm_rooms`, `hokm_sessions`, and `hokm_user_follows`.
+- `hokm_wallets` and `hokm_coin_ledger` are read-only to the application role. Wallet mutations and ledger writes remain behind the reviewed RPC layer. Coin-request decisions remain RPC-only.
+- No direct table privileges are granted for bot balances/ledger, fee/payout/refund internals, runtime lease/store internals, room audit/chest ledger, or match history/results internals.
+
+The live project was checked read-only through the Supabase table catalog (PostgreSQL 17.12): it currently has 37 public tables and RLS enabled on the listed tables. Three tables referenced by the current Node API are **not present in that live catalog**: `hokm_coin_requests`, `hokm_theme_releases`, and `hokm_theme_installs`. Their CREATE TABLE definitions are present in repository migrations `20261230150000_add_idempotent_coin_requests.sql` and `20261230180000_add_versioned_theme_releases.sql` (with target changes in `20261230190000_add_theme_release_targets.sql`). They must be created by the clean VPS migration sequence before applying the table grants. Their absence from the live catalog is a migration/runtime drift finding, not a reason to create or alter them in the hosted database.
+
+For the private VPS model, RLS remains enabled and the fragment adds a narrowly role-scoped `FOR ALL TO hokm_app` policy on each of the 22 API tables. Actual permitted verbs remain bounded by the table grants above. This assumes the PostgreSQL listener is not exposed to player devices, the `hokm_app` credential exists only on the VPS, and the Node API is the only player-facing access path. The app role must remain `NOBYPASSRLS`; no `PUBLIC`, `anon`, or `authenticated` policy is added.
+
+The table grant/policy fragment is a reviewed source artifact only. It has not been run on a clean PostgreSQL instance or tested against a staging Node API. Confirm all 22 tables have RLS enabled after the complete migration sequence before applying it. This file is not a complete database bootstrap.
