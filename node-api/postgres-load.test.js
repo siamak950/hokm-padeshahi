@@ -99,6 +99,13 @@ test("1,000 synthetic accounts authenticate and hold 1,000 local PostgreSQL-back
    assert.ok(sockets.every(ws=>ws.readyState===WebSocket.OPEN),"all 1,000 synthetic sockets must remain open");
    await wait(1000);
    assert.ok(sockets.every(ws=>ws.readyState===WebSocket.OPEN),"all sockets must remain open after the initial stability interval");
+   const mem=process.memoryUsage();
+   console.log("HOKM_LOAD_1000_OK",JSON.stringify({
+    accounts:users.length,sessions:sessions.length,tickets:tickets.length,
+    openWebSockets:sockets.filter(ws=>ws.readyState===WebSocket.OPEN).length,
+    stabilityMs:1000,rssBytes:mem.rss,heapUsedBytes:mem.heapUsed,
+    uptimeSeconds:Math.round(process.uptime())
+   }));
   }finally{
    for(const ws of sockets)if(ws.readyState===WebSocket.OPEN)ws.close();
    await Promise.race([Promise.all(sockets.map(ws=>once(ws,"close").catch(()=>{}))),wait(5000)]);
