@@ -1,3 +1,5 @@
 One-time request to build hokm_padeshahi from the validated staging_v2 schema only. No staging rows, player accounts, wallets, or test data are copied. The workflow refuses to overwrite an existing production database and does not change or restart the API service.
 
 Bootstrap request re-armed after guarded workflow registration.
+
+Retry after correcting source-schema dump ownership.
