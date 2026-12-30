@@ -235,6 +235,7 @@ test("manager theme editor covers all major player areas and keeps VPS code depl
  assert.ok(workflow.includes("needs: test"),"VPS deployment must wait for tests");
  assert.ok(workflow.includes("cancel-in-progress: false"),"an active production deployment must not be cancelled by a newer run");
  assert.ok(workflow.includes("PRODUCTION_PREFLIGHT_BLOCKED"),"production deploy must stop when the local database or VPS client is not ready");
+ assert.ok(workflow.includes("hokm-padeshahi.service"),"preflight must inspect the exact production systemd unit");
  assert.ok(workflow.includes("hokm_padeshahi")&&workflow.includes("hokm_league_fixtures"),"production preflight must verify the live Hokm schema");
  assert.ok(workflow.indexOf("Verify production database and live client before any restart")<workflow.indexOf("Deploy and verify VPS service"),"production readiness must be checked before deployment or restart");
 });
