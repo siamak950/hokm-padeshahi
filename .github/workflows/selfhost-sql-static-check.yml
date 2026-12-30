@@ -87,10 +87,18 @@ jobs:
       PGPASSWORD: postgres
       PGDATABASE: hokm_selfhost_test
       HOKM_APP_PASSWORD: ci-only-test-password-not-for-production-2026
+      DATABASE_URL: postgresql://hokm_app:ci-only-test-password-not-for-production-2026@127.0.0.1:5432/hokm_selfhost_test
     steps:
       - uses: actions/checkout@v4
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: node-api/package-lock.json
+      - name: Install Node API dependencies
+        run: npm ci --prefix node-api
       - name: Bootstrap local roles
         run: psql -v ON_ERROR_STOP=1 -v hokm_app_password="$HOKM_APP_PASSWORD" -f database/selfhost-export/08-selfhost-roles-bootstrap.psql
       - name: Create clean 40-table baseline
@@ -131,6 +139,8 @@ jobs:
             IF (SELECT rolbypassrls FROM pg_roles WHERE rolname='hokm_app') THEN RAISE EXCEPTION 'hokm_app_must_not_bypass_rls'; END IF;
           END $verify$;
           SQL
+      - name: Exercise local adapter as restricted app role
+        run: node --test node-api/postgres-store.integration.test.js
 
   node-postgres-adapter-tests:
     runs-on: ubuntu-24.04
