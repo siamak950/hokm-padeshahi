@@ -43,6 +43,7 @@ test("1000 synthetic users exercise 50 rooms, spectators, room chat, private mes
         await engine.handle(spectator,{t:"watch",code:lobby.code});
       }
       rooms.push({code:lobby.code,owner,players:members.slice(0,3),spectators:members.slice(3),all:group});
+      await wait(25);
       const joined=owner.messages.findLast(m=>m.t==="lobby");
       assert.equal(joined.users.filter(x=>!x.spectator).length,4);
       assert.equal(joined.users.filter(x=>x.spectator).length,16);
