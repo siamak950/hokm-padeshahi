@@ -60,3 +60,15 @@ test("scalar RPC results stay scalar",async()=>{
  const r=await db.rpc("hokm_runtime_renew",{p_owner_token:"token",p_lease_seconds:30});
  assert.equal(r.data,true);
 });
+
+test("JSON objects and arrays are serialized as JSONB, not PostgreSQL arrays",async()=>{
+ const pool=fakePool([{rows:[{ok:true}]}]);
+ const db=createPostgresStore({pool});
+ await db.from("hokm_rooms").insert({code:"ABCD",rules:{fee:10},state:{phase:"waiting"}});
+ assert.match(pool.calls[0].text,/\$2::jsonb/);
+ assert.equal(pool.calls[0].params[1],JSON.stringify({fee:10}));
+ const rpc=await db.rpc("hokm_apply_bot_ledger_batch",{p_events:[{user_id:"u",amount:5}]});
+ assert.equal(rpc.error,null);
+ assert.match(pool.calls[1].text,/"p_events" => \$1::jsonb/);
+ assert.equal(pool.calls[1].params[0],JSON.stringify([{user_id:"u",amount:5}]));
+});
