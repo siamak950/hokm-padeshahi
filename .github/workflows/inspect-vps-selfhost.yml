@@ -38,6 +38,12 @@ jobs:
           npm --version 2>&1
           psql --version 2>&1
           pg_dump --version 2>&1
+          echo "=== CONTAINER / PACKAGE MANAGER AVAILABILITY ==="
+          command -v docker || true
+          docker info --format 'docker={{.ServerVersion}}' 2>&1 || true
+          command -v podman || true
+          command -v apt-get || true
+          dpkg-query -W -f='${binary:Package} ${Version}\n' 'postgresql*' 2>/dev/null | head -40
           echo "=== POSTGRESQL SERVICE (NO CREDENTIALS) ==="
           systemctl show postgresql --no-pager -p LoadState -p ActiveState -p SubState
           pg_isready 2>&1
@@ -66,6 +72,8 @@ jobs:
             stat -c '%U:%G %a %s bytes %n' /usr/local/sbin/hokm-deploy
             sha256sum /usr/local/sbin/hokm-deploy
             bash -n /usr/local/sbin/hokm-deploy && echo "deploy_script_syntax=valid" || echo "deploy_script_syntax=invalid"
+            echo "DEPLOY SCRIPT SOURCE (REVIEW ONLY)"
+            sed -n "1,220p" /usr/local/sbin/hokm-deploy
           else
             echo "deploy_script_missing"
           fi
