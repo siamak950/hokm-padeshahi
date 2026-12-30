@@ -283,3 +283,16 @@ The GitHub Actions run `52701777274` completed successfully on 2026-12-30:
 - The SQL parser/static invariant job also passed.
 
 This verifies the SQL install fragments against a fresh PostgreSQL 17 instance. It does **not** yet verify Node API compatibility, game logic, real player sessions, load, or VPS deployment. The runtime still uses `@supabase/supabase-js`; replacing its query/RPC transport with the local PostgreSQL adapter is the next major implementation phase.
+
+
+## Node.js local PostgreSQL adapter — first implementation slice
+
+Added `node-api/postgres-store.js`, a bounded compatibility layer for the exact database surface used by `server.js`:
+- 22 explicitly allowlisted tables.
+- 33 explicitly allowlisted RPCs, including four HMAC-protected internal finance functions selected through the dynamic internal route (`hokm_reserve_game_fees`, `hokm_apply_refund_batch`, `hokm_apply_payout_batch`, `hokm_transfer_coins)).
+- Parameterized SELECT/INSERT/UPDATE/UPSERT/DELETE, equality/range/IN/IS/NOT filters, the single OR pattern used for team membership, ordering, limits, exact head counts, and single/maybe-single cardinality.
+- RPC arguments are passed with PostgreSQL named-argument notation, preserving Supabase's named-parameter behavior and allowing omitted SQL defaults.
+
+A static audit found an important privilege gap in the previous 29-RPC grant count: the four financial RPCs above are selected dynamically by the HMAC-protected internal endpoints, so they were missed by a simple literal `db.rpc("name")` scan. The self-host EXECUTE allowlist now grants all 33 functions actually invoked by the API, while still withholding internal helpers and trigger functions. The clean-install CI assertions were updated from 29 to 33.
+
+Added unit tests with a fake SQL pool and a CI job that installs the pinned `postgres` driver and tests the adapter. The Node API has **not yet been switched** to this adapter; no game code or runtime behavior has been changed in this slice. The next step is to run these tests, reconcile any SQL differences, then integrate the adapter behind explicit `DATABASE_URL` configuration and add LISTEN/NOTIFY event delivery.
