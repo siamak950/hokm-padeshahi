@@ -133,3 +133,35 @@ The two direct Node API RPCs absent from the initial live catalog export have no
 - Final target-aware `hokm_publish_theme_release(uuid,text)` from `20261230190000_add_theme_release_targets.sql`; this supersedes the earlier definition from `20261230180000`.
 
 The recovered file grants execution to a proposed private role named `hokm_app`. That role is not created by this file; a separate reviewed bootstrap migration must create it, assign ownership/grants, and ensure the Node process uses only that role. The SQL has not been applied or tested on a clean PostgreSQL instance.
+
+
+## Live PostgreSQL catalog security audit (read-only, 2026-12-30)
+
+The current hosted PostgreSQL catalog was queried read-only after the role/realtime design was drafted. No database objects or privileges were changed.
+
+### Function ownership and execution ACLs
+
+- The live catalog reports **38 public functions; all 38 are SECURITY DEFINER**.
+- All 38 functions are owned by `postgres` in the hosted project. This is a platform-specific ownership arrangement and must **not** be copied as the local runtime model.
+- All 38 functions have an explicit `search_path` setting. Most use `public, pg_temp`; `hokm_apply_bot_ledger_batch` uses an empty search path; `hokm_broadcast_room_action` uses `public, realtime, pg_temp`.
+- The observed function ACL patterns are `postgres=X/postgres,service_role=X/postgres` and `postgres=X/postgres`. The trigger helper `hokm_league_guard_roster()` is in the owner-only ACL pattern. There is no observed PUBLIC EXECUTE grant in these ACL values.
+- The hosted `service_role` is NOLOGIN but has `BYPASSRLS=true`. The `postgres` role is also privileged and has `BYPASSRLS=true`. Neither is an acceptable identity for the local Node API.
+- No `hokm_app` or `hokm_owner` role exists in the inspected hosted catalog. The proposed local roles are design targets only.
+- Catalog text search found exactly one function referencing Supabase Realtime: `hokm_broadcast_room_action()`. No function-body references to `auth.*`, `storage.*`, `service_role`, `current_user`, or `current_setting` were found by the corresponding case-insensitive text scan. This scan is a triage aid, not a formal SQL dependency parser.
+
+### Role and extension inventory
+
+- Hosted roles inspected: `anon`, `authenticated`, `authenticator`, `postgres`, and `service_role`; the proposed local roles are absent.
+- Installed extensions observed: `pg_net`, `pg_stat_statements`, `pgcrypto`, `plpgsql`, `supabase_vault`, and `uuid-ossp`.
+- The self-host baseline must declare only extensions actually needed by reviewed application DDL/functions. Supabase-specific extensions (`pg_net`, `supabase_vault`) must not be copied automatically. Recheck all function bodies and schema references before deciding the minimal extension set.
+
+### Consequences for local bootstrap
+
+1. Create a non-login `hokm_owner` role with only the ownership and object privileges needed by the reviewed application schema. It must not be a superuser, database creator, role creator, replication role, or RLS bypass role.
+2. Create a separate `hokm_app` login role for the Node API, with credentials injected on the VPS and no membership in privileged roles. It must not own schema objects and must not have `BYPASSRLS`.
+3. Recreate reviewed SECURITY DEFINER functions with `hokm_owner` as owner, not `postgres`. Verify that the owner has only the required table/sequence privileges and that each function pins a safe search path.
+4. Revoke PUBLIC EXECUTE on application functions. Grant `hokm_app` only the 29 direct runtime RPCs after confirming the complete function signature allowlist. Keep trigger-only helpers such as `hokm_league_guard_roster()` out of the application execute grants. Internal function-to-function calls should be covered by the function owner, not by broad application grants.
+5. The 11 exported functions not called directly by `server.js` still require call-graph/trigger review before any removal or ACL changes.
+6. Because all live functions are SECURITY DEFINER, review every function body for authorization invariants and caller-controlled IDs before porting. The current Node API supplies authenticated IDs in many routes, but that alone does not prove every RPC is safe to expose to an arbitrary database client. The local DB must remain private to the API.
+
+This section is based on live catalog metadata and text scans only. It does not establish a clean-install migration, complete dependency graph, or production-ready privilege script.
