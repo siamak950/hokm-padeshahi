@@ -106,6 +106,14 @@ jobs:
           test "$user_rows" = "0" || { echo "CANDIDATE_CONTAINS_UNEXPECTED_USER_DATA"; exit 26; }
           psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -c "REVOKE ALL ON DATABASE $CANDIDATE FROM PUBLIC; GRANT CONNECT ON DATABASE $CANDIDATE TO hokm_app, hokm_migration_admin"
           echo "PRODUCTION_CANDIDATE_OK tables=40 functions=40 triggers=2 policies=22 table_owner=hokm_owner users=0 wallet_acceptance=passed"
+      - name: Revoke temporary migration-owner membership if candidate build failed
+        if: failure()
+        shell: bash
+        run: |
+          set +e
+          export PGSERVICEFILE="$RUNNER_TEMP/hokm-prod-bootstrap.conf" PGPASSFILE="$RUNNER_TEMP/hokm-prod-bootstrap.pass"
+          psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -c "REVOKE hokm_owner FROM hokm_migration_admin" || true
+
       - name: Promote verified candidate to production database name
         shell: bash
         run: |
