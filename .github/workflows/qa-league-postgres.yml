@@ -97,6 +97,19 @@ jobs:
               IF SQLERRM<>'admin_required' THEN RAISE; END IF;
             END;
           END $themeqa$;
+          DO $targetqa$
+          DECLARE p uuid; v uuid;
+          BEGIN
+            INSERT INTO public.hokm_theme_releases(version,title,css,created_by,target)
+            VALUES(3,'Player theme','.player{color:#fff}','admin-qa','players') RETURNING id INTO p;
+            PERFORM public.hokm_publish_theme_release(p,'admin-qa');
+            INSERT INTO public.hokm_theme_releases(version,title,css,created_by,target)
+            VALUES(4,'VPS theme','.vps{color:#fff}','admin-qa','vps') RETURNING id INTO v;
+            PERFORM public.hokm_publish_theme_release(v,'admin-qa');
+            IF (SELECT count(*) FROM public.hokm_theme_releases WHERE status='published' AND target='players')<>1 THEN RAISE EXCEPTION 'PLAYER_THEME_CHANNEL_NOT_INDEPENDENT'; END IF;
+            IF (SELECT count(*) FROM public.hokm_theme_releases WHERE status='published' AND target='vps')<>1 THEN RAISE EXCEPTION 'VPS_THEME_CHANNEL_NOT_INDEPENDENT'; END IF;
+            IF (SELECT target FROM public.hokm_theme_releases WHERE id=p)<>'players' OR (SELECT target FROM public.hokm_theme_releases WHERE id=v)<>'vps' THEN RAISE EXCEPTION 'THEME_TARGET_NOT_PERSISTED'; END IF;
+          END $targetqa$;
           SQL
       - name: Verify coin request approval, rejection and idempotency
         run: |
