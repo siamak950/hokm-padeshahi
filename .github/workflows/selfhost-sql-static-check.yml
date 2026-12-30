@@ -1,0 +1,61 @@
+name: Self-host SQL static checks
+
+on:
+  push:
+    paths:
+      - "database/selfhost-export/**"
+      - "docs/selfhost-migration-history-reconciliation.md"
+      - ".github/workflows/selfhost-sql-static-check.yml"
+  pull_request:
+    paths:
+      - "database/selfhost-export/**"
+      - "docs/selfhost-migration-history-reconciliation.md"
+      - ".github/workflows/selfhost-sql-static-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  parse-selfhost-sql:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL SQL parser
+        run: python -m pip install --disable-pip-version-check pglast
+      - name: Parse SQL fragments and verify privilege counts
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          from pglast import parse_sql
+
+          root = Path("database/selfhost-export")
+          files = [
+              root / "06-runtime-rpc-execute-grants.sql",
+              root / "07-runtime-table-grants-and-policies.sql",
+              root / "09-selfhost-owner-transfer.sql",
+              root / "10-local-room-action-notify.sql",
+          ]
+          for path in files:
+              sql = path.read_text()
+              parse_sql(sql)
+              print(f"SQL syntax OK: {path}")
+
+          acl = files[0].read_text()
+          tables = files[1].read_text()
+          owner = files[2].read_text()
+          notify = files[3].read_text()
+
+          assert len(re.findall(r"^GRANT EXECUTE ON FUNCTION", acl, re.M)) == 29
+          assert len(re.findall(r"^REVOKE EXECUTE ON FUNCTION", acl, re.M)) == 40
+          assert len(re.findall(r"^CREATE POLICY hokm_app_api_access", tables, re.M)) == 22
+          assert len(re.findall(r"^ALTER TABLE public\.", owner, re.M)) == 40
+          assert len(re.findall(r"^ALTER FUNCTION public\.", owner, re.M)) == 40
+          assert "realtime.send" not in notify
+          assert "pg_notify('hokm_room_action'" in notify
+          print("Privilege and local NOTIFY invariants OK")
+          PY
