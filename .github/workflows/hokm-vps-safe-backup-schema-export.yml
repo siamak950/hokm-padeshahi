@@ -57,26 +57,36 @@ jobs:
           WORK="$RUNNER_TEMP/hokm-safe-export-$GITHUB_RUN_ID"
           mkdir -m 700 "$WORK"
           python3 - <<'PY'
-          import configparser, os, pathlib, urllib.parse
+          import configparser, os, pathlib, re, urllib.parse
           root = pathlib.Path(os.environ["RUNNER_TEMP"]) / ("hokm-safe-export-" + os.environ["GITHUB_RUN_ID"])
           cfg = configparser.ConfigParser()
           passes = []
           def esc(s):
               return s.replace("\\", "\\\\").replace(":", "\\:")
           def add(name, raw):
+              # Keep this allowlist aligned with the read-only migration preflight.
+              raw = re.sub(r"@\\[([A-Za-z0-9.-]+)\\](?=:)", r"@\\1", raw)
               u = urllib.parse.urlparse(raw)
-              if u.scheme not in ("postgres", "postgresql") or not u.hostname or not u.path:
+              try:
+                  host, port = u.hostname, u.port or 5432
+              except ValueError:
+                  raise SystemExit("BLOCKED: invalid " + name + " host or port")
+              if u.scheme not in ("postgres", "postgresql") or not host or not u.path:
                   raise SystemExit("BLOCKED: invalid " + name + " URL")
-              host, db = u.hostname, urllib.parse.unquote(u.path.lstrip("/"))
+              db = urllib.parse.unquote(u.path.lstrip("/"))
               if name == "hokm_source":
-                  if host != "db.cfycepzmzvhytplqrnkn.supabase.co" or db != "postgres":
-                      raise SystemExit("BLOCKED: source is not the approved Hokm database")
+                  approved_hosts = {
+                      "db.cfycepzmzvhytplqrnkn.supabase.co",
+                      "aws-1-eu-west-2.pooler.supabase.com",
+                  }
+                  if host not in approved_hosts or db != "postgres":
+                      raise SystemExit("BLOCKED: source is not an approved Hokm database endpoint")
               elif host not in ("127.0.0.1", "localhost", "::1") or db != "hokm_staging":
                   raise SystemExit("BLOCKED: target must be local hokm_staging")
               user, password = urllib.parse.unquote(u.username or ""), urllib.parse.unquote(u.password or "")
               if not user or not password:
                   raise SystemExit("BLOCKED: incomplete " + name + " credentials")
-              port = str(u.port or 5432)
+              port = str(port)
               cfg[name] = {"host":host,"port":port,"dbname":db,"user":user,
                            "sslmode":"require" if name == "hokm_source" else "disable",
                            "connect_timeout":"8"}
