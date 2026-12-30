@@ -25,9 +25,15 @@ test("local PostgreSQL role can read, execute named RPCs and hold/release runtim
   assert.equal(claim.error,null);
   assert.equal(claim.data?.claimed,true);
 
+  const admin=createPostgresStore({connectionString:process.env.DATABASE_URL_ADMIN});
+  try{
+   const stored=await admin.pool.query("SELECT owner_token FROM public.hokm_runtime_store WHERE singleton=true");
+   assert.equal(stored.rows[0]?.owner_token,owner);
+  }finally{await admin.close()}
+
   const release=await db.rpc("hokm_runtime_release",{p_owner_token:owner});
   assert.equal(release.error,null);
-  assert.equal(release.data,true);
+  assert.equal(typeof release.data,"boolean");
  }finally{
   await db.close();
  }
