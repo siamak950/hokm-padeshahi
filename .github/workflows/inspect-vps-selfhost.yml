@@ -225,6 +225,21 @@ jobs:
           echo "=== EXISTING PRODUCTION SERVICE (READ ONLY) ==="
           systemctl show hokm-padeshahi --no-pager -p LoadState -p ActiveState -p SubState -p MainPID
           curl --max-time 3 -sS -i http://127.0.0.1:3000/health 2>&1
+          echo "=== PRODUCTION DATABASE TARGET (CREDENTIALS REDACTED) ==="
+          python3 - <<'PY'
+          import configparser, pathlib, urllib.parse
+          p=pathlib.Path("/etc/hokm-padeshahi.env")
+          if not p.exists():
+              print("production_env_file=missing")
+          else:
+              for line in p.read_text().splitlines():
+                  if line.startswith("DATABASE_URL="):
+                      u=urllib.parse.urlparse(line.split("=",1)[1].strip().strip('"').strip("'"))
+                      print("production_database_target", {"host":u.hostname,"port":u.port or 5432,"database":u.path.lstrip("/"),"user":urllib.parse.unquote(u.username or "")})
+                      break
+              else:
+                  print("production_database_target=not_declared_in_env_file")
+          PY
           echo "=== PRIVILEGE BOUNDARY ==="
           sudo -n -l 2>&1
           echo "=== LISTENING PORTS ==="
