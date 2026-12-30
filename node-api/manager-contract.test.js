@@ -26,3 +26,21 @@ test("manager-only API must not be exposed through unauthenticated or player rou
   assert.match(source,/\/api\/rooms\/create/,"authenticated room creation endpoint must exist");
   assert.match(source,/\/api\/rooms\/join/,"authenticated room joining endpoint must exist");
 });
+
+test("coin request manager list excludes receipt payloads and receipt retrieval is admin-only",async()=>{
+  const source=await readFile(new URL("./server.js",import.meta.url),"utf8");
+  const adminStart=source.indexOf('if(path.startsWith("/api/admin/"))');
+  const adminEnd=source.indexOf('if(path==="/api/league"');
+  const admin=source.slice(adminStart,adminEnd);
+  const listStart=admin.indexOf('if(path==="/api/admin/coin-requests"&&req.method==="GET")');
+  const receiptStart=admin.indexOf('if(path.startsWith("/api/admin/coin-requests/")&&req.method==="GET")');
+  const list=admin.slice(listStart,receiptStart);
+  const receipt=admin.slice(receiptStart,admin.indexOf('if(path.startsWith("/api/admin/coin-requests/")&&req.method==="POST")'));
+  assert.ok(adminStart>=0&&adminStart<adminEnd,"manager role gate must wrap all coin request routes");
+  assert.match(list,/hasReceipt:x\.request_type==="purchase"/,"manager list should expose only a receipt-presence flag");
+  assert.doesNotMatch(list,/receipt_data|receiptData/,"manager list must never return receipt image bytes");
+  assert.match(receipt,/\.select\("id,request_type,receipt_data"\)/,"receipt bytes must be fetched only by the dedicated endpoint");
+  assert.match(receipt,/^/);
+  assert.match(receipt,/data:image\\\\\\/(?:png\\\\|jpeg\\\\|webp);base64/,"receipt endpoint must restrict image MIME types and base64 payloads");
+  assert.match(source,/data:image\\\\\\/(?:png\\\\|jpeg\\\\|webp);base64/,"upload endpoint must reject SVG and arbitrary data URLs");
+});
