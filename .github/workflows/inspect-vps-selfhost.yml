@@ -295,3 +295,11 @@ jobs:
             curl --max-time 8 -sS -i "http://$IP:3101/health" 2>&1 | head -30
           fi
           echo "PUBLIC_ENDPOINT_PROBE_COMPLETE"
+
+      - name: Probe the confirmed VPS IP and staging port (read only)
+        shell: bash
+        run: |
+          set +e
+          echo "=== CONFIRMED VPS IP PROBE ==="
+          curl --max-time 8 -sS -i http://194.213.118.27:3101/health 2>&1 | head -30
+          echo "=== END PUBLIC PROBE ==="
