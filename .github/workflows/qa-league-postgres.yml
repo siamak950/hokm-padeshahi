@@ -66,10 +66,38 @@ jobs:
       - name: Apply league migrations to disposable PostgreSQL
         run: |
           set -euo pipefail
-          for file in supabase/migrations/20261227170000_create_two_player_home_away_league.sql supabase/migrations/20261227180000_league_rules_auto_schedule_prize_and_chat.sql supabase/migrations/20261227182000_league_duration_deadline.sql supabase/migrations/20261227193000_charge_league_fee_per_team.sql supabase/migrations/20261227202458_league_winner_three_points_loser_zero.sql supabase/migrations/20261227210756_serialize_hokm_league_match_result_retries.sql supabase/migrations/20261228130000_prevent_premature_league_champion_payout.sql supabase/migrations/20261228143000_admin_resolve_postponed_league_fixtures.sql supabase/migrations/20261228160000_require_valid_forfeit_team.sql supabase/migrations/20261230120000_restore_league_loser_one_point.sql supabase/migrations/20261230150000_add_idempotent_coin_requests.sql; do
+          for file in supabase/migrations/20261227170000_create_two_player_home_away_league.sql supabase/migrations/20261227180000_league_rules_auto_schedule_prize_and_chat.sql supabase/migrations/20261227182000_league_duration_deadline.sql supabase/migrations/20261227193000_charge_league_fee_per_team.sql supabase/migrations/20261227202458_league_winner_three_points_loser_zero.sql supabase/migrations/20261227210756_serialize_hokm_league_match_result_retries.sql supabase/migrations/20261228130000_prevent_premature_league_champion_payout.sql supabase/migrations/20261228143000_admin_resolve_postponed_league_fixtures.sql supabase/migrations/20261228160000_require_valid_forfeit_team.sql supabase/migrations/20261230120000_restore_league_loser_one_point.sql supabase/migrations/20261230150000_add_idempotent_coin_requests.sql supabase/migrations/20261230180000_add_versioned_theme_releases.sql; do
             echo "Applying $file"
             psql -v ON_ERROR_STOP=1 -f "$file"
           done
+      - name: Verify theme release publishing and player installation tracking
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $themeqa$
+          DECLARE rid uuid; r jsonb; n integer; old_id uuid;
+          BEGIN
+            INSERT INTO public.hokm_theme_releases(version,title,notes,css,created_by)
+            VALUES(1,'QA theme','QA release notes','.qa-theme{color:#fff}','admin-qa')
+            RETURNING id INTO old_id;
+            r:=public.hokm_publish_theme_release(old_id,'admin-qa');
+            IF r->>'ok'<>'true' OR (r->>'version')::bigint<>1 THEN RAISE EXCEPTION 'THEME_PUBLISH_FAILED'; END IF;
+            INSERT INTO public.hokm_theme_installs(user_id,version) VALUES('p1',1);
+            SELECT count(*) INTO n FROM public.hokm_theme_installs WHERE user_id='p1' AND version=1;
+            IF n<>1 THEN RAISE EXCEPTION 'THEME_INSTALL_TRACKING_FAILED'; END IF;
+            INSERT INTO public.hokm_theme_releases(version,title,css,created_by)
+            VALUES(2,'QA theme v2','.qa-theme{color:#000}','admin-qa') RETURNING id INTO rid;
+            PERFORM public.hokm_publish_theme_release(rid,'admin-qa');
+            IF (SELECT status FROM public.hokm_theme_releases WHERE id=old_id)<>'archived' THEN RAISE EXCEPTION 'OLD_THEME_NOT_ARCHIVED'; END IF;
+            IF (SELECT count(*) FROM public.hokm_theme_releases WHERE status='published')<>1 THEN RAISE EXCEPTION 'MULTIPLE_ACTIVE_THEMES'; END IF;
+            BEGIN
+              PERFORM public.hokm_publish_theme_release(rid,'p1');
+              RAISE EXCEPTION 'NON_ADMIN_PUBLISHED_THEME';
+            EXCEPTION WHEN raise_exception THEN
+              IF SQLERRM='NON_ADMIN_PUBLISHED_THEME' THEN RAISE; END IF;
+              IF SQLERRM<>'admin_required' THEN RAISE; END IF;
+            END;
+          END $themeqa$;
+          SQL
       - name: Verify coin request approval, rejection and idempotency
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
