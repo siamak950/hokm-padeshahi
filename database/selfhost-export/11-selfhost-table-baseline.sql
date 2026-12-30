@@ -1,12 +1,12 @@
 -- Clean PostgreSQL 17 table baseline reconstructed from read-only catalog export.
--- Not a replay of hosted migration history. All foreign keys are deferred until
--- all referenced tables exist, avoiding cyclic/forward-reference ordering.
--- Includes the three current-runtime tables recovered from checked-in migrations.
--- Functions, triggers, roles and grants are installed in the documented next steps.
--- Review against docs/selfhost-migration-history-reconciliation.md before use.
+-- The original export encoded table-body line breaks as literal backslash-n text;
+-- this normalized file contains real SQL newlines and defers all foreign keys
+-- until all referenced tables exist (including cyclic league relationships).
+-- Includes three current-runtime tables recovered from checked-in migrations.
+-- Install functions, triggers, roles, ownership and least-privilege grants separately.
+-- Reconcile against docs/selfhost-migration-history-reconciliation.md.
 
 CREATE TABLE public.hokm_auth_rate_limits (
-
 scope text NOT NULL,
 bucket_hash text NOT NULL,
 window_started_at timestamp with time zone NOT NULL,
@@ -17,7 +17,6 @@ CONSTRAINT hokm_auth_rate_limits_pkey PRIMARY KEY (scope, bucket_hash)
 );
 
 CREATE TABLE public.hokm_bot_ledger (
-
 event_id text NOT NULL,
 bot_id text NOT NULL,
 amount bigint NOT NULL,
@@ -27,12 +26,10 @@ reason text NOT NULL,
 created_at timestamp with time zone DEFAULT now() NOT NULL,
 CONSTRAINT hokm_bot_ledger_amount_check CHECK (amount <> 0),
 CONSTRAINT hokm_bot_ledger_balance_after_check CHECK (balance_after >= 0),
-CONSTRAINT hokm_bot_ledger_bot_id_fkey FOREIGN KEY (bot_id) REFERENCES hokm_bot_seats(id) ON DELETE RESTRICT,
 CONSTRAINT hokm_bot_ledger_pkey PRIMARY KEY (event_id)
 );
 
 CREATE TABLE public.hokm_bot_seats (
-
 id text NOT NULL,
 display_name text NOT NULL,
 coins bigint DEFAULT 1000 NOT NULL,
@@ -42,18 +39,15 @@ CONSTRAINT hokm_bot_seats_pkey PRIMARY KEY (id)
 );
 
 CREATE TABLE public.hokm_chat_messages (
-
 id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
 room_code text,
 user_id text,
 message text NOT NULL,
 created_at timestamp with time zone DEFAULT now() NOT NULL,
-CONSTRAINT hokm_chat_messages_pkey PRIMARY KEY (id),
-CONSTRAINT hokm_chat_messages_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id)
+CONSTRAINT hokm_chat_messages_pkey PRIMARY KEY (id)
 );
 
 CREATE TABLE public.hokm_coin_ledger (
-
 id text NOT NULL,
 user_id text NOT NULL,
 amount bigint NOT NULL,
@@ -62,12 +56,10 @@ kind text NOT NULL,
 reason text NOT NULL,
 actor_id text,
 created_at timestamp with time zone DEFAULT now() NOT NULL,
-CONSTRAINT hokm_coin_ledger_pkey PRIMARY KEY (id),
-CONSTRAINT hokm_coin_ledger_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id)
+CONSTRAINT hokm_coin_ledger_pkey PRIMARY KEY (id)
 );
 
 CREATE TABLE public.hokm_coin_transfers (
-
 transfer_id text NOT NULL,
 sender_id text NOT NULL,
 recipient_id text NOT NULL,
@@ -80,7 +72,6 @@ CONSTRAINT hokm_coin_transfers_transfer_id_check CHECK (length(transfer_id) >= 1
 );
 
 CREATE TABLE public.hokm_fee_events (
-
 event_id text NOT NULL,
 user_id text NOT NULL,
 amount bigint NOT NULL,
@@ -93,7 +84,6 @@ CONSTRAINT hokm_fee_events_pkey PRIMARY KEY (event_id)
 );
 
 CREATE TABLE public.hokm_game_event_payloads (
-
 event_id text NOT NULL,
 user_id text NOT NULL,
 amount bigint NOT NULL,
@@ -106,30 +96,24 @@ CONSTRAINT hokm_game_event_payloads_pkey PRIMARY KEY (event_id)
 );
 
 CREATE TABLE public.hokm_game_events (
-
 event_id text NOT NULL,
 user_id text NOT NULL,
 event_kind text NOT NULL,
 created_at timestamp with time zone DEFAULT now() NOT NULL,
-CONSTRAINT hokm_game_events_pkey PRIMARY KEY (event_id),
-CONSTRAINT hokm_game_events_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id)
+CONSTRAINT hokm_game_events_pkey PRIMARY KEY (event_id)
 );
 
 CREATE TABLE public.hokm_league_chat_messages (
-
 id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
 season_id uuid NOT NULL,
 user_id text NOT NULL,
 message text NOT NULL,
 created_at timestamp with time zone DEFAULT now() NOT NULL,
 CONSTRAINT hokm_league_chat_messages_message_check CHECK (length(message) >= 1 AND length(message) <= 500),
-CONSTRAINT hokm_league_chat_messages_pkey PRIMARY KEY (id),
-CONSTRAINT hokm_league_chat_messages_season_id_fkey FOREIGN KEY (season_id) REFERENCES hokm_league_seasons(id) ON DELETE CASCADE,
-CONSTRAINT hokm_league_chat_messages_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id)
+CONSTRAINT hokm_league_chat_messages_pkey PRIMARY KEY (id)
 );
 
 CREATE TABLE public.hokm_league_fixture_admin_actions (
-
 id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
 fixture_id uuid NOT NULL,
 season_id uuid NOT NULL,
@@ -141,15 +125,10 @@ new_scheduled_at timestamp with time zone,
 reason text DEFAULT ''::text NOT NULL,
 created_at timestamp with time zone DEFAULT now() NOT NULL,
 CONSTRAINT hokm_league_fixture_admin_actions_action_check CHECK (action = ANY (ARRAY['reschedule'::text, 'forfeit'::text])),
-CONSTRAINT hokm_league_fixture_admin_actions_admin_user_id_fkey FOREIGN KEY (admin_user_id) REFERENCES hokm_users(id),
-CONSTRAINT hokm_league_fixture_admin_actions_fixture_id_fkey FOREIGN KEY (fixture_id) REFERENCES hokm_league_fixtures(id),
-CONSTRAINT hokm_league_fixture_admin_actions_forfeiting_team_id_fkey FOREIGN KEY (forfeiting_team_id) REFERENCES hokm_league_teams(id),
-CONSTRAINT hokm_league_fixture_admin_actions_pkey PRIMARY KEY (id),
-CONSTRAINT hokm_league_fixture_admin_actions_season_id_fkey FOREIGN KEY (season_id) REFERENCES hokm_league_seasons(id)
+CONSTRAINT hokm_league_fixture_admin_actions_pkey PRIMARY KEY (id)
 );
 
 CREATE TABLE public.hokm_league_fixture_hands (
-
 match_id text NOT NULL,
 fixture_id uuid NOT NULL,
 winner_team smallint NOT NULL,
@@ -157,7 +136,6 @@ team0_score integer DEFAULT 0 NOT NULL,
 team1_score integer DEFAULT 0 NOT NULL,
 result jsonb DEFAULT '{}'::jsonb NOT NULL,
 created_at timestamp with time zone DEFAULT now() NOT NULL,
-CONSTRAINT hokm_league_fixture_hands_fixture_id_fkey FOREIGN KEY (fixture_id) REFERENCES hokm_league_fixtures(id) ON DELETE CASCADE,
 CONSTRAINT hokm_league_fixture_hands_match_id_check CHECK (length(match_id) >= 8 AND length(match_id) <= 80),
 CONSTRAINT hokm_league_fixture_hands_pkey PRIMARY KEY (match_id),
 CONSTRAINT hokm_league_fixture_hands_team0_score_check CHECK (team0_score >= 0),
@@ -166,7 +144,6 @@ CONSTRAINT hokm_league_fixture_hands_winner_team_check CHECK (winner_team = ANY 
 );
 
 CREATE TABLE public.hokm_league_fixtures (
-
 id uuid DEFAULT gen_random_uuid() NOT NULL,
 season_id uuid NOT NULL,
 round_no integer NOT NULL,
@@ -187,36 +164,27 @@ hands_played smallint DEFAULT 0 NOT NULL,
 team0_hands_won smallint DEFAULT 0 NOT NULL,
 team1_hands_won smallint DEFAULT 0 NOT NULL,
 started_at timestamp with time zone,
-CONSTRAINT hokm_league_fixtures_away_team_fkey FOREIGN KEY (away_team) REFERENCES hokm_league_teams(id),
 CONSTRAINT hokm_league_fixtures_check CHECK (home_team <> away_team),
 CONSTRAINT hokm_league_fixtures_hands_played_check CHECK (hands_played >= 0 AND hands_played <= hands_required),
 CONSTRAINT hokm_league_fixtures_hands_required_check CHECK (hands_required >= 1 AND hands_required <= 9 AND (hands_required::integer % 2) = 1),
-CONSTRAINT hokm_league_fixtures_home_team_fkey FOREIGN KEY (home_team) REFERENCES hokm_league_teams(id),
 CONSTRAINT hokm_league_fixtures_leg_check CHECK (leg = ANY (ARRAY[1, 2])),
 CONSTRAINT hokm_league_fixtures_match_id_key UNIQUE (match_id),
 CONSTRAINT hokm_league_fixtures_pkey PRIMARY KEY (id),
 CONSTRAINT hokm_league_fixtures_round_no_check CHECK (round_no >= 1 AND round_no <= 126),
-CONSTRAINT hokm_league_fixtures_season_id_fkey FOREIGN KEY (season_id) REFERENCES hokm_league_seasons(id) ON DELETE CASCADE,
 CONSTRAINT hokm_league_fixtures_season_id_round_no_home_team_away_team_key UNIQUE (season_id, round_no, home_team, away_team),
-CONSTRAINT hokm_league_fixtures_status_check CHECK (status = ANY (ARRAY['scheduled'::text, 'playing'::text, 'finished'::text, 'postponed'::text])),
-CONSTRAINT hokm_league_fixtures_team0_id_fkey FOREIGN KEY (team0_id) REFERENCES hokm_league_teams(id),
-CONSTRAINT hokm_league_fixtures_team1_id_fkey FOREIGN KEY (team1_id) REFERENCES hokm_league_teams(id)
+CONSTRAINT hokm_league_fixtures_status_check CHECK (status = ANY (ARRAY['scheduled'::text, 'playing'::text, 'finished'::text, 'postponed'::text]))
 );
 
 CREATE TABLE public.hokm_league_prize_payouts (
-
 season_id uuid NOT NULL,
 user_id text NOT NULL,
 amount bigint NOT NULL,
 created_at timestamp with time zone DEFAULT now() NOT NULL,
 CONSTRAINT hokm_league_prize_payouts_amount_check CHECK (amount > 0),
-CONSTRAINT hokm_league_prize_payouts_pkey PRIMARY KEY (season_id, user_id),
-CONSTRAINT hokm_league_prize_payouts_season_id_fkey FOREIGN KEY (season_id) REFERENCES hokm_league_seasons(id) ON DELETE CASCADE,
-CONSTRAINT hokm_league_prize_payouts_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id)
+CONSTRAINT hokm_league_prize_payouts_pkey PRIMARY KEY (season_id, user_id)
 );
 
 CREATE TABLE public.hokm_league_seasons (
-
 id uuid DEFAULT gen_random_uuid() NOT NULL,
 name text DEFAULT 'لیگ حکم'::text NOT NULL,
 status text DEFAULT 'registration'::text NOT NULL,
@@ -236,7 +204,6 @@ format text DEFAULT 'double_round_robin'::text NOT NULL,
 champion_team_id uuid,
 payout_completed_at timestamp with time zone,
 ends_at timestamp with time zone,
-CONSTRAINT hokm_league_seasons_champion_team_id_fkey FOREIGN KEY (champion_team_id) REFERENCES hokm_league_teams(id),
 CONSTRAINT hokm_league_seasons_duration_check CHECK (duration_hours >= 1 AND duration_hours <= 720),
 CONSTRAINT hokm_league_seasons_entry_fee_check CHECK (entry_fee_per_team >= 0 AND entry_fee_per_team <= 10000000),
 CONSTRAINT hokm_league_seasons_format_check CHECK (format = ANY (ARRAY['single_round_robin'::text, 'double_round_robin'::text])),
@@ -250,7 +217,6 @@ CONSTRAINT hokm_league_seasons_status_check CHECK (status = ANY (ARRAY['registra
 );
 
 CREATE TABLE public.hokm_league_teams (
-
 id uuid DEFAULT gen_random_uuid() NOT NULL,
 season_id uuid NOT NULL,
 captain_id text NOT NULL,
@@ -268,18 +234,14 @@ created_at timestamp with time zone DEFAULT now() NOT NULL,
 updated_at timestamp with time zone DEFAULT now() NOT NULL,
 ready boolean DEFAULT true NOT NULL,
 entry_paid boolean DEFAULT false NOT NULL,
-CONSTRAINT hokm_league_teams_captain_id_fkey FOREIGN KEY (captain_id) REFERENCES hokm_users(id),
 CONSTRAINT hokm_league_teams_check CHECK (captain_id <> partner_id),
-CONSTRAINT hokm_league_teams_partner_id_fkey FOREIGN KEY (partner_id) REFERENCES hokm_users(id),
 CONSTRAINT hokm_league_teams_pkey PRIMARY KEY (id),
 CONSTRAINT hokm_league_teams_season_id_captain_id_key UNIQUE (season_id, captain_id),
-CONSTRAINT hokm_league_teams_season_id_fkey FOREIGN KEY (season_id) REFERENCES hokm_league_seasons(id) ON DELETE CASCADE,
 CONSTRAINT hokm_league_teams_season_id_partner_id_key UNIQUE (season_id, partner_id),
 CONSTRAINT hokm_league_teams_team_name_check CHECK (length(team_name) >= 2 AND length(team_name) <= 32)
 );
 
 CREATE TABLE public.hokm_match_history (
-
 id text NOT NULL,
 room_code text,
 winner_team integer,
@@ -290,20 +252,16 @@ CONSTRAINT hokm_match_history_pkey PRIMARY KEY (id)
 );
 
 CREATE TABLE public.hokm_match_players (
-
 match_id text NOT NULL,
 user_id text,
 seat integer NOT NULL,
 team integer NOT NULL,
 score integer DEFAULT 0 NOT NULL,
 is_bot boolean DEFAULT false NOT NULL,
-CONSTRAINT hokm_match_players_match_id_fkey FOREIGN KEY (match_id) REFERENCES hokm_match_history(id) ON DELETE CASCADE,
-CONSTRAINT hokm_match_players_pkey PRIMARY KEY (match_id, seat),
-CONSTRAINT hokm_match_players_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id)
+CONSTRAINT hokm_match_players_pkey PRIMARY KEY (match_id, seat)
 );
 
 CREATE TABLE public.hokm_payout_events (
-
 event_id text NOT NULL,
 user_id text NOT NULL,
 amount bigint NOT NULL,
@@ -316,7 +274,6 @@ CONSTRAINT hokm_payout_events_pkey PRIMARY KEY (event_id)
 );
 
 CREATE TABLE public.hokm_player_invites (
-
 id uuid DEFAULT gen_random_uuid() NOT NULL,
 sender_id text NOT NULL,
 recipient_id text NOT NULL,
@@ -327,13 +284,10 @@ responded_at timestamp with time zone,
 expires_at timestamp with time zone DEFAULT (now() + '24:00:00'::interval) NOT NULL,
 CONSTRAINT hokm_player_invites_check CHECK (sender_id <> recipient_id),
 CONSTRAINT hokm_player_invites_pkey PRIMARY KEY (id),
-CONSTRAINT hokm_player_invites_recipient_id_fkey FOREIGN KEY (recipient_id) REFERENCES hokm_users(id) ON DELETE CASCADE,
-CONSTRAINT hokm_player_invites_sender_id_fkey FOREIGN KEY (sender_id) REFERENCES hokm_users(id) ON DELETE CASCADE,
 CONSTRAINT hokm_player_invites_status_check CHECK (status = ANY (ARRAY['pending'::text, 'accepted'::text, 'declined'::text, 'expired'::text]))
 );
 
 CREATE TABLE public.hokm_player_stats (
-
 user_id text NOT NULL,
 matches_played bigint DEFAULT 0 NOT NULL,
 wins bigint DEFAULT 0 NOT NULL,
@@ -342,12 +296,10 @@ total_score bigint DEFAULT 0 NOT NULL,
 kot_wins bigint DEFAULT 0 NOT NULL,
 updated_at timestamp with time zone DEFAULT now() NOT NULL,
 CONSTRAINT hokm_player_stats_nonnegative CHECK (matches_played >= 0 AND wins >= 0 AND losses >= 0 AND total_score >= 0 AND kot_wins >= 0),
-CONSTRAINT hokm_player_stats_pkey PRIMARY KEY (user_id),
-CONSTRAINT hokm_player_stats_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id) ON DELETE CASCADE
+CONSTRAINT hokm_player_stats_pkey PRIMARY KEY (user_id)
 );
 
 CREATE TABLE public.hokm_refund_events (
-
 event_id text NOT NULL,
 user_id text NOT NULL,
 amount bigint NOT NULL,
@@ -360,7 +312,6 @@ CONSTRAINT hokm_refund_events_pkey PRIMARY KEY (event_id)
 );
 
 CREATE TABLE public.hokm_room_actions (
-
 id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
 room_code text NOT NULL,
 user_id text NOT NULL,
@@ -372,13 +323,10 @@ processed_at timestamp with time zone,
 result jsonb,
 state_version bigint,
 CONSTRAINT hokm_room_actions_pkey PRIMARY KEY (id),
-CONSTRAINT hokm_room_actions_room_code_fkey FOREIGN KEY (room_code) REFERENCES hokm_rooms(code) ON DELETE CASCADE,
-CONSTRAINT hokm_room_actions_room_code_user_id_action_id_key UNIQUE (room_code, user_id, action_id),
-CONSTRAINT hokm_room_actions_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id) ON DELETE CASCADE
+CONSTRAINT hokm_room_actions_room_code_user_id_action_id_key UNIQUE (room_code, user_id, action_id)
 );
 
 CREATE TABLE public.hokm_room_audit (
-
 id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
 room_code text NOT NULL,
 actor_id text NOT NULL,
@@ -387,24 +335,18 @@ target_user_id text,
 payload jsonb DEFAULT '{}'::jsonb NOT NULL,
 created_at timestamp with time zone DEFAULT now() NOT NULL,
 CONSTRAINT hokm_room_audit_action_check CHECK (length(action) >= 2 AND length(action) <= 40),
-CONSTRAINT hokm_room_audit_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES hokm_users(id),
-CONSTRAINT hokm_room_audit_pkey PRIMARY KEY (id),
-CONSTRAINT hokm_room_audit_room_code_fkey FOREIGN KEY (room_code) REFERENCES hokm_rooms(code) ON DELETE CASCADE,
-CONSTRAINT hokm_room_audit_target_user_id_fkey FOREIGN KEY (target_user_id) REFERENCES hokm_users(id)
+CONSTRAINT hokm_room_audit_pkey PRIMARY KEY (id)
 );
 
 CREATE TABLE public.hokm_room_channels (
-
 room_code text NOT NULL,
 channel_key text NOT NULL,
 created_at timestamp with time zone DEFAULT now() NOT NULL,
 CONSTRAINT hokm_room_channels_channel_key_check CHECK (channel_key ~ '^[a-f0-9]{64}$'::text),
-CONSTRAINT hokm_room_channels_pkey PRIMARY KEY (room_code),
-CONSTRAINT hokm_room_channels_room_code_fkey FOREIGN KEY (room_code) REFERENCES hokm_rooms(code) ON DELETE CASCADE
+CONSTRAINT hokm_room_channels_pkey PRIMARY KEY (room_code)
 );
 
 CREATE TABLE public.hokm_room_chest_ledger (
-
 event_id text NOT NULL,
 room_code text NOT NULL,
 actor_id text NOT NULL,
@@ -412,28 +354,23 @@ amount bigint NOT NULL,
 balance_after bigint NOT NULL,
 kind text NOT NULL,
 created_at timestamp with time zone DEFAULT now() NOT NULL,
-CONSTRAINT hokm_room_chest_ledger_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES hokm_users(id) ON DELETE RESTRICT,
 CONSTRAINT hokm_room_chest_ledger_amount_check CHECK (amount > 0 AND amount <= 100000000),
 CONSTRAINT hokm_room_chest_ledger_balance_after_check CHECK (balance_after >= 0),
 CONSTRAINT hokm_room_chest_ledger_event_id_check CHECK (length(event_id) >= 12 AND length(event_id) <= 100),
 CONSTRAINT hokm_room_chest_ledger_kind_check CHECK (kind = 'deposit'::text),
-CONSTRAINT hokm_room_chest_ledger_pkey PRIMARY KEY (event_id),
-CONSTRAINT hokm_room_chest_ledger_room_code_fkey FOREIGN KEY (room_code) REFERENCES hokm_room_chests(room_code) ON DELETE RESTRICT
+CONSTRAINT hokm_room_chest_ledger_pkey PRIMARY KEY (event_id)
 );
 
 CREATE TABLE public.hokm_room_chests (
-
 room_code text NOT NULL,
 owner_id text NOT NULL,
 balance bigint DEFAULT 0 NOT NULL,
 updated_at timestamp with time zone DEFAULT now() NOT NULL,
 CONSTRAINT hokm_room_chests_balance_check CHECK (balance >= 0),
-CONSTRAINT hokm_room_chests_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES hokm_users(id) ON DELETE RESTRICT,
 CONSTRAINT hokm_room_chests_pkey PRIMARY KEY (room_code)
 );
 
 CREATE TABLE public.hokm_room_match_players (
-
 match_id text NOT NULL,
 user_id text,
 username_snapshot text NOT NULL,
@@ -443,16 +380,13 @@ outcome text NOT NULL,
 score integer DEFAULT 0 NOT NULL,
 coins_received bigint DEFAULT 0 NOT NULL,
 coins_sent bigint DEFAULT 0 NOT NULL,
-CONSTRAINT hokm_room_match_players_match_id_fkey FOREIGN KEY (match_id) REFERENCES hokm_room_matches(match_id) ON DELETE CASCADE,
 CONSTRAINT hokm_room_match_players_outcome_check CHECK (outcome = ANY (ARRAY['winner'::text, 'loser'::text, 'draw'::text, 'aborted'::text])),
 CONSTRAINT hokm_room_match_players_pkey PRIMARY KEY (match_id, seat),
 CONSTRAINT hokm_room_match_players_seat_check CHECK (seat >= 0 AND seat <= 3),
-CONSTRAINT hokm_room_match_players_team_check CHECK (team = ANY (ARRAY[0, 1])),
-CONSTRAINT hokm_room_match_players_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id) ON DELETE SET NULL
+CONSTRAINT hokm_room_match_players_team_check CHECK (team = ANY (ARRAY[0, 1]))
 );
 
 CREATE TABLE public.hokm_room_matches (
-
 id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
 match_id text NOT NULL,
 room_code text NOT NULL,
@@ -467,14 +401,12 @@ total_coins_moved bigint DEFAULT 0 NOT NULL,
 created_at timestamp with time zone DEFAULT now() NOT NULL,
 CONSTRAINT hokm_room_matches_match_id_key UNIQUE (match_id),
 CONSTRAINT hokm_room_matches_pkey PRIMARY KEY (id),
-CONSTRAINT hokm_room_matches_room_code_fkey FOREIGN KEY (room_code) REFERENCES hokm_rooms(code) ON DELETE CASCADE,
 CONSTRAINT hokm_room_matches_status_check CHECK (status = ANY (ARRAY['running'::text, 'finished'::text, 'aborted'::text])),
 CONSTRAINT hokm_room_matches_total_coins_moved_check CHECK (total_coins_moved >= 0),
 CONSTRAINT hokm_room_matches_winner_team_check CHECK (winner_team = ANY (ARRAY[0, 1]))
 );
 
 CREATE TABLE public.hokm_room_members (
-
 room_code text NOT NULL,
 user_id text NOT NULL,
 seat integer,
@@ -484,17 +416,13 @@ last_seen timestamp with time zone DEFAULT now() NOT NULL,
 is_ready boolean DEFAULT false NOT NULL,
 invited_by text,
 updated_at timestamp with time zone DEFAULT now() NOT NULL,
-CONSTRAINT hokm_room_members_invited_by_fkey FOREIGN KEY (invited_by) REFERENCES hokm_users(id) ON DELETE SET NULL,
 CONSTRAINT hokm_room_members_member_type_check CHECK (member_type = ANY (ARRAY['player'::text, 'spectator'::text, 'host'::text])),
 CONSTRAINT hokm_room_members_pkey PRIMARY KEY (room_code, user_id),
-CONSTRAINT hokm_room_members_room_code_fkey FOREIGN KEY (room_code) REFERENCES hokm_rooms(code) ON DELETE CASCADE,
 CONSTRAINT hokm_room_members_room_code_seat_key UNIQUE (room_code, seat),
-CONSTRAINT hokm_room_members_seat_check CHECK (seat IS NULL OR seat >= 0 AND seat <= 3),
-CONSTRAINT hokm_room_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id) ON DELETE CASCADE
+CONSTRAINT hokm_room_members_seat_check CHECK (seat IS NULL OR seat >= 0 AND seat <= 3)
 );
 
 CREATE TABLE public.hokm_rooms (
-
 code text NOT NULL,
 owner_id text,
 title text NOT NULL,
@@ -507,12 +435,10 @@ cover_url text,
 state_version bigint DEFAULT 0 NOT NULL,
 engine_owner text,
 engine_lease_until timestamp with time zone,
-CONSTRAINT hokm_rooms_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES hokm_users(id),
 CONSTRAINT hokm_rooms_pkey PRIMARY KEY (code)
 );
 
 CREATE TABLE public.hokm_runtime_store (
-
 singleton boolean DEFAULT true NOT NULL,
 runtime_data jsonb DEFAULT '{}'::jsonb NOT NULL,
 owner_token text,
@@ -524,7 +450,6 @@ CONSTRAINT hokm_runtime_store_singleton_check CHECK (singleton)
 );
 
 CREATE TABLE public.hokm_service_settings (
-
 key text NOT NULL,
 value jsonb DEFAULT '{}'::jsonb NOT NULL,
 updated_at timestamp with time zone DEFAULT now() NOT NULL,
@@ -532,28 +457,22 @@ CONSTRAINT hokm_service_settings_pkey PRIMARY KEY (key)
 );
 
 CREATE TABLE public.hokm_sessions (
-
 token_hash text NOT NULL,
 user_id text NOT NULL,
 expires_at bigint NOT NULL,
 created_at timestamp with time zone DEFAULT now() NOT NULL,
-CONSTRAINT hokm_sessions_pkey PRIMARY KEY (token_hash),
-CONSTRAINT hokm_sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id) ON DELETE CASCADE
+CONSTRAINT hokm_sessions_pkey PRIMARY KEY (token_hash)
 );
 
 CREATE TABLE public.hokm_user_follows (
-
 follower_id text NOT NULL,
 following_id text NOT NULL,
 created_at timestamp with time zone DEFAULT now() NOT NULL,
 CONSTRAINT hokm_no_self_follow CHECK (follower_id <> following_id),
-CONSTRAINT hokm_user_follows_follower_id_fkey FOREIGN KEY (follower_id) REFERENCES hokm_users(id) ON DELETE CASCADE,
-CONSTRAINT hokm_user_follows_following_id_fkey FOREIGN KEY (following_id) REFERENCES hokm_users(id) ON DELETE CASCADE,
 CONSTRAINT hokm_user_follows_pkey PRIMARY KEY (follower_id, following_id)
 );
 
 CREATE TABLE public.hokm_users (
-
 id text NOT NULL,
 username text NOT NULL,
 display_name text NOT NULL,
@@ -570,27 +489,26 @@ CONSTRAINT hokm_users_username_key UNIQUE (username)
 );
 
 CREATE TABLE public.hokm_wallets (
-
 user_id text NOT NULL,
 balance bigint DEFAULT 1000 NOT NULL,
 updated_at timestamp with time zone DEFAULT now() NOT NULL,
 CONSTRAINT hokm_wallets_balance_check CHECK (balance >= 0),
-CONSTRAINT hokm_wallets_pkey PRIMARY KEY (user_id),
-CONSTRAINT hokm_wallets_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id) ON DELETE CASCADE
+CONSTRAINT hokm_wallets_pkey PRIMARY KEY (user_id)
 );
 
 CREATE TABLE public.hokm_coin_requests (
-
- id uuid primary key default gen_random_uuid(),
- request_type text not null check(request_type in ('free','purchase')),
- amount bigint not null check(amount between 1 and 100000000),
- receipt_data text,
- status text not null default 'pending' check(status in ('pending','approved','rejected')),
- admin_reason text,
- ledger_balance_after bigint,
- created_at timestamptz not null default now(),
- resolved_at timestamptz,
- check((request_type='purchase' and receipt_data is not null) or (request_type='free' and receipt_data is null))
+id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+user_id text NOT NULL,
+request_type text NOT NULL CHECK (request_type IN ('free','purchase')),
+amount bigint NOT NULL CHECK (amount BETWEEN 1 AND 100000000),
+receipt_data text,
+status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+admin_user_id text,
+admin_reason text,
+ledger_balance_after bigint,
+created_at timestamptz NOT NULL DEFAULT now(),
+resolved_at timestamptz,
+CONSTRAINT hokm_coin_requests_check CHECK ((request_type='purchase' AND receipt_data IS NOT NULL) OR (request_type='free' AND receipt_data IS NULL))
 );
 
 CREATE TABLE public.hokm_theme_releases (
@@ -608,17 +526,64 @@ target text NOT NULL DEFAULT 'both' CHECK (target IN ('players','vps','both'))
 );
 
 CREATE TABLE public.hokm_theme_installs (
-
- version bigint not null,
- installed_at timestamptz not null default now(),
- primary key(user_id,version)
+user_id text NOT NULL,
+version bigint NOT NULL,
+installed_at timestamptz NOT NULL DEFAULT now(),
+CONSTRAINT hokm_theme_installs_pkey PRIMARY KEY (user_id,version)
 );
 
--- Foreign keys are added after all 40 tables exist.
-ALTER TABLE public.hokm_coin_requests ADD CONSTRAINT hokm_coin_requests_fk_1  user_id text not null references public.hokm_users(id) on delete restrict;
-ALTER TABLE public.hokm_coin_requests ADD CONSTRAINT hokm_coin_requests_fk_2  admin_user_id text references public.hokm_users(id) on delete restrict;
+-- Add all foreign keys after all 40 tables exist.
+ALTER TABLE public.hokm_bot_ledger ADD CONSTRAINT hokm_bot_ledger_bot_id_fkey FOREIGN KEY (bot_id) REFERENCES hokm_bot_seats(id) ON DELETE RESTRICT;
+ALTER TABLE public.hokm_chat_messages ADD CONSTRAINT hokm_chat_messages_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id);
+ALTER TABLE public.hokm_coin_ledger ADD CONSTRAINT hokm_coin_ledger_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id);
+ALTER TABLE public.hokm_game_events ADD CONSTRAINT hokm_game_events_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id);
+ALTER TABLE public.hokm_league_chat_messages ADD CONSTRAINT hokm_league_chat_messages_season_id_fkey FOREIGN KEY (season_id) REFERENCES hokm_league_seasons(id) ON DELETE CASCADE;
+ALTER TABLE public.hokm_league_chat_messages ADD CONSTRAINT hokm_league_chat_messages_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id);
+ALTER TABLE public.hokm_league_fixture_admin_actions ADD CONSTRAINT hokm_league_fixture_admin_actions_admin_user_id_fkey FOREIGN KEY (admin_user_id) REFERENCES hokm_users(id);
+ALTER TABLE public.hokm_league_fixture_admin_actions ADD CONSTRAINT hokm_league_fixture_admin_actions_fixture_id_fkey FOREIGN KEY (fixture_id) REFERENCES hokm_league_fixtures(id);
+ALTER TABLE public.hokm_league_fixture_admin_actions ADD CONSTRAINT hokm_league_fixture_admin_actions_forfeiting_team_id_fkey FOREIGN KEY (forfeiting_team_id) REFERENCES hokm_league_teams(id);
+ALTER TABLE public.hokm_league_fixture_admin_actions ADD CONSTRAINT hokm_league_fixture_admin_actions_season_id_fkey FOREIGN KEY (season_id) REFERENCES hokm_league_seasons(id);
+ALTER TABLE public.hokm_league_fixture_hands ADD CONSTRAINT hokm_league_fixture_hands_fixture_id_fkey FOREIGN KEY (fixture_id) REFERENCES hokm_league_fixtures(id) ON DELETE CASCADE;
+ALTER TABLE public.hokm_league_fixtures ADD CONSTRAINT hokm_league_fixtures_away_team_fkey FOREIGN KEY (away_team) REFERENCES hokm_league_teams(id);
+ALTER TABLE public.hokm_league_fixtures ADD CONSTRAINT hokm_league_fixtures_home_team_fkey FOREIGN KEY (home_team) REFERENCES hokm_league_teams(id);
+ALTER TABLE public.hokm_league_fixtures ADD CONSTRAINT hokm_league_fixtures_season_id_fkey FOREIGN KEY (season_id) REFERENCES hokm_league_seasons(id) ON DELETE CASCADE;
+ALTER TABLE public.hokm_league_fixtures ADD CONSTRAINT hokm_league_fixtures_team0_id_fkey FOREIGN KEY (team0_id) REFERENCES hokm_league_teams(id);
+ALTER TABLE public.hokm_league_fixtures ADD CONSTRAINT hokm_league_fixtures_team1_id_fkey FOREIGN KEY (team1_id) REFERENCES hokm_league_teams(id);
+ALTER TABLE public.hokm_league_prize_payouts ADD CONSTRAINT hokm_league_prize_payouts_season_id_fkey FOREIGN KEY (season_id) REFERENCES hokm_league_seasons(id) ON DELETE CASCADE;
+ALTER TABLE public.hokm_league_prize_payouts ADD CONSTRAINT hokm_league_prize_payouts_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id);
+ALTER TABLE public.hokm_league_seasons ADD CONSTRAINT hokm_league_seasons_champion_team_id_fkey FOREIGN KEY (champion_team_id) REFERENCES hokm_league_teams(id);
+ALTER TABLE public.hokm_league_teams ADD CONSTRAINT hokm_league_teams_captain_id_fkey FOREIGN KEY (captain_id) REFERENCES hokm_users(id);
+ALTER TABLE public.hokm_league_teams ADD CONSTRAINT hokm_league_teams_partner_id_fkey FOREIGN KEY (partner_id) REFERENCES hokm_users(id);
+ALTER TABLE public.hokm_league_teams ADD CONSTRAINT hokm_league_teams_season_id_fkey FOREIGN KEY (season_id) REFERENCES hokm_league_seasons(id) ON DELETE CASCADE;
+ALTER TABLE public.hokm_match_players ADD CONSTRAINT hokm_match_players_match_id_fkey FOREIGN KEY (match_id) REFERENCES hokm_match_history(id) ON DELETE CASCADE;
+ALTER TABLE public.hokm_match_players ADD CONSTRAINT hokm_match_players_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id);
+ALTER TABLE public.hokm_player_invites ADD CONSTRAINT hokm_player_invites_recipient_id_fkey FOREIGN KEY (recipient_id) REFERENCES hokm_users(id) ON DELETE CASCADE;
+ALTER TABLE public.hokm_player_invites ADD CONSTRAINT hokm_player_invites_sender_id_fkey FOREIGN KEY (sender_id) REFERENCES hokm_users(id) ON DELETE CASCADE;
+ALTER TABLE public.hokm_player_stats ADD CONSTRAINT hokm_player_stats_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id) ON DELETE CASCADE;
+ALTER TABLE public.hokm_room_actions ADD CONSTRAINT hokm_room_actions_room_code_fkey FOREIGN KEY (room_code) REFERENCES hokm_rooms(code) ON DELETE CASCADE;
+ALTER TABLE public.hokm_room_actions ADD CONSTRAINT hokm_room_actions_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id) ON DELETE CASCADE;
+ALTER TABLE public.hokm_room_audit ADD CONSTRAINT hokm_room_audit_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES hokm_users(id);
+ALTER TABLE public.hokm_room_audit ADD CONSTRAINT hokm_room_audit_room_code_fkey FOREIGN KEY (room_code) REFERENCES hokm_rooms(code) ON DELETE CASCADE;
+ALTER TABLE public.hokm_room_audit ADD CONSTRAINT hokm_room_audit_target_user_id_fkey FOREIGN KEY (target_user_id) REFERENCES hokm_users(id);
+ALTER TABLE public.hokm_room_channels ADD CONSTRAINT hokm_room_channels_room_code_fkey FOREIGN KEY (room_code) REFERENCES hokm_rooms(code) ON DELETE CASCADE;
+ALTER TABLE public.hokm_room_chest_ledger ADD CONSTRAINT hokm_room_chest_ledger_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES hokm_users(id) ON DELETE RESTRICT;
+ALTER TABLE public.hokm_room_chest_ledger ADD CONSTRAINT hokm_room_chest_ledger_room_code_fkey FOREIGN KEY (room_code) REFERENCES hokm_room_chests(room_code) ON DELETE RESTRICT;
+ALTER TABLE public.hokm_room_chests ADD CONSTRAINT hokm_room_chests_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES hokm_users(id) ON DELETE RESTRICT;
+ALTER TABLE public.hokm_room_match_players ADD CONSTRAINT hokm_room_match_players_match_id_fkey FOREIGN KEY (match_id) REFERENCES hokm_room_matches(match_id) ON DELETE CASCADE;
+ALTER TABLE public.hokm_room_match_players ADD CONSTRAINT hokm_room_match_players_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id) ON DELETE SET NULL;
+ALTER TABLE public.hokm_room_matches ADD CONSTRAINT hokm_room_matches_room_code_fkey FOREIGN KEY (room_code) REFERENCES hokm_rooms(code) ON DELETE CASCADE;
+ALTER TABLE public.hokm_room_members ADD CONSTRAINT hokm_room_members_invited_by_fkey FOREIGN KEY (invited_by) REFERENCES hokm_users(id) ON DELETE SET NULL;
+ALTER TABLE public.hokm_room_members ADD CONSTRAINT hokm_room_members_room_code_fkey FOREIGN KEY (room_code) REFERENCES hokm_rooms(code) ON DELETE CASCADE;
+ALTER TABLE public.hokm_room_members ADD CONSTRAINT hokm_room_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id) ON DELETE CASCADE;
+ALTER TABLE public.hokm_rooms ADD CONSTRAINT hokm_rooms_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES hokm_users(id);
+ALTER TABLE public.hokm_sessions ADD CONSTRAINT hokm_sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id) ON DELETE CASCADE;
+ALTER TABLE public.hokm_user_follows ADD CONSTRAINT hokm_user_follows_follower_id_fkey FOREIGN KEY (follower_id) REFERENCES hokm_users(id) ON DELETE CASCADE;
+ALTER TABLE public.hokm_user_follows ADD CONSTRAINT hokm_user_follows_following_id_fkey FOREIGN KEY (following_id) REFERENCES hokm_users(id) ON DELETE CASCADE;
+ALTER TABLE public.hokm_wallets ADD CONSTRAINT hokm_wallets_user_id_fkey FOREIGN KEY (user_id) REFERENCES hokm_users(id) ON DELETE CASCADE;
+ALTER TABLE public.hokm_coin_requests ADD CONSTRAINT hokm_coin_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.hokm_users(id) ON DELETE RESTRICT;
+ALTER TABLE public.hokm_coin_requests ADD CONSTRAINT hokm_coin_requests_admin_user_id_fkey FOREIGN KEY (admin_user_id) REFERENCES public.hokm_users(id) ON DELETE RESTRICT;
 ALTER TABLE public.hokm_theme_releases ADD CONSTRAINT hokm_theme_releases_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.hokm_users(id) ON DELETE RESTRICT;
-ALTER TABLE public.hokm_theme_installs ADD CONSTRAINT hokm_theme_installs_fk_4  user_id text not null references public.hokm_users(id) on delete cascade;
+ALTER TABLE public.hokm_theme_installs ADD CONSTRAINT hokm_theme_installs_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.hokm_users(id) ON DELETE CASCADE;
 
 -- Non-constraint indexes from the live catalog snapshot.
 CREATE INDEX hokm_auth_rate_limits_updated_idx ON public.hokm_auth_rate_limits USING btree (updated_at);
@@ -653,13 +618,13 @@ CREATE INDEX hokm_rooms_owner_id_idx ON public.hokm_rooms USING btree (owner_id)
 CREATE INDEX hokm_sessions_expiry ON public.hokm_sessions USING btree (expires_at);
 CREATE INDEX hokm_sessions_user_id_idx ON public.hokm_sessions USING btree (user_id);
 CREATE INDEX hokm_user_follows_following_idx ON public.hokm_user_follows USING btree (following_id);
--- Current-runtime indexes from the repository migrations.
-create index if not exists hokm_coin_requests_status_created_idx on public.hokm_coin_requests(status,created_at desc);
-create index if not exists hokm_coin_requests_user_created_idx on public.hokm_coin_requests(user_id,created_at desc);
+-- Current-runtime indexes from checked-in migrations.
+CREATE INDEX hokm_coin_requests_status_created_idx ON public.hokm_coin_requests(status,created_at DESC);
+CREATE INDEX hokm_coin_requests_user_created_idx ON public.hokm_coin_requests(user_id,created_at DESC);
 CREATE UNIQUE INDEX hokm_one_published_theme_release_per_target ON public.hokm_theme_releases(target) WHERE status='published';
 CREATE INDEX hokm_theme_installs_version_idx ON public.hokm_theme_installs(version,installed_at DESC);
 
--- Match the live database's RLS-enabled, not-FORCE posture.
+-- Match the live database RLS posture: enabled, not FORCE.
 ALTER TABLE public.hokm_auth_rate_limits ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.hokm_bot_ledger ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.hokm_bot_seats ENABLE ROW LEVEL SECURITY;
