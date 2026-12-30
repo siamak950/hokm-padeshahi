@@ -79,6 +79,9 @@ jobs:
           const password="Stage-QA-"+randomBytes(12).toString("hex");
           const json={ "content-type":"application/json" };
           const request=async(path,options={})=>fetch(base+path,options);
+          const playerHtml=await (await request("/")).text();
+          assert.doesNotMatch(playerHtml,/supabase\.co|sb_publishable/i,"served player HTML must not depend on hosted Supabase");
+          assert.match(playerHtml,/const HK_API=window\.HOKM_API_BASE\|\|location\.origin/,"player API must use the VPS origin");
           const health=await request("/health");
           assert.equal(health.status,200,"health");
           assert.equal((await health.json()).ok,true,"health body");
@@ -203,7 +206,7 @@ jobs:
             psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'hokm%' ORDER BY datname;"
             for db in hokm_staging hokm_staging_v2 hokm_padeshahi; do
               echo "--- $db ---"
-              psql "service=migration_admin dbname=$db" -X -v ON_ERROR_STOP=1 -P pager=off -c "SELECT 'tables='||count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p'); SELECT 'columns='||count(*) FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') AND a.attnum>0 AND NOT a.attisdropped; SELECT 'functions='||count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public'; SELECT 'policies='||count(*) FROM pg_policies WHERE schemaname='public'; SELECT c.relname AS table_name FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') ORDER BY c.relname; SELECT relname||'~='||n_live_tup FROM pg_stat_user_tables WHERE relname=ANY(ARRAY['hokm_users','hokm_wallets','hokm_coin_ledger','hokm_rooms','hokm_sessions','hokm_league_fixtures']) ORDER BY relname;" 2>&1 || echo "database_unavailable=$db"
+              psql "service=migration_admin dbname=$db" -X -v ON_ERROR_STOP=1 -P pager=off -c "SELECT 'tables='||count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p'); SELECT 'columns='||count(*) FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') AND a.attnum>0 AND NOT a.attisdropped; SELECT 'functions='||count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public'; SELECT 'policies='||count(*) FROM pg_policies WHERE schemaname='public'; SELECT c.relname AS table_name FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') ORDER BY c.relname; SELECT c.relname||'~='||c.reltuples::bigint AS estimated_rows FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname=ANY(ARRAY['hokm_users','hokm_wallets','hokm_coin_ledger','hokm_rooms','hokm_sessions','hokm_league_fixtures']) ORDER BY c.relname;" 2>&1 || echo "database_unavailable=$db"
             done
           else
             echo "BLOCKED: migration-admin secret unavailable"
