@@ -30,11 +30,22 @@ jobs:
           set +x
           test -n "${HOKM_SOURCE_DATABASE_URL:-}" || { echo "Missing HOKM_SOURCE_DATABASE_URL"; exit 2; }
           test -n "${HOKM_STAGING_DATABASE_URL:-}" || { echo "Missing HOKM_STAGING_DATABASE_URL"; exit 2; }
-          command -v python3 >/dev/null
-          command -v psql >/dev/null
-          command -v pg_dump >/dev/null
-          command -v pg_restore >/dev/null
-          test -x /usr/local/sbin/hokm-staging-backup-restore-check
+          missing=0
+          for tool in python3 psql pg_dump pg_restore; do
+            if command -v "$tool" >/dev/null 2>&1; then
+              echo "PREREQUISITE_OK: $tool=$(command -v "$tool")"
+            else
+              echo "PREREQUISITE_MISSING: $tool"
+              missing=1
+            fi
+          done
+          if test -x /usr/local/sbin/hokm-staging-backup-restore-check; then
+            echo "PREREQUISITE_OK: backup helper is executable"
+          else
+            echo "PREREQUISITE_MISSING: /usr/local/sbin/hokm-staging-backup-restore-check"
+            missing=1
+          fi
+          test "$missing" -eq 0 || exit 1
           echo "SAFE_BACKUP_PREREQUISITES_OK; sudo permission will be verified by the actual backup helper invocation"
 
       - name: Create isolated PostgreSQL connection files
