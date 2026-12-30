@@ -26,13 +26,12 @@ async function stop(child){
 }
 
 test("VPS deployment templates describe local PostgreSQL and no hosted runtime",async()=>{
- const [guide,service,nginx,env,pkg,html]=await Promise.all([
+ const [guide,service,nginx,env,pkg]=await Promise.all([
   readFile(new URL("../deploy/README.md",import.meta.url),"utf8"),
   readFile(new URL("../deploy/systemd/hokm-padeshahi.service",import.meta.url),"utf8"),
   readFile(new URL("../deploy/nginx/hokm-padeshahi.conf.example",import.meta.url),"utf8"),
   readFile(new URL("./.env.example",import.meta.url),"utf8"),
-  readFile(new URL("./package.json",import.meta.url),"utf8"),
-  readFile(new URL("../index.html",import.meta.url),"utf8")
+  readFile(new URL("./package.json",import.meta.url),"utf8")
  ]);
  assert.match(guide,/DATABASE_URL/);
  assert.match(guide,/PostgreSQL محلی|PostgreSQL روی VPS/);
@@ -129,6 +128,9 @@ test("Node API boots against local PostgreSQL and serves auth, rooms, leaderboar
   assert.match(html,/<html/i);
   assert.match(html,/id="hkR"/);
   assert.match(html,/id="hkLeaguePanel"/);
+  assert.doesNotMatch(html,/supabase\.co|sb_publishable/i);
+  assert.match(html,/const HK_API=window\.HOKM_API_BASE\|\|location\.origin/);
+  assert.match(html,/const HK_API_KEY=\x27\x27/);
 
   const denied=await fetch(base+"/health",{headers:{origin:"https://not-allowed.example"}});
   assert.equal(denied.status,403);
