@@ -235,3 +235,14 @@ test("manager theme editor covers all major player areas and keeps VPS code depl
  assert.ok(workflow.includes("needs: test"),"VPS deployment must wait for tests");
  assert.ok(workflow.includes("cancel-in-progress: false"),"an active production deployment must not be cancelled by a newer run");
 });
+
+
+test("VPS serves the active published theme without changing the game runtime",async()=>{
+ const source=await readFile(new URL("./server.js",import.meta.url),"utf8");
+ assert.ok(source.includes("async function getActiveThemeForVps()"),"VPS must load the active published theme");
+ assert.ok(source.includes('eq("status","published").maybeSingle()'),"VPS must only load the currently published theme");
+ assert.ok(source.includes("Date.now()-activeThemeCache.at<15000"),"theme lookup must be cached to avoid one database query per page request");
+ assert.ok(source.includes('id="hk-vps-active-theme" data-theme-version='),"served HTML must expose the active theme version");
+ assert.ok(source.includes('html=html.replace("</head>"'),"VPS must inject the published theme into its served app");
+ assert.ok(source.includes("css.length<=40000"),"VPS must enforce the theme CSS size limit");
+});
