@@ -185,7 +185,7 @@ This is a source-level privilege plan only. It has **not** been executed against
 
 The 22 distinct `db.from(...)` table targets in `node-api/server.js` were enumerated and their direct query-builder verbs reviewed. A separate SQL fragment, `database/selfhost-export/07-runtime-table-grants-and-policies.sql`, records the least-privilege plan:
 
-- `SELECT` on all 22 direct-query tables.
+- `SELECT` on 21 direct-query tables; `hokm_chat_messages` is INSERT-only because the API never reads it directly.
 - `INSERT` only on `hokm_chat_messages`, `hokm_coin_requests`, `hokm_league_chat_messages`, `hokm_league_seasons`, `hokm_player_invites`, `hokm_rooms`, `hokm_sessions`, `hokm_theme_installs`, `hokm_theme_releases`, and `hokm_user_follows`.
 - `UPDATE` only on `hokm_league_fixtures`, `hokm_player_invites`, `hokm_rooms`, `hokm_theme_releases`, and `hokm_users`.
 - `DELETE` only on `hokm_rooms`, `hokm_sessions`, and `hokm_user_follows`.
