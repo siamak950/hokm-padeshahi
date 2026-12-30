@@ -65,6 +65,10 @@ jobs:
           PY
 
   clean-postgres-17-install:
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     services:
@@ -101,7 +105,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: ${{ matrix.node-version }}
           cache: npm
           cache-dependency-path: node-api/package-lock.json
       - name: Install Node API dependencies
