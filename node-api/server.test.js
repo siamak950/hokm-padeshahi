@@ -172,19 +172,23 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.equal(body.realtime,true);
     assert.ok(rpcCalls.filter(x=>x.url?.endsWith("/rpc/hokm_runtime_claim")).length>=2,"startup must wait and retry while the previous runtime lease is still active");
     const authCount=1000,authUsers=Array.from({length:authCount},(_,i)=>({username:"qa_player_"+String(i).padStart(4,"0"),password:"QA-Only-Password-"+String(i).padStart(4,"0")+"-Safe"}));
-    const authResults=await Promise.all(authUsers.map(async(user,i)=>{
-      const headers={"content-type":"application/json","x-real-ip":"198.51.100."+String(1+(i%50))};
-      const registered=await fetch(`http://127.0.0.1:${port}/api/register`,{method:"POST",headers,body:JSON.stringify({username:user.username,password:user.password,displayName:"QA Player "+i})});
-      const registeredBody=await registered.text();
-      assert.equal(registered.status,201,"synthetic registration must succeed for player "+i+"; HTTP "+registered.status+"; response "+registeredBody+"; server stderr: "+childError.slice(-5000));
-      const login=await fetch(`http://127.0.0.1:${port}/api/login`,{method:"POST",headers,body:JSON.stringify({username:user.username,password:user.password})});
-      assert.equal(login.status,200,"synthetic login must succeed for player "+i);
-      const session=await login.json();assert.ok(session.token&&session.expiresAt>Date.now());
-      const me=await fetch(`http://127.0.0.1:${port}/api/me`,{headers:{authorization:"Bearer "+session.token}});
-      assert.equal(me.status,200,"authenticated profile must resolve for player "+i);
-      const profile=await me.json();assert.equal(profile.username,user.username);assert.equal(profile.balance,5000);
-      return {username:user.username,token:session.token};
-    }));
+    const authResults=[];
+    for(let base=0;base<authCount;base+=25){
+      const batch=await Promise.all(authUsers.slice(base,base+25).map(async(user,offset)=>{
+        const i=base+offset,headers={"content-type":"application/json","x-real-ip":"198.51.100."+String(1+(i%50))};
+        const registered=await fetch(`http://127.0.0.1:${port}/api/register`,{method:"POST",headers,body:JSON.stringify({username:user.username,password:user.password,displayName:"QA Player "+i})});
+        const registeredBody=await registered.text();
+        assert.equal(registered.status,201,"synthetic registration must succeed for player "+i+"; HTTP "+registered.status+"; response "+registeredBody+"; server stderr: "+childError.slice(-5000));
+        const login=await fetch(`http://127.0.0.1:${port}/api/login`,{method:"POST",headers,body:JSON.stringify({username:user.username,password:user.password})});
+        assert.equal(login.status,200,"synthetic login must succeed for player "+i);
+        const session=await login.json();assert.ok(session.token&&session.expiresAt>Date.now());
+        const me=await fetch(`http://127.0.0.1:${port}/api/me`,{headers:{authorization:"Bearer "+session.token}});
+        assert.equal(me.status,200,"authenticated profile must resolve for player "+i);
+        const profile=await me.json();assert.equal(profile.username,user.username);assert.equal(profile.balance,5000);
+        return {username:user.username,token:session.token};
+      }));
+      authResults.push(...batch);
+    }
     assert.equal(authResults.length,authCount);assert.equal(qaAuthUsers.size,authCount);assert.equal(qaAuthSessions.size,authCount);
     assert.equal(new Set(authResults.map(x=>x.token)).size,authCount,"all synthetic sessions must have unique tokens");
     const page=await fetch(`http://127.0.0.1:${port}/`);
