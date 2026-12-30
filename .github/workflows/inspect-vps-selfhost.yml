@@ -273,3 +273,25 @@ jobs:
           curl --max-time 3 -fsS http://127.0.0.1:3101/health
           echo
           echo "PUBLIC_ADDRESS_DISCOVERY_COMPLETE (no firewall, DNS, proxy, or service changes)"
+
+      - name: Verify the public staging game endpoint (read only)
+        shell: bash
+        run: |
+          set +e
+          IP="$(curl --max-time 5 -fsS https://api.ipify.org 2>/dev/null)"
+          echo "PUBLIC_IP=$IP"
+          echo "=== STAGING LISTENER ==="
+          python3 - <<'PY'
+          import socket
+          for host in ("127.0.0.1","0.0.0.0"):
+              s=socket.socket()
+              try:
+                  s.settimeout(2); s.connect((host,3101)); print(f"TCP_3101_REACHABLE host={host}")
+              except Exception as e: print(f"TCP_3101_UNREACHABLE host={host} reason={type(e).__name__}")
+              finally: s.close()
+          PY
+          echo "=== PUBLIC IP HTTP HEALTH CHECK ==="
+          if test -n "$IP"; then
+            curl --max-time 8 -sS -i "http://$IP:3101/health" 2>&1 | head -30
+          fi
+          echo "PUBLIC_ENDPOINT_PROBE_COMPLETE"
