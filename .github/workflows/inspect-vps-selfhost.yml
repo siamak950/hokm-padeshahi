@@ -161,6 +161,8 @@ jobs:
           echo "PRODUCTION_SERVICE_PERMISSION_OK (no service action performed)"
 
       - name: Read-only PostgreSQL and staging inspection
+        env:
+          HOKM_STAGING_ADMIN_DATABASE_URL: ${{ secrets.HOKM_STAGING_ADMIN_DATABASE_URL }}
         shell: bash
         run: |
           set +e
@@ -189,9 +191,9 @@ jobs:
               raise SystemExit("BLOCKED: unexpected local migration-admin connection target")
           d=pathlib.Path(os.environ["RUNNER_TEMP"])/("hokm-readonly-admin-"+os.environ["RUN_ID"])
           d.mkdir(mode=0o700)
-          (d/"service.conf").write_text("[migration_admin]\\nhost=127.0.0.1\\nport=5432\\ndbname=postgres\\nuser=hokm_migration_admin\\nsslmode=disable\\nconnect_timeout=5\\n")
+          (d/"service.conf").write_text("[migration_admin]\nhost=127.0.0.1\nport=5432\ndbname=postgres\nuser=hokm_migration_admin\nsslmode=disable\nconnect_timeout=5\n")
           esc=lambda x:x.replace("\\\\","\\\\\\\\").replace(":","\\\\:")
-          (d/"pgpass").write_text(":".join(["127.0.0.1","5432","*",esc(urllib.parse.unquote(u.username)),esc(urllib.parse.unquote(u.password or ""))])+"\\n")
+          (d/"pgpass").write_text(":".join(["127.0.0.1","5432","*",esc(urllib.parse.unquote(u.username)),esc(urllib.parse.unquote(u.password or ""))])+"\n")
           os.chmod(d/"service.conf",0o600); os.chmod(d/"pgpass",0o600)
           print(d)
           PY
