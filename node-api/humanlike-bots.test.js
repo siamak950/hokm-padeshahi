@@ -23,7 +23,7 @@ test("1000 human-like QA bots complete varied social, room, spectator and manage
   for(let r=0;r<50;r++){
    const group=bots.slice(r*20,r*20+20),owner=group[0];
    await engine.handle(owner,{t:"hello"});
-   await engine.handle(owner,{t:"join",create:true,options:{fee:0,win:7,turn:15,chat:true,private:false,title:"Friendly room "+(r+1)}});
+   await engine.handle(owner,{t:"join",create:true,options:{fee:50,win:7,turn:15,chat:true,private:false,title:"Friendly room "+(r+1)}});
    stats.creates++;
    await wait(3);
    const code=owner.messages.findLast(m=>m.t==="lobby")?.code;
@@ -47,7 +47,7 @@ test("1000 human-like QA bots complete varied social, room, spectator and manage
    await engine.handle(room.owner,{t:"chat",text:message});stats.chats++;
    await engine.handle(room.owner,{t:"pm",seat:1,text:"پیام خصوصی آزمایشی "+r});stats.privateMessages++;
    await engine.handle(room.owner,{t:"coinreq",seat:1});stats.coinRequests++;
-   await engine.handle(members[1],{t:"rq",kind:"bet",n:10});stats.roomRequests++;
+   await engine.handle(members[1],{t:"rq",kind:"bet",n:100});stats.roomRequests++;
    await wait(30);
    const request=room.owner.messages.findLast(m=>m.t==="lobby")?.reqs?.[0];
    assert.ok(request,"host must receive room settings request");
@@ -56,7 +56,7 @@ test("1000 human-like QA bots complete varied social, room, spectator and manage
    assert.ok(members.every(b=>b.messages.some(m=>m.t==="chat"&&m.text===message)));
    assert.ok(members[1].messages.some(m=>m.t==="pm"&&m.text==="پیام خصوصی آزمایشی "+r));
    assert.ok(members[1].messages.some(m=>m.t==="notice"&&String(m.msg).includes("درخواست سکه")));
-   assert.ok(room.owner.messages.some(m=>m.t==="lobby"&&m.fee===10));
+   assert.ok(room.owner.messages.some(m=>m.t==="lobby"&&m.fee===100));
    if(r%5===0){
     const leaving=members[2];engine.close(leaving);stats.reconnects++;
     const replacement=bot(leaving.user.id,r*20+2);
