@@ -20,10 +20,14 @@ Important:
 No live data, schema, secret, bucket, or production setting was modified while generating this export.
 
 
-## Additional application features required by the current Node API
 
-- `14-selfhost-coin-requests-and-theme-releases.sql`: creates the coin-request workflow and versioned theme-release tables/functions used by the current API. It includes the `players`, `vps`, and `both` release targets.
-- Apply file 14 after files 11 and 12, and before file 07 (which adds the restricted `hokm_app` table grants and RLS policies).
-- The RPC execution grants in file 14 are deliberately assigned to `hokm_app`, not the non-login compatibility role `service_role`, because the private Node API connects as `hokm_app`.
-- This file is an idempotent additive schema step. It does not import historical coin requests, theme releases, or player data.
-- Do not claim theme publishing or coin-request approval is available on VPS staging until file 14 has been applied there and live API acceptance tests pass.
+## Coin requests and versioned theme releases
+
+The current self-hosted export already includes the relevant objects:
+- Tables `hokm_coin_requests`, `hokm_theme_releases`, and `hokm_theme_installs` are part of `11-selfhost-table-baseline.sql`.
+- RPC definitions `hokm_resolve_coin_request` and `hokm_publish_theme_release` are in `05-recovered-runtime-rpcs.sql`.
+- Runtime RPC grants are included in `06-runtime-rpc-execute-grants.sql`.
+- Ownership transfer is included in `09-selfhost-owner-transfer.sql`.
+- Restricted table grants and RLS policies are included in `07-runtime-table-grants-and-policies.sql`.
+
+These features are therefore represented in the clean self-host install bundle. They still require live staging API acceptance tests; static presence in SQL is not proof of runtime correctness.
