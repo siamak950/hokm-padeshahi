@@ -13,19 +13,20 @@
 
 PostgreSQL را طوری تنظیم کنید که فقط روی localhost یا شبکه خصوصی گوش کند. پورت 5432 را به اینترنت عمومی باز نکنید.
 
-از ریشه مخزن، فایل‌های self-host را به همین ترتیب و فقط روی دیتابیس تازه اجرا کنید:
+ابتدا دیتابیس خالی را بسازید. سپس از ریشه مخزن، فایل‌های self-host را به همین ترتیب و فقط روی همین دیتابیس تازه اجرا کنید:
 
 ```bash
 export HOKM_APP_PASSWORD="$(openssl rand -hex 32)"
-sudo -u postgres psql -v ON_ERROR_STOP=1 -v hokm_app_password="$HOKM_APP_PASSWORD" -f database/selfhost-export/08-selfhost-roles-bootstrap.psql
-sudo -u postgres psql -v ON_ERROR_STOP=1 -f database/selfhost-export/11-selfhost-table-baseline.sql
-sudo -u postgres psql -v ON_ERROR_STOP=1 -f database/selfhost-export/12-selfhost-functions-normalized.sql
-sudo -u postgres psql -v ON_ERROR_STOP=1 -f database/selfhost-export/05-recovered-runtime-rpcs.sql
-sudo -u postgres psql -v ON_ERROR_STOP=1 -f database/selfhost-export/10-local-room-action-notify.sql
-sudo -u postgres psql -v ON_ERROR_STOP=1 -f database/selfhost-export/04-public-triggers.sql
-sudo -u postgres psql -v ON_ERROR_STOP=1 -f database/selfhost-export/09-selfhost-owner-transfer.sql
-sudo -u postgres psql -v ON_ERROR_STOP=1 -f database/selfhost-export/06-runtime-rpc-execute-grants.sql
-sudo -u postgres psql -v ON_ERROR_STOP=1 -f database/selfhost-export/07-runtime-table-grants-and-policies.sql
+sudo -u postgres createdb hokm_padeshahi
+sudo -u postgres psql -d hokm_padeshahi -v ON_ERROR_STOP=1 -v hokm_app_password="$HOKM_APP_PASSWORD" -f database/selfhost-export/08-selfhost-roles-bootstrap.psql
+sudo -u postgres psql -d hokm_padeshahi -v ON_ERROR_STOP=1 -f database/selfhost-export/11-selfhost-table-baseline.sql
+sudo -u postgres psql -d hokm_padeshahi -v ON_ERROR_STOP=1 -f database/selfhost-export/12-selfhost-functions-normalized.sql
+sudo -u postgres psql -d hokm_padeshahi -v ON_ERROR_STOP=1 -f database/selfhost-export/05-recovered-runtime-rpcs.sql
+sudo -u postgres psql -d hokm_padeshahi -v ON_ERROR_STOP=1 -f database/selfhost-export/10-local-room-action-notify.sql
+sudo -u postgres psql -d hokm_padeshahi -v ON_ERROR_STOP=1 -f database/selfhost-export/04-public-triggers.sql
+sudo -u postgres psql -d hokm_padeshahi -v ON_ERROR_STOP=1 -f database/selfhost-export/09-selfhost-owner-transfer.sql
+sudo -u postgres psql -d hokm_padeshahi -v ON_ERROR_STOP=1 -f database/selfhost-export/06-runtime-rpc-execute-grants.sql
+sudo -u postgres psql -d hokm_padeshahi -v ON_ERROR_STOP=1 -f database/selfhost-export/07-runtime-table-grants-and-policies.sql
 ```
 
 این فایل‌ها برای نصب تمیز PostgreSQL 17 هستند؛ آن‌ها را روی دیتابیس Supabase میزبانی‌شده اجرا نکنید. قبل از انتقال دادهٔ واقعی، نسخهٔ staging و backup را آماده کنید.
