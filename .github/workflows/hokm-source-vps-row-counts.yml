@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Compare row counts for every Hokm table
+      - name: Inspect database identity and read privileges
         shell: bash
         env:
           HOKM_SOURCE_DATABASE_URL: ${{ secrets.HOKM_SOURCE_DATABASE_URL }}
@@ -60,16 +60,17 @@ jobs:
           trap 'rm -rf "$ROOT"' EXIT
           export PGSERVICEFILE="$ROOT/service.conf" PGPASSFILE="$ROOT/pgpass"
           for DB in source target; do
-            echo "=== $DB CONNECTION AND CATALOG ==="
+            echo "=== $DB IDENTITY AND TABLE PRIVILEGES ==="
             psql "service=$DB" -X -v ON_ERROR_STOP=1 -AtF '|' <<'SQL'
           SELECT 'CONNECTION',current_database(),current_user,current_schema();
-          SELECT 'VISIBLE_TABLES',count(*) FROM information_schema.tables
-          WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name LIKE 'hokm_%';
-          SELECT 'CATALOG_ESTIMATE',c.relname,c.reltuples::bigint,
-                 coalesce((SELECT relrowsecurity FROM pg_class WHERE oid=c.oid),false)
+          SELECT 'ROLE',rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user;
+          SELECT 'SCHEMA_USAGE',has_schema_privilege(current_user,'public','USAGE');
+          SELECT 'TABLE_ACCESS',c.relname,c.relowner::regrole,
+                 has_table_privilege(current_user,c.oid,'SELECT'),
+                 c.reltuples::bigint,c.relrowsecurity
           FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
           WHERE n.nspname='public' AND c.relkind='r' AND c.relname LIKE 'hokm_%'
           ORDER BY c.relname;
           SQL
           done
-          echo "ROW_COUNT_AUDIT_COMPLETE: read-only; no data or schema changed."
+          echo "PRIVILEGE_AUDIT_COMPLETE: read-only; no data or schema changed."
