@@ -1,4 +1,5 @@
 name: QA league PostgreSQL integration
+# Re-run isolated PostgreSQL acceptance when this workflow is intentionally refreshed.
 on:
   push:
     branches:
