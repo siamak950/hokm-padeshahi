@@ -90,3 +90,32 @@ The code-level inventory is 29 RPC names (not a guessed partial subset). Do not 
 
 ## Acceptance gate
 Do not claim self-hosted readiness until a clean PostgreSQL 17 instance passes schema install, all RPC contract tests, room reconnect/concurrency tests, wallet/ledger invariants, league scheduling/payout tests, backup/restore, and a runtime test with outbound Supabase/GitHub access blocked.
+
+
+## Exported database object inventory cross-check
+
+The read-only catalog export contains **38 public functions**, while the current `node-api/server.js` directly invokes **29 distinct RPC names**. These are different counts and must not be conflated.
+
+### Exported functions not directly invoked by `server.js`
+- `public.hokm_apply_payout_batch`
+- `public.hokm_apply_refund_batch`
+- `public.hokm_broadcast_room_action`
+- `public.hokm_commit_room_state`
+- `public.hokm_ensure_room_channel`
+- `public.hokm_league_guard_roster`
+- `public.hokm_league_payout_champion`
+- `public.hokm_record_room_match`
+- `public.hokm_reserve_game_fees`
+- `public.hokm_runtime_takeover`
+- `public.hokm_transfer_coins`
+
+These functions may be called by other SQL functions, triggers, or future/legacy paths. Their presence does not prove they are unused. Review the full SQL call graph and trigger dependencies before pruning any function.
+
+### Application triggers
+- `hokm_league_roster_guard`: BEFORE INSERT/UPDATE on `hokm_league_teams`, invokes `hokm_league_guard_roster()`.
+- `hokm_room_action_broadcast`: AFTER INSERT on `hokm_room_actions`, invokes `hokm_broadcast_room_action()`, which depends on Supabase `realtime.send` and must be replaced with local event fan-out.
+
+### PostgreSQL platform dependencies observed in exported SQL
+- `gen_random_uuid()` is used by application functions; confirm availability in the target PostgreSQL version (target PostgreSQL 17 supports it).
+- The export uses fully qualified `public.*` row types and relations. Preserve schema qualification and the empty/pinned `search_path` security model when rebuilding functions.
+- The exported DDL alone does not define a complete fresh-install environment: roles, grants, ownership, extension declarations, migration ordering, storage-object migration, and local realtime replacement remain separate work items.
