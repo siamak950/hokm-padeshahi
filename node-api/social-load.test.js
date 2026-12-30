@@ -13,7 +13,7 @@ test("1000 synthetic users exercise 50 rooms, spectators, room chat, private mes
   const calls={roomChest:0,roomJoin:0,roomLeave:0,actions:0};
   const storage={
     async ensureRoom(){return {ok:true}},
-    async roomJoin(){calls.roomJoin++;return {ok:true,seat:0}},
+    async roomJoin(){calls.roomJoin++;return {ok:true}},
     async roomLeave(){calls.roomLeave++},
     async submitRoomAction(){return {sequence:++calls.actions}},
     async put(){}
@@ -67,7 +67,7 @@ test("1000 synthetic users exercise 50 rooms, spectators, room chat, private mes
 
     assert.equal(all.length,1000);
     assert.equal(rooms.length,50);
-    assert.equal(calls.roomJoin,800,"four seats and sixteen spectators per room must be registered");
+    assert.equal(calls.roomJoin,1000,"four seats and sixteen spectators per room must be registered");
     assert.ok(calls.roomChest>=50,"room chest synchronization must be exercised");
     assert.ok(calls.actions>=100,"durable private and manager actions must be submitted");
   }finally{
