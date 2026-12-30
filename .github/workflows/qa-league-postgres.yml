@@ -101,7 +101,17 @@ jobs:
           PID_B=$!
           wait "$PID_A"
           wait "$PID_B"
-          psql -v ON_ERROR_STOP=1 -c "DO \\$\\$ BEGIN IF (SELECT count(*) FROM public.qa_coin_calls WHERE user_id='p3')<>1 THEN RAISE EXCEPTION 'CONCURRENT_APPROVAL_DUPLICATED_CREDIT'; END IF; IF (SELECT status FROM public.hokm_coin_requests WHERE id='$REQUEST_ID')<>'approved' THEN RAISE EXCEPTION 'CONCURRENT_APPROVAL_NOT_FINALIZED'; END IF; END \\$\\$;"
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $
+          BEGIN
+            IF (SELECT count(*) FROM public.qa_coin_calls WHERE user_id='p3')<>1 THEN
+              RAISE EXCEPTION 'CONCURRENT_APPROVAL_DUPLICATED_CREDIT';
+            END IF;
+            IF (SELECT status FROM public.hokm_coin_requests WHERE user_id='p3' ORDER BY created_at DESC LIMIT 1)<>'approved' THEN
+              RAISE EXCEPTION 'CONCURRENT_APPROVAL_NOT_FINALIZED';
+            END IF;
+          END $;
+          SQL
       - name: Exercise league configuration, registration and schedule
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
