@@ -71,7 +71,7 @@ class Query {
 }
 export function createPostgresStore(config={}){
  const sql=config.pool?null:postgres(config.connectionString||process.env.DATABASE_URL,{max:Number(process.env.PG_POOL_MAX||20),idle_timeout:30,connect_timeout:5,ssl:process.env.PGSSL==="true"?"require":false});
- const pool=config.pool||{query:(text,params=[])=>sql.unsafe(text,params),end:()=>sql.end({timeout:5})};
+ const pool=config.pool||{query:async(text,params=[])=>({rows:await sql.unsafe(text,params)}),end:()=>sql.end({timeout:5})};
  return {
   pool,
   from(table){return new Query(this,table)},
