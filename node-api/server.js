@@ -21,7 +21,7 @@ const trustedProxies=new Set((process.env.TRUSTED_PROXY_IPS||"").split(",").map(
 const clientIp=req=>{const remote=String(req.socket.remoteAddress||"unknown").replace(/^::ffff:/,"");if(!trustedProxies.has(remote))return remote;const real=String(req.headers["x-real-ip"]||"").trim().replace(/^::ffff:/,"");return isIP(real)?real:remote};
 const hash=s=>createHash("sha256").update(s).digest("hex"),rand=(n=32)=>randomBytes(n).toString("hex");
 const clean=(v,n=120)=>String(v??"").replace(/[<>\u0000-\u001f]/g,"").trim().slice(0,n);
-const cors={"access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"authorization,content-type,x-game-signature","cache-control":"no-store","x-content-type-options":"nosniff"};
+const cors={"access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"authorization,content-type,apikey,x-game-signature","cache-control":"no-store","x-content-type-options":"nosniff"};
 
 function send(res,status,data,origin="*"){res.writeHead(status,{...cors,"access-control-allow-origin":origin,"vary":"Origin","content-type":"application/json; charset=utf-8"});res.end(JSON.stringify(data))}
 async function read(req){let a=[],n=0;for await(const c of req){n+=c.length;if(n>1048576)throw Object.assign(Error("payload_too_large"),{status:413});a.push(c)}try{return a.length?JSON.parse(Buffer.concat(a).toString()):{}}catch{throw Object.assign(Error("invalid_json"),{status:400})}}
