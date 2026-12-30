@@ -199,13 +199,13 @@ test("manager can edit all theme sections and publish a version served by the VP
  assert.ok(admin.includes("JSON.stringify(ui).length>24000"),"version packages must accept multi-section manager settings");
  assert.ok(ui.includes("نسخه ظاهر VPS:")&&ui.includes("نسخه تم بازیکنان:"),"manager must display the active VPS and player appearance versions separately");
  assert.ok(ui.includes("انتشار «ظاهر نسخه VPS»")&&ui.includes("تغییرات کد اجرایی Node.js"),"manager must explain that VPS theme publishing is separate from executable server deployment");
- assert.ok(ui.includes("فقط رابط کاربری"),"VPS theme editing must be clearly scoped to UI only");
+ assert.ok(ui.includes("پنل و وضعیت VPS که از همین نسخه برنامه ارائه می‌شود"),"VPS appearance must be exposed as an editable theme section");
  assert.ok(admin.includes('db.rpc("hokm_publish_theme_release"'),"theme publication must use the admin-checked RPC");
  assert.ok(ui.includes("colorField('پس‌زمینه'"),"manager must have global palette controls");
  for(const label of ["ورود، ثبت‌نام و بازیابی رمز","صفحه اصلی و داشبورد","منو، لابی و ناوبری","فهرست اتاق‌ها و ساخت اتاق","اتاق انتظار و آماده‌سازی","میز بازی و صفحه حکم","کارت‌ها، خال‌ها و دست بازیکن","امتیاز، نتیجه و جدول رتبه‌بندی","تماشاگر و پخش بازی","چت، پیام‌ها و اعلان‌ها","لیگ، جام و مسابقات","پروفایل و اطلاعات بازیکن","کیف پول، خرید و تراکنش‌ها","تنظیمات و راهنما","پنل مدیریت داخل برنامه","پنل و وضعیت VPS که از همین نسخه برنامه ارائه می‌شود","سایر اجزا و صفحات"])
   assert.ok(ui.includes(label),"missing editable theme section: "+label);
  assert.ok(ui.includes("کپی و ویرایش"),"manager must be able to duplicate and edit a published theme");
- assert.ok(ui.includes("نسخه فعال روی VPS:"),"manager must see the active VPS theme version");
+ assert.ok(ui.includes("نسخه ظاهر VPS:"),"manager must see the active VPS appearance version");
  assert.ok(ui.includes("advancedCss:css.value"),"advanced per-element CSS must be preserved when a theme is edited");
  assert.ok(ui.includes("localStorage.setItem('hkPublishedTheme'"),"players must persist downloaded themes locally");
  assert.ok(ui.includes("applySavedTheme()"),"players must restore downloaded themes after reopening the app");
@@ -229,7 +229,7 @@ test("manager theme editor covers all major player areas and keeps VPS code depl
  assert.ok(ui.includes("sections:Object.fromEntries"),"section CSS must be included in the published theme package");
  assert.ok(ui.includes("applySavedTheme()"),"published theme must be restored on app startup");
  assert.ok(ui.includes("localStorage.setItem('hkPublishedTheme'"),"downloaded theme must persist on the player device");
- assert.ok(ui.includes("نسخه کد اجرایی VPS مستقل از تم است"),"theme publication must not be confused with server-code deployment");
+ assert.ok(ui.includes("انتشار «ظاهر نسخه VPS»")&&ui.includes("تغییرات کد اجرایی Node.js"),"theme publication must not be confused with server-code deployment");
  const workflow=await readFile(new URL("../.github/workflows/deploy-vps.yml",import.meta.url),"utf8");
  assert.ok(workflow.includes("fix/hokm-runtime-smoke-20261227"),"VPS deployment must remain pinned to the production branch");
  assert.ok(workflow.includes("needs: test"),"VPS deployment must wait for tests");
