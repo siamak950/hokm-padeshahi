@@ -217,3 +217,21 @@ test("server and browser hash the theme package with the same newline separator"
  const source=await readFile(new URL("./server.js",import.meta.url),"utf8");
  assert.ok(source.includes('hash(payload.css+"\\n"+JSON.stringify(payload.ui))'));
 });
+
+
+test("manager theme editor covers all major player areas and keeps VPS code deploy separate",async()=>{
+ const source=await readFile(new URL("./server.js",import.meta.url),"utf8");
+ const ui=source.slice(source.indexOf("const updateUi="),source.indexOf('html=html.replace("</body>"'));
+ for(const key of ["auth","home","lobby","rooms","waiting","table","cards","score","spectator","chat","league","profile","wallet","settings","admin","vps","other"]){
+  assert.ok(ui.includes("['"+key+"',"),"theme editor must expose "+key+" area");
+ }
+ assert.ok(ui.includes("const sectionCss={}"),"each area must have its own CSS editor");
+ assert.ok(ui.includes("sections:Object.fromEntries"),"section CSS must be included in the published theme package");
+ assert.ok(ui.includes("applySavedTheme()"),"published theme must be restored on app startup");
+ assert.ok(ui.includes("localStorage.setItem('hkPublishedTheme'"),"downloaded theme must persist on the player device");
+ assert.ok(ui.includes("نسخه کد اجرایی VPS مستقل از تم است"),"theme publication must not be confused with server-code deployment");
+ const workflow=await readFile(new URL("../.github/workflows/deploy-vps.yml",import.meta.url),"utf8");
+ assert.ok(workflow.includes("fix/hokm-runtime-smoke-20261227"),"VPS deployment must remain pinned to the production branch");
+ assert.ok(workflow.includes("needs: test"),"VPS deployment must wait for tests");
+ assert.ok(workflow.includes("cancel-in-progress: false"),"an active production deployment must not be cancelled by a newer run");
+});
