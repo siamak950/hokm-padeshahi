@@ -76,5 +76,25 @@ jobs:
           psql "service=hokm_source" -X -v ON_ERROR_STOP=1 -Atc "BEGIN READ ONLY; SELECT jsonb_build_object('database',current_database(),'server_version',current_setting('server_version'),'public_tables',(SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'),'hokm_tables',(SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name LIKE 'hokm_%')); COMMIT;"
           echo "=== VPS STAGING: READ-ONLY CATALOG CHECK ==="
           psql "service=hokm_staging" -X -v ON_ERROR_STOP=1 -Atc "BEGIN READ ONLY; SELECT jsonb_build_object('database',current_database(),'server_version',current_setting('server_version'),'public_tables',(SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'),'hokm_tables',(SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name LIKE 'hokm_%'),'app_role_exists',EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hokm_app')); COMMIT;"
+          SCHEMA_SQL="SELECT table_name || '.' || column_name || ':' || data_type || ':' || coalesce(character_maximum_length::text,'') FROM information_schema.columns WHERE table_schema='public' AND table_name LIKE 'hokm_%' ORDER BY table_name, ordinal_position"
+          psql "service=hokm_source" -X -v ON_ERROR_STOP=1 -Atc "$SCHEMA_SQL" > "$RUNNER_TEMP/hokm-source-schema.txt"
+          psql "service=hokm_staging" -X -v ON_ERROR_STOP=1 -Atc "$SCHEMA_SQL" > "$RUNNER_TEMP/hokm-staging-schema.txt"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          src = set((root/"hokm-source-schema.txt").read_text().splitlines())
+          dst = set((root/"hokm-staging-schema.txt").read_text().splitlines())
+          missing, extra = sorted(src-dst), sorted(dst-src)
+          print(f"Source Hokm columns: {len(src)}")
+          print(f"Staging Hokm columns: {len(dst)}")
+          print(f"Missing in staging: {len(missing)}")
+          for item in missing[:80]: print("  MISSING", item)
+          print(f"Extra in staging: {len(extra)}")
+          for item in extra[:40]: print("  EXTRA", item)
+          if missing:
+              raise SystemExit("BLOCKED: staging schema is missing source columns; no data was copied")
+          print("SOURCE_COLUMNS_PRESENT_IN_STAGING")
+          PY
           echo "PREFLIGHT_READ_ONLY_OK"
           echo "No rows exported; no target data or schema changed."
