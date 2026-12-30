@@ -1,0 +1,66 @@
+name: Hokm source-to-VPS row count audit (read-only)
+
+on:
+  push:
+    branches:
+      - selfhost/vps-postgres-migration-20261230
+    paths:
+      - .github/workflows/hokm-source-vps-row-counts.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hokm-source-vps-row-counts
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: [self-hosted, linux, x64, hokm-vps]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare row counts for every Hokm table
+        shell: bash
+        env:
+          HOKM_SOURCE_DATABASE_URL: ${{ secrets.HOKM_SOURCE_DATABASE_URL }}
+          HOKM_STAGING_ADMIN_DATABASE_URL: ${{ secrets.HOKM_STAGING_ADMIN_DATABASE_URL }}
+          RUN_ID: ${{ github.run_id }}
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          set +x
+          python3 - <<'PY'
+          import os,pathlib,urllib.parse
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/("hokm-counts-"+os.environ["RUN_ID"])
+          root.mkdir(mode=0o700)
+          conf=[]; passes=[]
+          def add(name,raw,allowed,db_override=None):
+              u=urllib.parse.urlparse(raw)
+              host=u.hostname; port=u.port or 5432
+              if u.scheme not in ("postgres","postgresql") or not host or not u.username or not u.password:
+                  raise SystemExit("BLOCKED: invalid database URL")
+              if host not in allowed: raise SystemExit("BLOCKED: unexpected database host")
+              db=urllib.parse.unquote(u.path.lstrip("/"))
+              if name=="source" and db!="postgres": raise SystemExit("BLOCKED: source database must be postgres")
+              if name=="target" and (host not in ("127.0.0.1","localhost","::1") or db!="postgres"):
+                  raise SystemExit("BLOCKED: target must be local postgres")
+              user=urllib.parse.unquote(u.username); pwd=urllib.parse.unquote(u.password)
+              conf.extend(["["+name+"]","host="+host,"port="+str(port),"dbname="+(db_override or db),"user="+user,"sslmode="+("disable" if name=="target" else "require"),"connect_timeout=8",""])
+              esc=lambda x:x.replace("\\","\\\\").replace(":","\\:")
+              passes.append(":".join(map(esc,[host,str(port),db_override or db,user,pwd])))
+          add("source",os.environ["HOKM_SOURCE_DATABASE_URL"],{"db.cfycepzmzvhytplqrnkn.supabase.co","aws-1-eu-west-2.pooler.supabase.com"})
+          add("target",os.environ["HOKM_STAGING_ADMIN_DATABASE_URL"],{"127.0.0.1","localhost","::1"},"hokm_staging_v2")
+          (root/"service.conf").write_text("\\n".join(conf))
+          (root/"pgpass").write_text("\\n".join(passes)+"\\n")
+          os.chmod(root/"service.conf",0o600); os.chmod(root/"pgpass",0o600)
+          print("SECURE_CONNECTION_FILES_READY")
+          PY
+          ROOT="$RUNNER_TEMP/hokm-counts-$RUN_ID"
+          trap 'rm -rf "$ROOT"' EXIT
+          export PGSERVICEFILE="$ROOT/service.conf" PGPASSFILE="$ROOT/pgpass"
+          for DB in source target; do
+            echo "=== $DB ROW COUNTS ==="
+            psql "service=$DB" -X -v ON_ERROR_STOP=1 -AtF '|' -c "SELECT format('SELECT %L, count(*) FROM %I.%I;',table_name,table_schema,table_name) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name LIKE 'hokm_%' ORDER BY table_name" | psql "service=$DB" -X -v ON_ERROR_STOP=1 -AtF '|' 
+          done
+          echo "ROW_COUNT_AUDIT_COMPLETE: read-only; no data or schema changed."
