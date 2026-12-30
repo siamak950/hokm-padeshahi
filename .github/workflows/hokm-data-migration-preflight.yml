@@ -43,7 +43,7 @@ jobs:
               # Some dashboard copy flows wrap a DNS hostname in brackets.
               # Brackets are valid only for IPv6 literals, so normalize this
               # known DNS form before urllib parses the authority.
-              raw = re.sub(r"@\\[([A-Za-z0-9.-]+)\\](?=:)", r"@\\1", raw)
+              raw = re.sub(r"@\[([A-Za-z0-9.-]+)\](?=:)", r"@\1", raw)
               u = urllib.parse.urlparse(raw)
               try:
                   host = u.hostname
