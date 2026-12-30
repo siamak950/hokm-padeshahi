@@ -43,7 +43,7 @@ test("1,000 synthetic accounts authenticate against staging and hold 1,000 live 
    })));
    for(const result of results)assert.equal(result.error,null,JSON.stringify(result.error));
   }
-  const sessions=users.map(u=>({token_hash:hash(u.token),user_id:u.id,expires_at:new Date(Date.now()+3600000).toISOString()}));
+  const sessions=users.map(u=>({token_hash:hash(u.token),user_id:u.id,expires_at:Date.now()+3600000}));
   const inserted=await db.from("hokm_sessions").insert(sessions);
   assert.equal(inserted.error,null,JSON.stringify(inserted.error));
   const tickets=[];
