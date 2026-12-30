@@ -1,0 +1,97 @@
+name: Hokm staging backup and source schema export
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hokm-staging-backup-schema-export
+  cancel-in-progress: false
+
+jobs:
+  backup-and-export:
+    runs-on: [self-hosted, linux, x64, hokm-vps]
+    timeout-minutes: 20
+    steps:
+      - name: Create isolated staging backup and source schema-only dump
+        shell: bash
+        env:
+          HOKM_SOURCE_DATABASE_URL: ${{ secrets.HOKM_SOURCE_DATABASE_URL }}
+          HOKM_STAGING_DATABASE_URL: ${{ secrets.HOKM_STAGING_DATABASE_URL }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          set +x
+          command -v psql >/dev/null
+          command -v pg_dump >/dev/null
+          command -v pg_restore >/dev/null
+          command -v python3 >/dev/null
+          WORK="/tmp/hokm-schema-export-$GITHUB_RUN_ID"
+          BACKUP_DIR="/var/backups/hokm-padeshahi"
+          mkdir -m 700 "$WORK"
+          trap 'rm -rf "$WORK"' EXIT
+          mkdir -p "$BACKUP_DIR"
+          chmod 700 "$BACKUP_DIR"
+          python3 - <<'PY'
+          import configparser, os, urllib.parse
+          from pathlib import Path
+          work = Path("/tmp") / ("hokm-schema-export-" + os.environ["GITHUB_RUN_ID"])
+          cfg = configparser.RawConfigParser()
+          pgpass = []
+          def esc(s):
+              return s.replace("\\", "\\\\").replace(":", "\\:")
+          def add(name, raw):
+              u = urllib.parse.urlparse(raw)
+              if u.scheme not in ("postgres", "postgresql") or not u.hostname or not u.path:
+                  raise SystemExit("BLOCKED: invalid database URL format")
+              host, db = u.hostname, urllib.parse.unquote(u.path.lstrip("/"))
+              if name == "hokm_source":
+                  allowed = ("db.cfycepzmzvhytplqrnkn.supabase.co", "aws-0-eu-west-2.pooler.supabase.com", "aws-1-eu-west-2.pooler.supabase.com")
+                  if host not in allowed or db != "postgres":
+                      raise SystemExit("BLOCKED: source is not the approved Supabase database")
+              if name == "hokm_staging" and (host not in ("127.0.0.1", "localhost", "::1") or db != "hokm_staging"):
+                  raise SystemExit("BLOCKED: target is not local hokm_staging")
+              user = urllib.parse.unquote(u.username or "")
+              password = urllib.parse.unquote(u.password or "")
+              if not user or not password:
+                  raise SystemExit("BLOCKED: database credentials are incomplete")
+              port = str(u.port or 5432)
+              cfg[name] = {"host": host, "port": port, "dbname": db, "user": user,
+                           "sslmode": "require" if name == "hokm_source" else "disable",
+                           "connect_timeout": "8"}
+              pgpass.append(":".join(esc(v) for v in (host, port, db, user, password)))
+              print(name + " URL validated; credentials hidden")
+          add("hokm_source", os.environ["HOKM_SOURCE_DATABASE_URL"])
+          add("hokm_staging", os.environ["HOKM_STAGING_DATABASE_URL"])
+          with (work / "pg_service.conf").open("w") as f:
+              cfg.write(f)
+          (work / "pgpass").write_text("\n".join(pgpass) + "\n")
+          os.chmod(work / "pg_service.conf", 0o600)
+          os.chmod(work / "pgpass", 0o600)
+          PY
+          export PGSERVICEFILE="$WORK/pg_service.conf"
+          export PGPASSFILE="$WORK/pgpass"
+          STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+          BACKUP="$BACKUP_DIR/hokm_staging-$STAMP.dump"
+          SCHEMA="$RUNNER_TEMP/hokm_supabase_public_schema-$STAMP.dump"
+          echo "Checking staging identity before backup"
+          psql "service=hokm_staging" -X -v ON_ERROR_STOP=1 -Atc "BEGIN READ ONLY; SELECT current_database() || ':' || current_user; COMMIT;"
+          echo "Creating and verifying staging backup on VPS"
+          pg_dump "service=hokm_staging" --format=custom --no-owner --no-acl --file="$BACKUP"
+          pg_restore --list "$BACKUP" >/dev/null
+          echo "Creating source public schema-only export; no table rows"
+          pg_dump "service=hokm_source" --schema-only --schema=public --no-owner --no-acl --format=custom --file="$SCHEMA"
+          pg_restore --list "$SCHEMA" >/dev/null
+          sha256sum "$BACKUP" "$SCHEMA"
+          echo "SCHEMA_FILE=$SCHEMA" >> "$GITHUB_ENV"
+          echo "HOKM_STAGING_BACKUP_OK=$BACKUP"
+          echo "HOKM_SOURCE_SCHEMA_EXPORT_OK"
+      - name: Upload source schema for review (no database rows)
+        uses: actions/upload-artifact@v4
+        with:
+          name: hokm-supabase-public-schema-${{ github.run_id }}
+          path: ${{ env.SCHEMA_FILE }}
+          retention-days: 3
+          if-no-files-found: error
