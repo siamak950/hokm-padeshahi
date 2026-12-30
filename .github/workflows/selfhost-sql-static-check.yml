@@ -55,7 +55,7 @@ jobs:
           assert len(re.findall(r"^CREATE POLICY hokm_app_api_access", tables, re.M)) == 22
           assert len(re.findall(r"^ALTER TABLE public\.", owner, re.M)) == 40
           assert len(re.findall(r"^ALTER FUNCTION public\.", owner, re.M)) == 40
-          assert "realtime.send" not in notify
+          assert not re.search(r"\\brealtime\\s*\\.\\s*send\\s*\\(", notify, re.I)
           assert "pg_notify('hokm_room_action'" in notify
           print("Privilege and local NOTIFY invariants OK")
           PY
