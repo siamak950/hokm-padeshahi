@@ -23,7 +23,7 @@ The self-hosted runtime transport and clean database installation have been impl
 
 ### Still required before production cutover
 1. Install PostgreSQL 17 on the actual VPS, configure localhost/private networking and secure credentials, and rehearse the full clean install there.
-2. Take and verify backups of the hosted database and the one existing object in the hosted web bucket; migrate real users, wallets, ledger, rooms, league history, themes, and files with row-count and financial reconciliation.
+2. Take and verify backups of the hosted database and export the public `hokm-web/index.html` object (2,992 bytes, last updated 2026-12-25). `hokm-media` currently has zero objects. Compare the exported file with the current 10.4 MB repository app shell before deciding whether it must be copied; migrate real users, wallets, ledger, rooms, league history, themes, and files with row-count and financial reconciliation.
 3. Complete the VPS update-agent/signing/rollback workflow and move all required player assets to VPS-managed storage.
 4. Run room reconnect/concurrency, wallet/ledger, league payout/scheduling, backup/restore, and controlled load tests against VPS staging.
 5. Cut over only after explicit approval and a planned maintenance window. No merge, VPS deployment, hosted database write, or production data copy has happened yet.
