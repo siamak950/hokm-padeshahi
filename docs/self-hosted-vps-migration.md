@@ -1,0 +1,74 @@
+# Self-hosted VPS migration — Hokm Padeshahi
+
+## Target architecture
+
+The VPS is the only runtime and data authority for the game. The production application must not require Supabase, Render, Cloudflare, Firebase, or any other hosted runtime/database service.
+
+- VPS: Node.js HTTP/WebSocket API, game engine, scheduled jobs, bot workers, admin panel, update agent, static web client, PostgreSQL, and local object/file storage.
+- PostgreSQL on the VPS: users, sessions, wallets, immutable coin ledger, room state, room chests, follows/invites/chat, league seasons/teams/fixtures/results, theme releases/install reports, bot profiles/ledger, runtime lease and snapshots.
+- GitHub: source control, CI, signed release artifacts, and the source of update packages only. A GitHub outage must not interrupt an already-running game.
+- Player clients: connect only to the VPS origin for authentication, gameplay, chat, assets, and update discovery/download. They must not call GitHub or third-party APIs at runtime.
+
+## Verified current blockers
+
+The current QA branch is not self-hosted yet:
+
+1. `node-api/server.js` imports `@supabase/supabase-js`, constructs a Supabase client, and has extensive direct `db.from(...)` and `db.rpc(...)` calls.
+2. `SUPABASE_URL` has a hard-coded hosted-project fallback; `SUPABASE_SECRET_KEY` is required at startup.
+3. `backend/game-room.js` delegates wallet events, transfers, room-chest operations, fees, refunds, payouts, and match recording to the HTTP API, while its durable snapshot is persisted through the server's storage adapter. Those API handlers currently call Supabase RPCs/tables.
+4. `node-api/package.json` still includes `@supabase/supabase-js`.
+5. `node-api/.env.example` still documents Supabase credentials.
+6. Existing migrations under `supabase/migrations` define important transactional business rules. They must be ported and tested; simply replacing the SDK calls with SQL queries would risk wallet integrity and league correctness.
+
+## Migration phases
+
+### Phase 0 — inventory and safety baseline
+- Freeze the exact source commit and inventory every table, view, trigger, index, RPC, RLS policy, scheduled task, storage bucket, and external URL referenced by runtime code.
+- Produce a dependency matrix mapping every API route and engine callback to its database transaction.
+- Take encrypted, restorable backups of the live database and file/object data before any cutover.
+- Do not change the production VPS or switch DNS during this phase.
+
+### Phase 1 — local PostgreSQL foundation
+- Provision PostgreSQL on the existing VPS, bind it to localhost/private socket only, create a dedicated least-privilege application role, and enable automated encrypted backups.
+- Port the complete schema and all transactional RPCs into versioned PostgreSQL migrations.
+- Preserve user IDs, password hashes, sessions, wallet balances, ledger rows, idempotency keys, league history, room metadata, and bot accounting.
+- Replace Supabase-specific auth, storage, and query-builder behavior with a small server-side PostgreSQL repository layer. Use parameterized SQL and explicit transactions.
+- Implement database-backed rate limiting, runtime lease, durable snapshots, and health checks locally.
+
+### Phase 2 — feature parity
+- Port every API route and admin workflow, not only login and gameplay.
+- Keep all financial mutations atomic and idempotent: debit/credit + ledger + balance update in one transaction.
+- Rebuild authorization checks in the API and database; never rely on browser-side admin checks.
+- Move uploaded receipts, team logos, avatars, and release packages to VPS-managed storage with size/type validation and backup policy.
+- Ensure all player-visible assets and runtime endpoints are served from the VPS origin.
+
+### Phase 3 — release and repair delivery
+- Build release archives in GitHub Actions, generate SHA-256 manifests, and sign release metadata with a private signing key stored outside the repository.
+- Configure a VPS update agent to poll GitHub only for release metadata, verify signature and hashes, stage the release, run migrations/backups/health checks, then atomically switch the active release.
+- Keep rollback releases on disk. A failed health check restores the previous release and database-compatible state.
+- Player clients poll the VPS update endpoint only. The VPS serves the update package locally; player clients never fetch packages directly from GitHub.
+- Separate UI/theme configuration releases from server executable releases and native APK releases. Theme changes do not imply that server code or native Android code has changed.
+
+### Phase 4 — controlled data migration and cutover
+- Export and verify the existing hosted database and storage data.
+- Import into local PostgreSQL; compare row counts, balances, ledger totals, foreign-key integrity, and league results.
+- Run read-only shadow comparisons and transaction tests against a staging copy on the VPS.
+- Perform a planned maintenance window for final delta sync and cutover. Keep the old source read-only until reconciliation is signed off.
+- Do not delete the old hosted project until backups have been restored successfully in a separate test.
+
+### Phase 5 — acceptance tests
+- Start and operate the game with outbound internet access to GitHub blocked.
+- Verify login, room creation/join/reconnect, chat, spectators, bots, league scheduling/results, wallet debits/credits, manager approvals, and update checks.
+- Run concurrency/load tests against the VPS and monitor CPU, RAM, disk I/O, PostgreSQL connections, WebSocket counts, and backup recovery.
+- Confirm that client network inspection shows only the VPS origin during normal play.
+
+## Current CI note
+
+The Node API workflow's checkout, syntax checks, inline-script validation, dependency installation, and high-severity npm audit completed. The integration test process was explicitly cancelled while `npm test` was running; it did not report a test assertion failure. This run is therefore inconclusive and must pass on a fresh uncancelled run before any production deployment.
+
+## Non-negotiable safeguards
+
+- No production merge/deploy or data cutover without an explicit approval.
+- Never expose database credentials, signing keys, or internal HMAC keys in GitHub, APKs, browser code, or chat.
+- Never modify game rules, card rendering, or game timing as part of the infrastructure migration.
+- Never claim the system is self-hosted until the VPS database is authoritative and runtime tests pass with third-party runtime dependencies blocked.
