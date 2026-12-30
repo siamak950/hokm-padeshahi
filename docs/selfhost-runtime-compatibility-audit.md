@@ -94,7 +94,13 @@ Do not claim self-hosted readiness until a clean PostgreSQL 17 instance passes s
 
 ## Exported database object inventory cross-check
 
-The read-only catalog export contains **38 public functions**, while the current `node-api/server.js` directly invokes **29 distinct RPC names**. These are different counts and must not be conflated.
+The read-only catalog export contains **38 public functions**. The current `node-api/server.js` directly invokes **29 distinct RPC names**; however, only **27** of those names are present in the exported function file. Two direct runtime RPCs are missing from the export and must be recovered from migration history or a fresh read-only catalog extraction before a local baseline can be considered complete.
+
+### Direct runtime RPCs missing from the current export
+- `public.hokm_publish_theme_release`
+- `public.hokm_resolve_coin_request`
+
+These are called directly by the Node API but are absent from the 38-function export. Recover their exact definitions and dependencies; do not stub them.
 
 ### Exported functions not directly invoked by `server.js`
 - `public.hokm_apply_payout_batch`
