@@ -90,3 +90,27 @@ test("coin request API rejects unauthenticated players and limits receipt retrie
  assert.ok(admin.startsWith('if(path.startsWith("/api/admin/")){if(!u||u.role!=="admin")return out(403'),"all receipt and resolution endpoints must require admin role");
  assert.ok(admin.includes('db.rpc("hokm_resolve_coin_request"'),"approval must resolve through the audited database RPC");
 });
+
+
+test("coin request migration locks decisions, checks admin role, and delegates wallet credits to the audited ledger",async()=>{
+ const migration=await readFile(new URL("../supabase/migrations/20261230150000_add_idempotent_coin_requests.sql",import.meta.url),"utf8");
+ for(const token of [
+  "create table if not exists public.hokm_coin_requests",
+  "request_type in ('free','purchase')",
+  "status in ('pending','approved','rejected')",
+  "receipt_data is not null",
+  "enable row level security",
+  "revoke all on public.hokm_coin_requests from public,anon,authenticated",
+  "security definer set search_path=''",
+  "select role into v_role",
+  "if v_role is distinct from 'admin' then raise exception 'admin_required'",
+  "for update",
+  "if r.status<>'pending' then",
+  "hokm_apply_coin_delta",
+  "ledger_balance_after=v_balance",
+  "revoke all on function public.hokm_resolve_coin_request",
+  "to service_role"
+ ]) assert.ok(migration.toLowerCase().includes(token.toLowerCase()),"coin request migration missing safeguard: "+token);
+ assert.match(migration,/p_kind:=case when r\.request_type='free' then 'admin_credit' else 'purchase_credit' end/);
+ assert.match(migration,/if r\.status<>'pending' then[\s\S]*?duplicate',true/);
+});
