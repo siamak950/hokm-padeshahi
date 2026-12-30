@@ -231,7 +231,7 @@ test("manager theme editor covers all major player areas and keeps VPS code depl
  assert.ok(ui.includes("localStorage.setItem('hkPublishedTheme'"),"downloaded theme must persist on the player device");
  assert.ok(ui.includes("انتشار «ظاهر نسخه VPS»")&&ui.includes("تغییرات کد اجرایی Node.js"),"theme publication must not be confused with server-code deployment");
  const workflow=await readFile(new URL("../.github/workflows/deploy-vps.yml",import.meta.url),"utf8");
- assert.ok(workflow.includes("fix/hokm-runtime-smoke-20261227"),"VPS deployment must remain pinned to the production branch");
+ assert.ok(workflow.includes("selfhost/vps-postgres-migration-20261230"),"VPS deployment must remain pinned to the verified self-host branch");
  assert.ok(workflow.includes("needs: test"),"VPS deployment must wait for tests");
  assert.ok(workflow.includes("cancel-in-progress: false"),"an active production deployment must not be cancelled by a newer run");
 });
