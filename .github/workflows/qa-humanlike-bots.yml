@@ -18,4 +18,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: echo "Starting 1,000 human-like bot acceptance journeys"
       - run: node --test node-api/humanlike-bots.test.js
