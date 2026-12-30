@@ -7,6 +7,8 @@ on:
     paths:
       - "node-api/humanlike-bots.test.js"
       - "node-api/server.js"
+      - "node-api/manager-contract.test.js"
+      - "index.html"
       - "backend/game-room.js"
       - ".github/workflows/qa-humanlike-bots.yml"
   workflow_dispatch:
