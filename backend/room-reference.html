@@ -1,0 +1,122 @@
+<style>
+#hkR>*{flex-shrink:0}#hkR>.hmid{flex-shrink:1}#hkR{position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;gap:6px;padding:8px;box-sizing:border-box;background:#0d1230;color:#fff;direction:rtl;font:14px Vazirmatn,Tahoma}
+#hkR[hidden],#hkB[hidden]{display:none}#hkR .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#hkR .hd b{flex:1}#hkR img{width:36px;height:36px;border-radius:50%}
+#hkR button,#hkB{background:#34418a;color:#fff;border:0;border-radius:12px;padding:8px 12px;font:inherit}#hkR input,#hkR select{border-radius:10px;border:0;padding:8px;font:inherit;min-width:0}
+#hkT{position:relative;flex:none;height:110px;border:3px solid #d9b35a;border-radius:50%/40%;background:#155c43;transition:height .25s}#hkR[data-z="1"] #hkT{height:45%}#hkR[data-z="2"] #hkT{height:80%;flex:1}
+#hkT span{position:absolute;transform:translate(-50%,-50%);background:#141a40;border:1px solid #3cf;border-radius:20px;padding:3px 9px;font-size:12px;white-space:nowrap}
+#hkR[data-z="2"] .hmid{display:none}#hkR .hmid{flex:1;overflow:auto;min-height:0;background:#141a40;border-radius:14px;padding:8px}#hkR .hkc{background:#222b5c;border-radius:12px;padding:8px;margin-bottom:8px}
+#hkB{position:fixed;top:64px;left:8px;z-index:99999}
+#hkT span{cursor:pointer;padding:6px 12px!important}#hkC{position:absolute;inset:auto 8px 8px 8px;max-height:60%;overflow:auto;background:#222b5c;border:2px solid #d9b35a;border-radius:16px;padding:10px;z-index:2}#hkC[hidden]{display:none}#hkC button{display:block;width:100%;margin-top:6px}
+</style>
+<button id="hkB" hidden>🎯 تغییر شرط اتاق</button><div id="hkP"></div>
+<div id="hkR" hidden data-z="0"><div class="row hd"></div><div id="hkT"></div><div class="row"><button data-a="full">⛶ تمام</button><button data-a="ready"></button><button data-a="bots">🧪 ۳ بازیکن آزمایشی</button></div>
+<button data-a="rs" id="hkGo" hidden>▶ شروع مسابقه</button><div id="hkC" hidden></div><div id="hkN"></div><div class="hmid" id="hkL"></div><div class="hmid" id="hkS" hidden></div><div class="row"><input id="hkI" maxlength="120" placeholder="پیام" style="flex:1"><button data-a="say">ارسال</button></div></div>
+<script>
+window.hkRoom=(()=>{const R=document.getElementById('hkR'),B=document.getElementById('hkB'),$$=s=>R.querySelector(s);const prompt=window.prompt.bind(window);let d,send,pick=['','','',''],sel=[];
+const e=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),btn=(a,t,v='')=>`<button data-a="${a}" data-v="${v}">${t}</button>`;
+function draw(){const me=d.me,logo=d.logo?`<img src="${e(d.logo)}">`:'🏰';
+  $$('.hd').innerHTML=`${logo}<b>${e(d.title)} <small>کد ${d.code}</small></b><span>🪙 ${d.chest}</span><small>👥 ${d.users.filter(u=>!String(u.pid).startsWith('bot:')).length}/20</small>${!me.seated&&d.seats.some(x=>!x)?btn('seat','🪑 ورود به صندلی'):''}${btn('set',$('#hkS').hidden?'⚙':'💬')}${btn('out','خروج')}`;
+  const can=me.mod&&!d.playing;pick=pick.map(p=>d.users.some(x=>x.pid===p&&x.ready)?p:'');
+  $$('#hkT').innerHTML=d.seats.map((n,i)=>{const p=d.users.find(x=>x.pid===pick[i]);return `<span data-seat="${i}" style="left:${[50,84,50,16][i]}%;top:${[80,50,20,50][i]}%">${e(n||(p&&p.name)||'＋ خالی')}</span>`}).join('');
+  $$('#hkGo').hidden=!(can&&pick.some(Boolean));if(!can)$$('#hkC').hidden=true;
+  $$('[data-a=ready]').textContent=me.ready?'✅ آماده‌ام (لغو)':'اعلام آمادگی';
+  $$('#hkN').innerHTML=d.reqs.map(q=>`<div class="hkc row">🔔 ${e(q.name)}: ${q.kind==='end'?'پایان بازی':'شرط '+q.amount+' سکه'} ${btn('yes','تأیید',q.id)}${btn('no','رد',q.id)}</div>`).join('');
+  R._d=d;R._send=send;
+  const users=d.users.map(u=>`<div class="row">${u.boss?'👑':u.dep?'⭐':'👤'} ${e(u.name)} (${u.coins}) ${u.ready?'✅':''} ${u.away?'📴':''} ${u.pid!==me.pid&&!String(u.pid).startsWith('bot:')?btn('follow','دنبال‌کردن',u.pid):''}
+    ${u.muted?'🔇':''}${me.mod&&u.pid!==me.pid&&!u.boss&&(me.boss||!u.dep)?(me.boss?btn('rg','🎁',u.pid):'')+btn('rmute',u.muted?'رفع سکوت':'ساکت',u.pid)+btn('rk','اخراج',u.pid)+btn('rban','مسدود',u.pid):''}${me.boss&&!u.boss?btn('rdep',u.dep?'برکنار':'معاون',u.pid):''}</div>`).join('');
+  const ready=d.users.filter(u=>u.ready);
+  const seats=pick.map((p,i)=>`<label>${['تیم ۱','تیم ۲','تیم ۱','تیم ۲'][i]}<select data-s="${i}"><option value="">ربات</option>${ready.map(u=>`<option value="${u.pid}" ${u.pid===p?'selected':''}>${e(u.name)}</option>`).join('')}</select></label>`).join('');
+  const nm=id=>d.users.find(u=>u.pid===id)?.name||'؟';
+  const cups=d.cups.map(c=>`<div class="hkc"><b>🏆 ${e(c.name)}</b>${c.champ!==null?`<p>قهرمان: ${e(c.names[c.champ])}</p>`:''}${c.rounds.map((r,k)=>`<p>دور ${k+1}</p>`+r.map((g,j)=>g.b===null?`<div>${e(c.names[g.a])} (استراحت)</div>`:`<div class="row">${e(c.names[g.a])} ⚔ ${e(c.names[g.b])} ${g.winner!==null?'✔ '+e(c.names[g.winner]):me.mod&&k===c.rounds.length-1?btn('rcm','شروع',c.id+':'+j):''}</div>`).join('')).join('')}${me.mod?btn('rcd','حذف جام',c.id):''}</div>`).join('');
+  $$('#hkS').innerHTML=(me.mod?`<div class="hkc row"><b>تنظیمات کلی اتاق</b>${btn('rchat',d.chatOn?'بستن چت':'باز کردن چت')}${btn('rname','تغییر نام')}${btn('logo','تغییر آرم')}${me.boss?btn('rd','واریز به صندوق'):''}${me.boss?btn('rclose','بستن اتاق')+btn('rdel','حذف اتاق'):''}</div>`:'')+`<div class="hkc"><b>اعضا</b>${users}${me.mod?btn('rinv','دعوت'):''}${d.banned.map(u=>`<div class="row">🚫 ${e(u.name)} ${btn('ri','رفع مسدودی',u.pid)}</div>`).join('')}${btn('copy','کپی کد دعوت')}</div>`+(me.mod?`
+    <div class="hkc"><b>چیدن مسابقه (از آماده‌ها)</b><div class="row">${seats}</div>${d.playing?btn('rstop','توقف بازی'):btn('rs','شروع مسابقه')}</div>
+    <div class="hkc"><b>جام جدید</b> <small>به ترتیب انتخاب، هر دو نفر یک تیم</small><div class="row">${d.users.map(u=>btn('pl',(sel.includes(u.pid)?(Math.floor(sel.indexOf(u.pid)/2)+1)+'✓ ':'')+e(u.name),u.pid)).join('')}</div>
+    <p>${sel.length>>1} تیم: ${sel.map(nm).map(e).join('، ')}</p>${btn('rcup','ساخت جام')}</div>
+`:'')+cups}
+const num=q=>+String(prompt(q)||'').replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c));
+function logo(){const f=document.createElement('input');f.type='file';f.accept='image/*';f.onchange=()=>{const i=new Image();i.onload=()=>{const c=document.createElement('canvas');c.width=c.height=64;const s=Math.min(i.width,i.height);c.getContext('2d').drawImage(i,(i.width-s)/2,(i.height-s)/2,s,s,0,0,64,64);send({t:'rlogo',img:c.toDataURL('image/jpeg',.6)})};i.src=URL.createObjectURL(f.files[0])};f.click()}
+const P=document.getElementById('hkP');function hide(){R.hidden=true;B.hidden=true;P.innerHTML=''}
+P.onclick=ev=>{const b=ev.target.closest('button');if(b)send({t:'ra',id:b.dataset.v,ok:b.dataset.a==='yes'})};
+P.onclick=ev=>{const b=ev.target.closest('button');if(b)send({t:'ra',id:b.dataset.v,ok:b.dataset.a==='yes'})};
+R.onchange=ev=>{if(ev.target.dataset.s!==undefined)pick[ev.target.dataset.s]=ev.target.value};
+function choose(i){const C=$$('#hkC'),free=d.users.filter(x=>x.ready&&!pick.includes(x.pid));
+  C.innerHTML=`<b>صندلی ${i+1} (تیم ${i%2+1})</b>`+(free.map(x=>btn('sit',e(x.name),i+':'+x.pid)).join('')||'<p>بازیکن آماده‌ی دیگری نیست</p>')+(pick[i]?btn('sit','خالی کردن صندلی',i+':'):'')+btn('cx','بستن');C.hidden=false}
+R.onclick=ev=>{const seat=ev.target.closest('[data-seat]');if(seat&&d.me.mod&&!d.playing)return choose(+seat.dataset.seat);
+  if(ev.target.closest('#hkT')){R.dataset.z=R.dataset.z==='0'?1:0;return}
+  const b=ev.target.closest('button');if(!b)return;const a=b.dataset.a,v=b.dataset.v,I=$$('#hkI');
+  if(a==='follow'){Promise.resolve(window.hkToggleFollow?.(v)).then(ok=>{b.textContent=ok?'دنبال‌شده':'دنبال‌کردن'});return}
+  if(a==='seat'){send({t:'join',code:d.code,room:d.room});return}
+  if(a==='sit'){const [i,p]=v.split(':');pick[i]=p;$$('#hkC').hidden=true;draw()}
+  else if(a==='cx')$$('#hkC').hidden=true;
+  else if(a==='full')R.dataset.z=R.dataset.z==='2'?0:2;
+  else if(a==='set'){const s=$$('#hkS');s.hidden=!s.hidden;$$('#hkL').hidden=!s.hidden;R.dataset.z=0;draw()}
+  else if(a==='out'){send({t:'leave'});hide();document.getElementById('rooms').hidden=false}
+  else if(a==='say'){if(I.value.trim())send({t:'chat',text:I.value.trim()});I.value=''}
+  else if(a==='ready')send({t:'ready'});
+  else if(a==='bots')window.hkAddBots?.(d.code);
+  else if(a==='copy')navigator.clipboard?.writeText(d.code);
+  else if(a==='yes'||a==='no')send({t:'ra',id:v,ok:a==='yes'});
+  else if(a==='rg'||a==='rd'){const n=num('چند سکه؟');if(n>0)send({t:a,pid:v,n})}
+  else if(a==='rinv')send({t:a,user:v});
+  else if(['rk','rban','rmute','rdep','ri'].includes(a)){if((a!=='rk'&&a!=='rban')||confirm(a==='rk'?'اخراج شود؟':'مسدود شود؟'))send({t:a,pid:v})}
+  else if(a==='rname'){const name=prompt('نام اتاق',d.title);if(name)send({t:a,name})}
+  else if(a==='logo')logo();
+  else if(a==='rs')send({t:a,seats:pick});
+  else if(a==='pl'){sel=sel.includes(v)?sel.filter(x=>x!==v):sel.length<20?[...sel,v]:sel;draw()}
+  else if(a==='rcup'){if(sel.length<4||sel.length%2)return alert('حداقل ۲ تیم کامل انتخاب کن');const teams=[];for(let i=0;i<sel.length;i+=2)teams.push([sel[i],sel[i+1]]);send({t:a,teams,name:prompt('نام جام')||''});sel=[]}
+  else if(a==='rcm'){const [cup,j]=v.split(':');send({t:a,cup,match:+j})}
+  else if(a==='rcd'){if(confirm('جام حذف شود؟'))send({t:a,cup:v})}
+  else if(a==='rclose'||a==='rdel'){if(confirm('مطمئنی؟')){send({t:a});hide();document.getElementById('rooms').hidden=false}}
+  else send({t:a})};
+document.getElementById('hkI').onkeydown=ev=>{if(ev.key==='Enter')$$('[data-a=say]').click()};
+B.onclick=()=>{const n=num('شرط جدید: 50، 100، 200، 500 یا 1000');if(n)send({t:'rq',kind:'bet',n})};
+return{show(m,s){d=m;send=s;R._d=m;R._send=s;window.hkMusic?.(m);document.getElementById('lobby').hidden=true;document.getElementById('rooms').hidden=true;B.hidden=!m.me.seated;P.innerHTML=m.me.seated?m.reqs.map(q=>`<p style="background:#222b5c;padding:8px;border-radius:12px">🔔 ${e(q.name)}: ${q.kind==='end'?'پایان بازی':'شرط '+q.amount+' سکه'} ${btn('yes','تأیید',q.id)} ${btn('no','رد',q.id)}</p>`).join(''):'';R.hidden=false;draw()},game(){R.hidden=true},rout(m){hide();document.getElementById('rooms').hidden=false;alert(m.msg)}}})();
+</script>
+<style>
+#hkLeagueOpen{position:fixed;z-index:99998;bottom:22px;left:5%;width:90%;padding:15px;border:2px solid #e8c66b;border-radius:18px;background:linear-gradient(120deg,#0e4037,#1c7658);color:#fff;font:bold 17px Tahoma;box-shadow:0 10px 35px #0009}
+#hkLeague{position:fixed;inset:0;z-index:100001;display:none;overflow:auto;background:radial-gradient(circle at 50% 0,#244b43,#10172d 65%);color:#fff;direction:rtl;font:14px Tahoma;padding:14px}
+#hkLeague.open{display:block}#hkLeague .lg-head{display:flex;align-items:center;gap:10px;position:sticky;top:-14px;background:#142b2b;padding:12px;border-radius:14px;z-index:2}
+#hkLeague h2{margin:0;flex:1;font-size:20px}#hkLeague button{border:1px solid #bca05c;border-radius:12px;background:#214d43;color:#fff;padding:10px 13px;font:inherit}
+#hkLeague input,#hkLeague select{background:#fff;color:#172033;border:1px solid #bca05c;border-radius:10px;padding:10px;font:inherit;min-width:0}
+#hkLeague .lg-card{background:linear-gradient(145deg,#202c49,#17213a);border:1px solid #52617e;border-radius:16px;padding:13px;margin:12px 0;box-shadow:0 8px 24px #0003}
+#hkLeague .lg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#hkLeague .lg-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#hkLeague .lg-muted{color:#bac6d8;font-size:12px}#hkLeague .lg-team{display:flex;align-items:center;gap:10px}
+#hkLeague .lg-logo{width:48px;height:48px;object-fit:cover;border-radius:12px;border:1px solid #d5b66b;background:#344}
+#hkLeague .lg-table{width:100%;border-collapse:collapse;font-size:12px}#hkLeague td,#hkLeague th{padding:8px 4px;border-bottom:1px solid #42506a;text-align:center}
+#hkLeague .lg-fixture{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #40506a}
+#hkLeague .lg-fixture span:last-child{text-align:left}#hkLeague .gold{color:#f3d37b}
+@media(min-width:700px){#hkLeague{padding:24px 12%;}#hkLeague .lg-card{padding:18px}}
+</style>
+<button id="hkLeagueOpen" hidden>🏆 لیگ حکم · ثبت‌نام و مسابقات</button>
+<section id="hkLeague" aria-label="لیگ حکم">
+ <div class="lg-head"><h2>🏆 لیگ حکم</h2><button id="hkLeagueClose">بستن ✕</button></div>
+ <div id="hkLeagueBody"><div class="lg-card">در حال دریافت اطلاعات لیگ…</div></div>
+</section>
+<script>
+(()=>{const $=s=>document.querySelector(s),root=$('#hkLeague'),body=$('#hkLeagueBody'),open=$('#hkLeagueOpen'),token=()=>localStorage.hkSessionToken||'';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path,method='GET',data){const r=await fetch(path,{method,headers:{Authorization:'Bearer '+token(),'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'خطا در ارتباط با لیگ');return d}
+function team(t){return '<div class="lg-team">'+(t.logo_url?'<img class="lg-logo" src="'+esc(t.logo_url)+'">':'<div class="lg-logo" style="display:grid;place-items:center">🛡️</div>')+'<div><b>'+esc(t.team_name)+'</b><div class="lg-muted">'+(t.players||[]).map(p=>esc(p.display_name||p.username)).join(' + ')+'</div></div></div>'}
+function render(d,followers){const season=d.season,teams=d.teams||[],mine=d.myTeam,fixtures=d.fixtures||[];
+if(!season){body.innerHTML='<div class="lg-card">فعلاً فصل فعالی برای لیگ وجود ندارد.</div>';return}
+const pct=Math.round(teams.length/20*100),status=season.status==='registration'?'ثبت‌نام باز است':'مسابقات در حال برگزاری';
+let html='<div class="lg-card"><div class="lg-row"><span class="gold">⚽ '+esc(season.name)+'</span><b>'+status+'</b></div><h2>'+teams.length+' از ۲۰ تیم ثبت‌نام کرده‌اند</h2><div style="height:9px;background:#10182b;border-radius:9px;margin:12px 0"><div style="height:9px;width:'+pct+'%;background:linear-gradient(90deg,#c7a34e,#ffe69a);border-radius:9px"></div></div><div class="lg-muted">۴۰ بازیکن · ۲۰ تیم دونفره · ۳۸ هفته · ۳۸۰ مسابقه رفت و برگشت</div></div>';
+if(season.status==='registration'&&!mine){html+='<div class="lg-card"><h3>ساخت تیم و ثبت‌نام</h3><p class="lg-muted">هم‌تیمی باید شما را دنبال کرده باشد؛ هر بازیکن فقط عضو یک تیم می‌شود.</p><div class="lg-grid"><label>نام تیم<input id="lgName" maxlength="32" placeholder="نام تیم"></label><label>انتخاب هم‌تیمی<select id="lgPartner"><option value="">انتخاب از دنبال‌کنندگان شما</option>'+followers.map(f=>'<option value="'+esc(f.id)+'">'+esc(f.display_name||f.username)+'</option>').join('')+'</select></label></div><div class="lg-row" style="margin-top:12px"><input id="lgLogo" type="file" accept="image/png,image/jpeg,image/webp"><button id="lgRegister">ثبت تیم در لیگ</button></div><div class="lg-muted" id="lgPreview">نشان تیم اختیاری است؛ تصویر مربعی پیشنهاد می‌شود.</div></div>'}
+if(mine){html+='<div class="lg-card"><h3>تیم شما</h3>'+team({...mine,players:(teams.find(t=>t.id===mine.id)||{}).players||[]})+(season.status==='registration'&&d.canEditTeam?'<div class="lg-grid"><input id="lgEditName" maxlength="32" value="'+esc(mine.team_name)+'"><input id="lgEditLogo" type="file" accept="image/png,image/jpeg,image/webp"></div><button id="lgSaveTeam" style="margin-top:8px">ذخیره تغییرات تیم</button>':'<div class="lg-muted">ویرایش تیم فقط توسط سازنده و پیش از شروع لیگ امکان‌پذیر است.</div>')+'</div>'}
+html+='<div class="lg-card"><h3>جدول لیگ</h3><div style="overflow:auto"><table class="lg-table"><thead><tr><th>#</th><th>تیم</th><th>ب</th><th>م</th><th>ت</th><th>ش</th><th>امتیاز</th></tr></thead><tbody>'+teams.map((t,i)=>'<tr><td>'+(i+1)+'</td><td style="text-align:right">'+esc(t.team_name)+'</td><td>'+t.played+'</td><td>'+t.wins+'</td><td>'+t.draws+'</td><td>'+t.losses+'</td><td class="gold"><b>'+t.points+'</b></td></tr>').join('')+'</tbody></table></div></div>';
+if(fixtures.length){html+='<div class="lg-card"><h3>برنامه مسابقات</h3><label>فیلتر هفته <select id="lgRound"><option value="">همه هفته‌ها</option>'+Array.from({length:38},(_,i)=>'<option value="'+(i+1)+'">هفته '+(i+1)+'</option>').join('')+'</select></label><div id="lgFixtures">'+fixtures.map(f=>fixture(f,teams,mine)).join('')+'</div></div>'}
+if(season.status==='registration'&&teams.length===20&&window.hkLeagueAdmin){html+='<div class="lg-card"><button id="lgStart">شروع فصل و قرعه‌کشی ۳۸ هفته</button></div>'}
+body.innerHTML=html;wire(d,followers,teams,fixtures)}
+function fixture(f,teams,mine){const h=teams.find(t=>t.id===f.home_team),a=teams.find(t=>t.id===f.away_team),eligible=mine&&(mine.id===f.team0_id||mine.id===f.team1_id);return '<div class="lg-fixture" data-round="'+f.round_no+'"><span>'+esc(h?.team_name||'تیم')+'</span><b>'+(f.status==='finished'?f.home_score+' - '+f.away_score:'VS')+'</b><span>'+esc(a?.team_name||'تیم')+'</span></div>'+(f.status==='scheduled'&&eligible?'<button data-fixture-start="'+esc(f.id)+'">ساخت اتاق و شروع مسابقه</button>':'')+(f.status==='playing'&&f.room_code&&eligible?'<div class="lg-row"><span class="lg-muted">کد اتاق: '+esc(f.room_code)+'</span><button data-copy-room="'+esc(f.room_code)+'">کپی کد اتاق</button></div>':'')}
+async function imageData(file){if(!file)return null;if(file.size>150000)throw Error('تصویر باید کمتر از ۱۵۰ کیلوبایت باشد');return await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=256;c.getContext('2d').drawImage(im,0,0,256,256);ok(c.toDataURL('image/jpeg',.72))};im.onerror=no;im.src=r.result};r.onerror=no;r.readAsDataURL(file)})}
+function wire(d,followers,teams,fixtures){$('#lgRegister')?.addEventListener('click',async()=>{try{const logo=await imageData($('#lgLogo').files[0]);await api('/api/league/register','POST',{partnerId:$('#lgPartner').value,teamName:$('#lgName').value,logoUrl:logo});await load()}catch(e){alert(e.message)}});
+$('#lgSaveTeam')?.addEventListener('click',async()=>{try{const logo=await imageData($('#lgEditLogo').files[0]);await api('/api/league/team','PATCH',{teamId:d.myTeam.id,teamName:$('#lgEditName').value,logoUrl:logo??undefined});await load()}catch(e){alert(e.message)}});
+$('#lgStart')?.addEventListener('click',async()=>{if(!confirm('با شروع لیگ، ثبت‌نام بسته و ۳۸ هفته رفت‌وبرگشت ساخته می‌شود. ادامه؟'))return;try{await api('/api/league/start','POST',{});await load()}catch(e){alert(e.message)}});
+body.querySelectorAll('[data-fixture-start]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('اتاق خصوصی این مسابقه ساخته شود؟'))return;b.disabled=true;try{const d=await api('/api/league/fixture/start','POST',{fixtureId:b.dataset.fixtureStart});await navigator.clipboard?.writeText(d.roomCode);alert('اتاق مسابقه ساخته شد. کد اتاق: '+d.roomCode+'\nکد برای هم‌تیمی‌ها ارسال شدنی است.');await load()}catch(e){alert(e.message);b.disabled=false}}));
+body.querySelectorAll('[data-copy-room]').forEach(b=>b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(b.dataset.copyRoom);alert('کد اتاق کپی شد')}catch{alert('کد اتاق: '+b.dataset.copyRoom)}}));
+$('#lgRound')?.addEventListener('change',ev=>{const n=ev.target.value;$('#lgFixtures').innerHTML=fixtures.filter(f=>!n||String(f.round_no)===n).map(f=>fixture(f,teams,d.myTeam)).join('')})}
+async function load(){try{const [d,f]=await Promise.all([api('/api/league'),api('/api/league/followers')]);window.hkLeagueMe=d.myTeam?.captain_id;window.hkLeagueAdmin=!!d.isAdmin;render(d,f.followers||[])}catch(e){body.innerHTML='<div class="lg-card">'+esc(e.message)+'</div>'}}
+open.addEventListener('click',()=>{root.classList.add('open');load()});$('#hkLeagueClose').addEventListener('click',()=>root.classList.remove('open'));
+const rooms=$('#rooms');if(rooms){const obs=new MutationObserver(()=>{open.hidden=rooms.hidden});obs.observe(rooms,{attributes:true,attributeFilter:['hidden']});open.hidden=rooms.hidden}
+})();
+</script>
