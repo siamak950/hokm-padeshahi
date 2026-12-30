@@ -42,7 +42,7 @@ jobs:
           def add(name, raw, expected_host=None, expected_db=None, local_only=False):
               # Some dashboard copy flows wrap DNS pooler hosts in IPv6 brackets.
               # Brackets are valid only for IPv6 literals, so normalize bracketed DNS hosts.
-              raw = re.sub(r"(@\\[)([A-Za-z0-9.-]+)(\\])", r"\\1\\2", raw)
+              raw = re.sub(r"(@\[)([A-Za-z0-9.-]+)(\])", r"\1\2", raw)
               u = urllib.parse.urlparse(raw)
               if u.scheme not in ("postgres", "postgresql") or not u.hostname or not u.path:
                   raise SystemExit(f"BLOCKED: invalid {name} database URL format")
