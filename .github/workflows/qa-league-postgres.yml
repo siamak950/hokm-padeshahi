@@ -54,7 +54,7 @@ jobs:
           );
           CREATE TABLE public.qa_coin_calls(user_id text,amount bigint,reason text);
           CREATE OR REPLACE FUNCTION public.hokm_apply_coin_delta(p_user_id text,p_amount bigint,p_kind text,p_reason text,p_actor_id text)
-          RETURNS bigint LANGUAGE plpgsql AS 'BEGIN INSERT INTO public.qa_coin_calls VALUES(p_user_id,p_amount,p_kind||'':''||p_reason); RETURN 1000+p_amount; END';
+          RETURNS bigint LANGUAGE plpgsql AS 'BEGIN INSERT INTO public.qa_coin_calls VALUES(p_user_id,p_amount,p_kind); RETURN 1000+p_amount; END';
           INSERT INTO public.hokm_users(id,role) VALUES
             ('admin-qa','admin'),
             ('p1','player'),('p2','player'),('p3','player'),('p4','player'),
