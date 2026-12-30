@@ -57,9 +57,9 @@ npm start
 
 ## Durable runtime storage
 
-The Node.js WebSocket/game process stores its runtime snapshot and reports in Supabase table `hokm_runtime_store`, not a local JSON file. A single 30-second database lease prevents two Node runtime instances from simultaneously owning the game state. The lease is renewed every 8 seconds; if renewal fails, the process stops accepting gameplay and exits rather than continue with split-brain state. Graceful shutdown flushes the snapshot and releases the lease.
+The Node.js WebSocket/game process stores its runtime snapshot and reports in the local PostgreSQL table `hokm_runtime_store`, not a local JSON file. A single 30-second database lease prevents two Node runtime instances from simultaneously owning the game state. The lease is renewed every 8 seconds; if renewal fails, the process stops accepting gameplay and exits rather than continue with split-brain state. Graceful shutdown flushes the snapshot and releases the lease.
 
-Required runtime environment is `DATABASE_URL` and `HOKM_INTERNAL_KEY` (or a valid internal key row in the local settings table). The Node API uses the local PostgreSQL adapter; no hosted database is required.
+Required runtime environment is `DATABASE_URL` and `HOKM_INTERNAL_KEY` (or a valid internal key row in the local local settings table). The Node API uses the local PostgreSQL adapter; no hosted database is required.
 
 
 ## PostgreSQL adapter status
