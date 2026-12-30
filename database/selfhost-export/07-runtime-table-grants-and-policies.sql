@@ -10,7 +10,6 @@
 GRANT USAGE ON SCHEMA public TO hokm_app;
 
 GRANT SELECT ON TABLE
-  public.hokm_chat_messages,
   public.hokm_coin_ledger,
   public.hokm_coin_requests,
   public.hokm_league_chat_messages,
