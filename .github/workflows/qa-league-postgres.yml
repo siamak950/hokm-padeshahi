@@ -73,7 +73,7 @@ jobs:
       - name: Verify coin request approval, rejection and idempotency
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
+          DO $coinqa$
           DECLARE rid uuid; r jsonb; n integer;
           BEGIN
             INSERT INTO public.hokm_coin_requests(user_id,request_type,amount)
@@ -84,11 +84,11 @@ jobs:
             IF r->>'duplicate'<>'true' THEN RAISE EXCEPTION 'COIN_APPROVAL_NOT_IDEMPOTENT'; END IF;
             SELECT count(*) INTO n FROM public.qa_coin_calls WHERE user_id='p1';
             IF n<>1 THEN RAISE EXCEPTION 'DUPLICATE_COIN_CREDIT'; END IF;
-            INSERT INTO public.hokm_coin_requests(user_id,request_type,amount)
+            INSERT INTO public.hokm_coin_requests(user_id,request_type,amount,receipt_data)
             VALUES('p2','purchase',100,'data:image/png;base64,AAAA') RETURNING id INTO rid;
             r:=public.hokm_resolve_coin_request(rid,'admin-qa',false,'QA reject');
             IF r->>'status'<>'rejected' THEN RAISE EXCEPTION 'COIN_REJECTION_FAILED'; END IF;
-          END $;
+          END $coinqa$;
           SQL
       - name: Exercise league configuration, registration and schedule
         run: |
