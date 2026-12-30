@@ -76,7 +76,7 @@ jobs:
             supabase/migrations/20261228130000_prevent_premature_league_champion_payout.sql \
             supabase/migrations/20261228143000_admin_resolve_postponed_league_fixtures.sql \
             supabase/migrations/20261228160000_require_valid_forfeit_team.sql \
-            supabase/migrations/20261230120000_restore_league_loser_one_point.sql
+            supabase/migrations/20261230120000_restore_league_loser_one_point.sql \\
             supabase/migrations/20261230150000_add_idempotent_coin_requests.sql
           do
             echo "Applying $file"
