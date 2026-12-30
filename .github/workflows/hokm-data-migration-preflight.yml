@@ -98,25 +98,37 @@ jobs:
           psql "service=hokm_source" -X -v ON_ERROR_STOP=1 -Atc "BEGIN READ ONLY; SELECT jsonb_build_object('database',current_database(),'server_version',current_setting('server_version'),'public_tables',(SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'),'hokm_tables',(SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name LIKE 'hokm_%')); COMMIT;"
           echo "=== VPS STAGING: READ-ONLY CATALOG CHECK ==="
           psql "service=hokm_staging" -X -v ON_ERROR_STOP=1 -Atc "BEGIN READ ONLY; SELECT jsonb_build_object('database',current_database(),'server_version',current_setting('server_version'),'public_tables',(SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'),'hokm_tables',(SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name LIKE 'hokm_%'),'app_role_exists',EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hokm_app')); COMMIT;"
+          TABLE_SQL="SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name LIKE 'hokm_%' ORDER BY table_name"
           SCHEMA_SQL="SELECT table_name || '.' || column_name || ':' || data_type || ':' || coalesce(character_maximum_length::text,'') FROM information_schema.columns WHERE table_schema='public' AND table_name LIKE 'hokm_%' ORDER BY table_name, ordinal_position"
+          psql "service=hokm_source" -X -v ON_ERROR_STOP=1 -Atc "$TABLE_SQL" > "$RUNNER_TEMP/hokm-source-tables.txt"
+          psql "service=hokm_staging" -X -v ON_ERROR_STOP=1 -Atc "$TABLE_SQL" > "$RUNNER_TEMP/hokm-staging-tables.txt"
           psql "service=hokm_source" -X -v ON_ERROR_STOP=1 -Atc "$SCHEMA_SQL" > "$RUNNER_TEMP/hokm-source-schema.txt"
           psql "service=hokm_staging" -X -v ON_ERROR_STOP=1 -Atc "$SCHEMA_SQL" > "$RUNNER_TEMP/hokm-staging-schema.txt"
           python3 - <<'PY'
           import os
           from pathlib import Path
           root = Path(os.environ["RUNNER_TEMP"])
+          src_tables = set((root/"hokm-source-tables.txt").read_text().splitlines())
+          dst_tables = set((root/"hokm-staging-tables.txt").read_text().splitlines())
           src = set((root/"hokm-source-schema.txt").read_text().splitlines())
           dst = set((root/"hokm-staging-schema.txt").read_text().splitlines())
+          missing_tables, extra_tables = sorted(src_tables-dst_tables), sorted(dst_tables-src_tables)
           missing, extra = sorted(src-dst), sorted(dst-src)
+          print(f"Source Hokm tables: {len(src_tables)}")
+          print(f"Staging Hokm tables: {len(dst_tables)}")
+          print(f"Missing tables in staging: {len(missing_tables)}")
+          for item in missing_tables: print("  MISSING_TABLE", item)
+          print(f"Extra tables in staging: {len(extra_tables)}")
+          for item in extra_tables: print("  EXTRA_TABLE", item)
           print(f"Source Hokm columns: {len(src)}")
           print(f"Staging Hokm columns: {len(dst)}")
-          print(f"Missing in staging: {len(missing)}")
-          for item in missing[:80]: print("  MISSING", item)
-          print(f"Extra in staging: {len(extra)}")
-          for item in extra[:40]: print("  EXTRA", item)
-          if missing:
-              raise SystemExit("BLOCKED: staging schema is missing source columns; no data was copied")
-          print("SOURCE_COLUMNS_PRESENT_IN_STAGING")
+          print(f"Missing columns in staging: {len(missing)}")
+          for item in missing: print("  MISSING_COLUMN", item)
+          print(f"Extra columns in staging: {len(extra)}")
+          for item in extra: print("  EXTRA_COLUMN", item)
+          if missing_tables or missing:
+              raise SystemExit("BLOCKED: staging schema differs from source; no data was copied")
+          print("SOURCE_SCHEMA_PRESENT_IN_STAGING")
           PY
           echo "PREFLIGHT_READ_ONLY_OK"
           echo "No rows exported; no target data or schema changed."
