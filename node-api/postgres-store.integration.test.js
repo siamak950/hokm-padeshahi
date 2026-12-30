@@ -40,7 +40,7 @@ test("local PostgreSQL role can read, execute named RPCs and hold/release runtim
 
   const release=await db.rpc("hokm_runtime_release",{p_owner_token:owner});
   assert.equal(release.error,null);
-  assert.equal(typeof release.data,"boolean");
+  assert.equal(release.data,true);
  }finally{
   await db.close();
  }
