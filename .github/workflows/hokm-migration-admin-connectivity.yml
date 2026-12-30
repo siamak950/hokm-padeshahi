@@ -59,8 +59,10 @@ jobs:
           trap 'rm -rf "$CHECK_DIR"' EXIT
           export PGSERVICEFILE="$CHECK_DIR/service.conf"
           export PGPASSFILE="$CHECK_DIR/pgpass"
-          RESULT="$(psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -Atc "SELECT (current_user = 'hokm_migration_admin' AND rolcanlogin AND rolcreatedb)::text FROM pg_roles WHERE rolname=current_user")"
+          RESULT="$(psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -Atc "SELECT (current_user = 'hokm_migration_admin' AND rolcanlogin AND rolcreatedb AND rolcreaterole)::text FROM pg_roles WHERE rolname=current_user")"
           echo "Role check result: $RESULT"
           test "$RESULT" = "true" || { echo "BLOCKED: role flags or identity do not match"; exit 3; }
+          echo "MIGRATION_ADMIN_CONNECTIVITY_OK"
+          echo "Role identity, LOGIN, CREATEDB and CREATEROLE verified. Read-only; no database or service changed."
           echo "MIGRATION_ADMIN_CONNECTIVITY_OK"
           echo "Role identity, LOGIN and CREATEDB verified. Read-only; no database or service changed."
