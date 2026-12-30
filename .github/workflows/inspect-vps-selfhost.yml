@@ -251,3 +251,25 @@ jobs:
           echo "=== LISTENING PORTS ==="
           ss -ltn 2>/dev/null | grep -E ':(3000|3101|5432)\\b' || true
           echo "=== COMPLETE: NO DATABASE, FILE, OR SERVICE CHANGES ==="
+
+      - name: Discover a safe public staging test address (read only)
+        shell: bash
+        run: |
+          set +e
+          echo "=== PUBLIC ADDRESS CANDIDATES ==="
+          hostname -I 2>/dev/null
+          curl --max-time 4 -fsS https://api.ipify.org 2>/dev/null && echo
+          echo "=== PUBLIC WEB LISTENERS ==="
+          sudo -n ss -ltnp 2>/dev/null | grep -E ':(80|443|3101)\\b' || ss -ltn 2>/dev/null | grep -E ':(80|443|3101)\\b' || true
+          echo "=== NGINX VHOST ROUTES (HOSTNAMES AND UPSTREAMS ONLY) ==="
+          if command -v nginx >/dev/null 2>&1; then
+            sudo -n nginx -T 2>/dev/null | grep -E '^[[:space:]]*(listen|server_name|proxy_pass)[[:space:]]' | head -100
+          else
+            echo "NGINX_NOT_INSTALLED"
+          fi
+          echo "=== FIREWALL STATUS ==="
+          if command -v ufw >/dev/null 2>&1; then sudo -n ufw status 2>/dev/null; else echo "UFW_NOT_INSTALLED"; fi
+          echo "=== STAGING BIND CHECK ==="
+          curl --max-time 3 -fsS http://127.0.0.1:3101/health
+          echo
+          echo "PUBLIC_ADDRESS_DISCOVERY_COMPLETE (no firewall, DNS, proxy, or service changes)"
