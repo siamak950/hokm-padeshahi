@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "database/selfhost-export/**"
+      - "node-api/**"
       - "docs/selfhost-migration-history-reconciliation.md"
       - ".github/workflows/selfhost-sql-static-check.yml"
   pull_request:
