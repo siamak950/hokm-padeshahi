@@ -36,14 +36,14 @@ test("VPS deployment templates describe local PostgreSQL and no hosted runtime",
  ]);
  assert.match(guide,/DATABASE_URL/);
  assert.match(guide,/PostgreSQL محلی|PostgreSQL روی VPS/);
- assert.doesNotMatch(guide,/SUPABASE_URL|SUPABASE_SECRET_KEY|supabase\\.co/i);
+ assert.doesNotMatch(guide,/SUPABASE_URL|SUPABASE_SECRET_KEY|supabase\.co/i);
  assert.match(env,/^DATABASE_URL=/m);
  assert.doesNotMatch(env,/SUPABASE/i);
  assert.match(pkg,/"postgres": "4\.4\.0"/);
  assert.doesNotMatch(pkg,/supabase-js/i);
- assert.doesNotMatch(client,/supabase\\.co|sb_publishable|apikey/i,"source client must not contain hosted Supabase URLs or API-key headers");
- assert.match(client,/const HK_API=window\\.HOKM_API_BASE\\|\\|location\\.origin/);
- assert.match(client,/const HK_API_KEY=\\x27\\x27/);
+ assert.doesNotMatch(client,/supabase\.co|sb_publishable|apikey/i,"source client must not contain hosted Supabase URLs or API-key headers");
+ assert.match(client,/const HK_API=window\.HOKM_API_BASE\|\|location\.origin/);
+ assert.match(client,/const HK_API_KEY=\x27\x27/);
  assert.match(service,/After=network-online\.target/);
  assert.match(service,/EnvironmentFile=\/etc\/hokm-padeshahi\.env/);
  assert.match(service,/ExecStart=\/usr\/bin\/node server\.js/);
