@@ -216,3 +216,17 @@ Self-host ownership target remains:
 - Keep RLS enabled and not forced on the app tables. Role-scoped policies allow `hokm_app` only; no PUBLIC/anon/authenticated policies. The PostgreSQL port and credentials must remain private to the VPS backend.
 
 This is a target design, not an applied change. No role, owner, grant, policy, or table was modified in the hosted project.
+
+
+## VPS role bootstrap and ownership-transfer drafts (2026-12-30)
+
+Two additional install fragments are now in the branch:
+
+- `database/selfhost-export/08-selfhost-roles-bootstrap.psql` creates/enforces `hokm_owner` (NOLOGIN, NOBYPASSRLS) and `hokm_app` (LOGIN, NOBYPASSRLS), requires a psql-supplied password of at least 32 characters, and never stores a password in Git. It grants the temporary schema CREATE permission only to `hokm_owner` for the next step.
+- `database/selfhost-export/09-selfhost-owner-transfer.sql` transfers all 40 application tables (37 catalog tables plus the three migration-created runtime tables) and all 40 reviewed SECURITY DEFINER functions to `hokm_owner`, then removes its temporary schema CREATE permission.
+
+The owner-transfer file's 40 table names and 40 function signatures were mechanically compared with the export plus recovered migration definitions; no missing table or signature mismatch was found. The six identity sequences in the live catalog belong to identity columns on `hokm_chat_messages`, `hokm_league_chat_messages`, `hokm_league_fixture_admin_actions`, `hokm_room_actions`, `hokm_room_audit`, and `hokm_room_matches`. No direct sequence grants are planned for `hokm_app`; verify their ownership follows table ownership in the clean PostgreSQL install.
+
+Execution order for these fragments is not interchangeable: create roles with `08`; install the reconciled schema and all required local-compatible migrations (including replacing the Supabase Realtime trigger function); transfer ownership with `09`; then apply the function and table grants/policies in `06` and `07`. The current Supabase-specific migrations still need local compatibility cleanup for role grants that reference `service_role`, `anon`, or `authenticated`.
+
+These are unexecuted installation drafts. No local PostgreSQL instance was available in this session to parse/run them, and no hosted database or VPS object was modified. Do not apply this sequence to the hosted Supabase project.
