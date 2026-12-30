@@ -58,6 +58,8 @@ jobs:
               if not user or not password:
                   raise SystemExit(f"BLOCKED: {name} URL must contain a username and password")
               port = u.port or 5432
+              # Safe diagnostics: never print or log the password or full connection URL.
+              print(f"{name} parsed connection: host={host} port={port} database={db} username={user} password_present={bool(password)}")
               services[name] = {"host":host,"port":str(port),"dbname":db,"user":user,
                 "sslmode":"require" if not local_only else "disable","connect_timeout":"5"}
               esc = lambda s: s.replace("\\","\\\\").replace(":","\\:")
