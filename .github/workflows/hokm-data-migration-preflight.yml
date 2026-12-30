@@ -1,6 +1,11 @@
 name: Hokm hosted-to-VPS migration preflight
 
 on:
+  push:
+    branches:
+      - selfhost/vps-postgres-migration-20261230
+    paths:
+      - .github/workflows/hokm-data-migration-preflight.yml
   workflow_dispatch:
 
 permissions:
