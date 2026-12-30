@@ -9,16 +9,25 @@ The VPS is the only runtime and data authority for the game. The production appl
 - GitHub: source control, CI, signed release artifacts, and the source of update packages only. A GitHub outage must not interrupt an already-running game.
 - Player clients: connect only to the VPS origin for authentication, gameplay, chat, assets, and update discovery/download. They must not call GitHub or third-party APIs at runtime.
 
-## Verified current blockers
+## Current implementation status — 2026-12-30
 
-The current QA branch is not self-hosted yet:
+The self-hosted runtime transport and clean database installation have been implemented on this branch and verified in disposable GitHub Actions environments.
 
-1. `node-api/server.js` imports `@supabase/supabase-js`, constructs a Supabase client, and has extensive direct `db.from(...)` and `db.rpc(...)` calls.
-2. `SUPABASE_URL` has a hard-coded hosted-project fallback; `SUPABASE_SECRET_KEY` is required at startup.
-3. `backend/game-room.js` delegates wallet events, transfers, room-chest operations, fees, refunds, payouts, and match recording to the HTTP API, while its durable snapshot is persisted through the server's storage adapter. Those API handlers currently call Supabase RPCs/tables.
-4. `node-api/package.json` still includes `@supabase/supabase-js`.
-5. `node-api/.env.example` still documents Supabase credentials.
-6. Existing migrations under `supabase/migrations` define important transactional business rules. They must be ported and tested; simply replacing the SDK calls with SQL queries would risk wallet integrity and league correctness.
+### Completed and CI-verified
+1. `node-api/server.js` uses `createPostgresStore` and requires `DATABASE_URL`; it no longer constructs a hosted Supabase client.
+2. `@supabase/supabase-js` and its transitive dependencies have been removed from the Node API package and lockfile.
+3. The local adapter covers 22 direct-query tables and all 33 direct/dynamic RPC targets, with parameterized SQL, named RPC arguments, JSONB encoding, and preserved response cardinality.
+4. The clean PostgreSQL 17 baseline installs 40 tables, 40 functions (38 catalog functions plus two recovered runtime RPCs), 51 foreign keys, 36 indexes, RLS policies, roles, ownership, and least-privilege grants.
+5. The local room-action trigger uses PostgreSQL NOTIFY; the Node listener reconnects and wakes durable room-action recovery.
+6. CI installs the database from empty and runs adapter tests plus a Node API smoke test covering registration, login, sessions, rooms, leaderboard, WebSocket upgrade, logout, and graceful shutdown.
+
+### Still required before production cutover
+1. Install PostgreSQL 17 on the actual VPS, configure localhost/private networking and secure credentials, and rehearse the full clean install there.
+2. Take and verify backups of the hosted database and the one existing object in the hosted web bucket; migrate real users, wallets, ledger, rooms, league history, themes, and files with row-count and financial reconciliation.
+3. Complete the VPS update-agent/signing/rollback workflow and move all required player assets to VPS-managed storage.
+4. Run room reconnect/concurrency, wallet/ledger, league payout/scheduling, backup/restore, and controlled load tests against VPS staging.
+5. Cut over only after explicit approval and a planned maintenance window. No merge, VPS deployment, hosted database write, or production data copy has happened yet.
+
 
 ## Migration phases
 
