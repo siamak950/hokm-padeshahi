@@ -66,3 +66,24 @@ Export and hash the one hosted HTML object before deciding whether it is still n
 3. Import into a staging PostgreSQL 17 instance; compare every table count, primary/foreign-key integrity, sequence positions, wallet totals, per-user ledger sums, event idempotency keys, and runtime snapshot hash.
 4. Exercise registration/login, existing-account login, wallet read, coin mutation, room recovery, league admin flows, and WebSocket reconnect against staging.
 5. Keep the hosted source untouched until the VPS passes health, backup/restore, and user acceptance checks. No hosted writes, bucket deletion, DNS change, or production cutover are authorized by this report.
+
+## Fresh read-only revalidation (2026-12-30)
+
+The connected Supabase account currently exposes two active projects. The migration source for this repository was positively identified as **Hokm Padeshahi** (`project_ref: cfycepzmzvhytplqrnkn`, PostgreSQL 17.12, `eu-west-2`): its `public.hokm_*` schema matches the application and the source export in this repository. A second active project has a different application schema and is not part of this Hokm migration; do not combine its records with this dataset.
+
+A fresh read-only query against the identified Hokm Padeshahi source reconfirmed:
+
+| Check | Current result |
+|---|---:|
+| Users / wallets | 7 / 7 |
+| Wallet total | 6,150 coins |
+| Ledger rows / amount sum | 29 / 6,150 coins |
+| Per-user wallet-vs-ledger mismatches | 0 |
+| Duplicate ledger IDs | 0 |
+| Sessions | 12 |
+| Rooms / room actions | 1 / 27 |
+| Unprocessed room actions | 0 |
+| League seasons / teams / fixtures | 1 / 0 / 0 |
+| Game / fee / payout / refund events | 23 / 12 / 4 / 7 |
+
+This is a source-side read-only validation only. No user rows, password hashes, session tokens, service settings, storage objects, or financial records were exported or copied. No target database was modified. Recapture the source snapshot immediately before the eventual export and perform the same checks against the imported staging database.
