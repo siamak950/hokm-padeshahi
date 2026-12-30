@@ -6,6 +6,7 @@ const TABLES=new Set([
  "hokm_room_actions","hokm_room_chests","hokm_room_members","hokm_rooms","hokm_service_settings",
  "hokm_sessions","hokm_theme_installs","hokm_theme_releases","hokm_user_follows","hokm_users","hokm_wallets"
 ]);
+const TABLE_RPCS=new Set(["hokm_check_auth_rate_limit","hokm_get_leaderboard"]);
 const RPCS=new Set([
  "hokm_apply_bot_ledger_batch","hokm_apply_coin_delta","hokm_apply_game_event","hokm_apply_payout_batch","hokm_apply_refund_batch",
  "hokm_check_auth_rate_limit","hokm_claim_room_engine","hokm_deposit_room_chest",
@@ -79,7 +80,7 @@ export function createPostgresStore(config={}){
    const entries=Object.entries(args||{});const params=entries.map(([,v])=>v);
    const call="SELECT * FROM public."+ident(name)+"("+entries.map(([key],i)=>ident(key)+" => $"+(i+1)).join(",")+")";
    const r=await pool.query(call,params);
-   const data=r.rows.length===0?null:r.rows.length===1&&Object.keys(r.rows[0]).length===1?r.rows[0][Object.keys(r.rows[0])[0]]:r.rows;
+   const data=r.rows.length===0?null:TABLE_RPCS.has(name)?r.rows:r.rows.length===1&&Object.keys(r.rows[0]).length===1?r.rows[0][Object.keys(r.rows[0])[0]]:r.rows;
    return {data,error:null};
   }catch(e){return {data:null,error:errorShape(e)}}},
   async close(){await pool.end()}
