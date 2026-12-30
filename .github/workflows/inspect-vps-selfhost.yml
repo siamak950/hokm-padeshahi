@@ -316,6 +316,8 @@ jobs:
           psql "$HOKM_STAGING_ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT 'migration_admin_createdb='||rolcreatedb||';createrole='||rolcreaterole||';superuser='||rolsuper FROM pg_roles WHERE rolname=current_user;"
           echo "=== REQUIRED GLOBAL ROLES ==="
           psql "$HOKM_STAGING_ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT rolname||':login='||rolcanlogin||':super='||rolsuper FROM pg_roles WHERE rolname IN ('hokm_owner','hokm_app','anon','authenticated','service_role') ORDER BY rolname;"
+          psql "$HOKM_STAGING_ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT 'migration_admin_member_of_owner='||pg_has_role(current_user,'hokm_owner','MEMBER')||';owner_admin_option='||coalesce((SELECT m.admin_option FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.roleid JOIN pg_roles g ON g.oid=m.member WHERE r.rolname='hokm_owner' AND g.rolname=current_user),false);"
+
           python3 - <<'PY'
           import os, urllib.parse, pathlib
           u=urllib.parse.urlparse(os.environ["HOKM_STAGING_ADMIN_DATABASE_URL"])
@@ -333,7 +335,7 @@ jobs:
             psql "service=migration_admin dbname=$db" -X -v ON_ERROR_STOP=1 -Atc "SELECT current_database()||':tables='||(SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p'))||':functions='||(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public')||':triggers='||(SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal);"
           done
           echo "=== PRODUCTION SERVICE STATE ==="
-          systemctl show hokm-padeshahi.service --no-pager -p LoadState -p ActiveState -p SubState -p User -p MainPID 2>&1 || true
+          systemctl show hokm-padeshahi.service --no-pager -p LoadState -p ActiveState -p SubState -p User -p MainPID -p EnvironmentFiles -p ExecStart -p FragmentPath 2>&1 || true
           echo "=== PRODUCTION ENV FILE METADATA ONLY ==="
           if sudo -n test -f /etc/hokm-padeshahi.env; then sudo -n stat -c '%U:%G %a %n' /etc/hokm-padeshahi.env; else echo "ENV_FILE_NOT_READABLE_OR_MISSING"; fi
           echo "=== DEPLOY WRAPPER METADATA ONLY ==="
