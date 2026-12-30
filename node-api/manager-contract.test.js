@@ -197,8 +197,8 @@ test("manager can edit all theme sections and publish a version served by the VP
  assert.ok(admin.includes('path.startsWith("/api/admin/theme-releases/")&&req.method==="GET"'),"manager must be able to load an existing theme for editing");
  assert.ok(admin.includes("activeThemeVersion"),"manager API must report the active version served by the VPS");
  assert.ok(admin.includes("JSON.stringify(ui).length>24000"),"version packages must accept multi-section manager settings");
- assert.ok(ui.includes("نسخه تم فعال بازیکنان:"),"manager must distinguish the active player theme version from the VPS code version");
- assert.ok(ui.includes("نسخه کد اجرایی VPS مستقل از تم است"),"manager must explain that server-code deployment is separate from theme publishing");
+ assert.ok(ui.includes("نسخه ظاهر VPS:")&&ui.includes("نسخه تم بازیکنان:"),"manager must display the active VPS and player appearance versions separately");
+ assert.ok(ui.includes("انتشار «ظاهر نسخه VPS»")&&ui.includes("تغییرات کد اجرایی Node.js"),"manager must explain that VPS theme publishing is separate from executable server deployment");
  assert.ok(ui.includes("فقط رابط کاربری"),"VPS theme editing must be clearly scoped to UI only");
  assert.ok(admin.includes('db.rpc("hokm_publish_theme_release"'),"theme publication must use the admin-checked RPC");
  assert.ok(ui.includes("colorField('پس‌زمینه'"),"manager must have global palette controls");
