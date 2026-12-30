@@ -125,3 +125,11 @@ These functions may be called by other SQL functions, triggers, or future/legacy
 - `gen_random_uuid()` is used by application functions; confirm availability in the target PostgreSQL version (target PostgreSQL 17 supports it).
 - The export uses fully qualified `public.*` row types and relations. Preserve schema qualification and the empty/pinned `search_path` security model when rebuilding functions.
 - The exported DDL alone does not define a complete fresh-install environment: roles, grants, ownership, extension declarations, migration ordering, storage-object migration, and local realtime replacement remain separate work items.
+
+
+## Recovered runtime RPC definitions
+The two direct Node API RPCs absent from the initial live catalog export have now been recovered from checked-in migrations and saved in `database/selfhost-export/05-recovered-runtime-rpcs.sql`:
+- `hokm_resolve_coin_request(uuid,text,boolean,text)` from `20261230150000_add_idempotent_coin_requests.sql`.
+- Final target-aware `hokm_publish_theme_release(uuid,text)` from `20261230190000_add_theme_release_targets.sql`; this supersedes the earlier definition from `20261230180000`.
+
+The recovered file grants execution to a proposed private role named `hokm_app`. That role is not created by this file; a separate reviewed bootstrap migration must create it, assign ownership/grants, and ensure the Node process uses only that role. The SQL has not been applied or tested on a clean PostgreSQL instance.
