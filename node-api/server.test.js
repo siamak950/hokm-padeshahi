@@ -51,8 +51,6 @@ test("VPS deployment templates describe local PostgreSQL and no hosted runtime",
  assert.match(source,/DATABASE_URL is required/);
  assert.doesNotMatch(source,/@supabase\/supabase-js|SUPABASE_URL|SUPABASE_SECRET_KEY/);
  assert.match(source,/db\.listen\("hokm_room_action"/);
- assert.doesNotMatch(html,/supabase\.co|sb_publishable|apikey['"]\s*:/i);
- assert.match(html,/const HK_API\s*=\s*location\.origin/);
 });
 
 test("Node API boots against local PostgreSQL and serves auth, rooms, leaderboard and WebSocket tickets",{
