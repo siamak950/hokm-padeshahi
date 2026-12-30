@@ -1,4 +1,4 @@
-name: Self-host VPS readiness inspection
+name: Self-host VPS staging readiness inspection
 
 on:
   push:
@@ -17,68 +17,66 @@ concurrency:
 jobs:
   inspect:
     runs-on: [self-hosted, linux, x64, hokm-vps]
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
-      - name: Read-only VPS and project readiness
+      - name: Checkout the exact self-host branch
+        uses: actions/checkout@v4
+        with:
+          ref: selfhost/vps-postgres-migration-20261230
+          path: source
+
+      - name: Test locked Node API dependencies on this VPS
+        shell: bash
+        working-directory: source/node-api
+        run: |
+          set -euo pipefail
+          node --version
+          npm --version
+          npm ci
+          npm test
+
+      - name: Read-only PostgreSQL and staging inspection
         shell: bash
         run: |
           set +e
           PROJECT=/opt/hokm-padeshahi
-          SERVICE=hokm-padeshahi
-          echo "=== HOST / OS / RUNNER ==="
+          STAGING=/opt/hokm-staging
+          echo "=== HOST / RUNNER ==="
           hostname
-          . /etc/os-release && echo "$PRETTY_NAME"
-          uname -a
           id
-          echo "=== RESOURCE HEADROOM ==="
+          . /etc/os-release && echo "$PRETTY_NAME"
+          echo "=== RESOURCES ==="
           df -h / /opt
           free -h
-          echo "=== NODE / NPM / POSTGRESQL CLIENT ==="
-          node --version 2>&1
-          npm --version 2>&1
+          echo "=== POSTGRESQL CLUSTER ==="
           psql --version 2>&1
-          pg_dump --version 2>&1
-          echo "=== CONTAINER / PACKAGE MANAGER AVAILABILITY ==="
-          command -v docker || true
-          docker info --format 'docker={{.ServerVersion}}' 2>&1 || true
-          command -v podman || true
-          command -v apt-get || true
-          dpkg-query -W -f='${binary:Package} ${Version}\n' 'postgresql*' 2>/dev/null | head -40
-          echo "=== POSTGRESQL SERVICE (NO CREDENTIALS) ==="
-          systemctl show postgresql --no-pager -p LoadState -p ActiveState -p SubState
-          pg_isready 2>&1
-          echo "=== PROJECT GIT STATE ==="
-          if test -d "$PROJECT/.git"; then
-            git -c safe.directory="$PROJECT" -C "$PROJECT" branch --show-current
-            git -c safe.directory="$PROJECT" -C "$PROJECT" rev-parse HEAD
-            git -c safe.directory="$PROJECT" -C "$PROJECT" status --short
-            git -c safe.directory="$PROJECT" -C "$PROJECT" diff --stat
-            git -c safe.directory="$PROJECT" -C "$PROJECT" remote -v | sed -E 's#(https?://)[^/@]+:[^/@]+@#\1[REDACTED]@#'
+          pg_lsclusters 2>&1
+          pg_isready -h 127.0.0.1 -p 5432 2>&1
+          systemctl show postgresql@17-main --no-pager -p LoadState -p ActiveState -p SubState
+          echo "=== DATABASE METADATA (READ ONLY; NO PASSWORDS) ==="
+          if sudo -n -u postgres psql -d postgres -Atc "SELECT datname FROM pg_database WHERE datname IN ('hokm_staging','hokm_padeshahi') ORDER BY datname;" 2>&1; then
+            sudo -n -u postgres psql -d hokm_staging -Atc "SELECT 'tables='||(SELECT count(*) FROM information_schema.tables WHERE table_schema='public')||' functions='||(SELECT count(*) FROM information_schema.routines WHERE routine_schema='public')||' policies='||(SELECT count(*) FROM pg_policies WHERE schemaname='public');" 2>&1
           else
-            echo "project_git_repository_missing"
+            echo "postgres_catalog_read=blocked_by_runner_privileges"
           fi
-          echo "=== PROJECT FILE METADATA ==="
-          for p in "$PROJECT" "$PROJECT/node-api" "$PROJECT/node-api/server.js" "$PROJECT/node-api/package.json" "$PROJECT/node-api/package-lock.json" "$PROJECT/node-api/server.js.backup"; do
+          echo "=== APP ROLE CONNECTIVITY (NO PASSWORD PROMPT) ==="
+          PGPASSWORD= psql -w -h 127.0.0.1 -U hokm_app -d hokm_staging -Atc "SELECT current_user,current_database();" 2>&1
+          echo "=== STAGING WORKTREE ==="
+          for p in "$STAGING" "$STAGING/.git" "$STAGING/node-api" "$STAGING/node-api/package.json" "$STAGING/node-api/package-lock.json" "$STAGING/index.html"; do
             stat -c '%U:%G %a %s bytes %n' "$p" 2>&1
           done
-          echo "=== SERVICE METADATA / ENVIRONMENT NAMES ONLY ==="
-          systemctl show "$SERVICE" --no-pager -p LoadState -p ActiveState -p SubState -p User -p Group -p WorkingDirectory -p FragmentPath -p EnvironmentFiles -p MainPID
-          PID=$(systemctl show "$SERVICE" -p MainPID --value 2>/dev/null)
-          if [[ "$PID" =~ ^[1-9][0-9]*$ ]] && test -r "/proc/$PID/environ"; then
-            tr '\0' '\n' < "/proc/$PID/environ" | sed 's/=.*//' | sort -u
+          if test -d "$STAGING/.git"; then
+            git -C "$STAGING" rev-parse HEAD 2>&1
+            git -C "$STAGING" status --short 2>&1
           fi
-          echo "=== DEPLOY SCRIPT METADATA (NO EXECUTION) ==="
-          if test -e /usr/local/sbin/hokm-deploy; then
-            stat -c '%U:%G %a %s bytes %n' /usr/local/sbin/hokm-deploy
-            sha256sum /usr/local/sbin/hokm-deploy
-            bash -n /usr/local/sbin/hokm-deploy && echo "deploy_script_syntax=valid" || echo "deploy_script_syntax=invalid"
-            echo "DEPLOY SCRIPT SOURCE (REVIEW ONLY)"
-            sed -n "1,220p" /usr/local/sbin/hokm-deploy
-          else
-            echo "deploy_script_missing"
-          fi
-          echo "=== SUDO PERMISSIONS ==="
+          echo "=== STAGING SERVICE / HEALTH ==="
+          systemctl show hokm-padeshahi-staging --no-pager -p LoadState -p ActiveState -p SubState -p User -p WorkingDirectory -p MainPID 2>&1
+          curl --max-time 3 -sS -i http://127.0.0.1:3101/health 2>&1
+          echo "=== EXISTING PRODUCTION SERVICE (READ ONLY) ==="
+          systemctl show hokm-padeshahi --no-pager -p LoadState -p ActiveState -p SubState -p MainPID
+          curl --max-time 3 -sS -i http://127.0.0.1:3000/health 2>&1
+          echo "=== PRIVILEGE BOUNDARY ==="
           sudo -n -l 2>&1
           echo "=== LISTENING PORTS ==="
-          ss -ltn 2>/dev/null | grep -E ':(3000|5432|80|443)\b' || true
-          echo "=== COMPLETE: NO FILES, DATABASES, OR SERVICES MODIFIED ==="
+          ss -ltn 2>/dev/null | grep -E ':(3000|3101|5432)\\b' || true
+          echo "=== COMPLETE: NO DATABASE, FILE, OR SERVICE CHANGES ==="
