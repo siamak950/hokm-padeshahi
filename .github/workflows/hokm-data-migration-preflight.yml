@@ -31,7 +31,7 @@ jobs:
           command -v python3 >/dev/null
           psql --version
           python3 - <<'PY'
-          import configparser, os, pathlib, urllib.parse
+          import configparser, os, pathlib, re, urllib.parse
           from pathlib import Path
 
           temp = Path("/tmp") / ("hokm-preflight-" + os.environ["GITHUB_RUN_ID"])
@@ -40,6 +40,9 @@ jobs:
           pass_lines = []
 
           def add(name, raw, expected_host=None, expected_db=None, local_only=False):
+              # Some dashboard copy flows wrap DNS pooler hosts in IPv6 brackets.
+              # Brackets are valid only for IPv6 literals, so normalize bracketed DNS hosts.
+              raw = re.sub(r"(@\\[)([A-Za-z0-9.-]+)(\\])", r"\\1\\2", raw)
               u = urllib.parse.urlparse(raw)
               if u.scheme not in ("postgres", "postgresql") or not u.hostname or not u.path:
                   raise SystemExit(f"BLOCKED: invalid {name} database URL format")
@@ -60,7 +63,7 @@ jobs:
               pass_lines.append(":".join(map(esc,[host,str(port),db,user,password])))
 
           add("hokm_source", os.environ["HOKM_SOURCE_DATABASE_URL"],
-              expected_host=("db.cfycepzmzvhytplqrnkn.supabase.co", "aws-0-eu-west-2.pooler.supabase.com"), expected_db="postgres")
+              expected_host=("db.cfycepzmzvhytplqrnkn.supabase.co", "aws-0-eu-west-2.pooler.supabase.com", "aws-1-eu-west-2.pooler.supabase.com"), expected_db="postgres")
           add("hokm_staging", os.environ["HOKM_STAGING_DATABASE_URL"],
               expected_db="hokm_staging", local_only=True)
           service_file, pass_file = temp/"pg_service.conf", temp/"pgpass"
