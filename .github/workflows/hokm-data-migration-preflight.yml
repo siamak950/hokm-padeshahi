@@ -31,12 +31,12 @@ jobs:
           command -v python3 >/dev/null
           psql --version
           python3 - <<'PY'
-          import configparser, os, pathlib, re, urllib.parse
+          import os, pathlib, re, urllib.parse
           from pathlib import Path
 
           temp = Path("/tmp") / ("hokm-preflight-" + os.environ["GITHUB_RUN_ID"])
           temp.mkdir(mode=0o700, exist_ok=False)
-          services = configparser.ConfigParser()
+          service_lines = []
           pass_lines = []
 
           def add(name, raw, expected_host=None, expected_db=None, local_only=False):
@@ -66,8 +66,12 @@ jobs:
               user, password = urllib.parse.unquote(u.username or ""), urllib.parse.unquote(u.password or "")
               if not user or not password:
                   raise SystemExit(f"BLOCKED: {name} URL must contain a username and password")
-              services[name] = {"host":host,"port":str(port),"dbname":db,"user":user,
-                "sslmode":"require" if not local_only else "disable","connect_timeout":"5"}
+              service_lines.extend([
+                "[" + name + "]", "host=" + host, "port=" + str(port),
+                "dbname=" + db, "user=" + user,
+                "sslmode=" + ("disable" if local_only else "require"),
+                "connect_timeout=5", ""
+              ])
               esc = lambda s: s.replace("\\","\\\\").replace(":","\\:")
               pass_lines.append(":".join(map(esc,[host,str(port),db,user,password])))
 
@@ -76,7 +80,7 @@ jobs:
           add("hokm_staging", os.environ["HOKM_STAGING_DATABASE_URL"],
               expected_db="hokm_staging", local_only=True)
           service_file, pass_file = temp/"pg_service.conf", temp/"pgpass"
-          with service_file.open("w") as f: services.write(f)
+          service_file.write_text("\n".join(service_lines))
           with pass_file.open("w") as f: f.write("\n".join(pass_lines)+"\n")
           os.chmod(service_file,0o600); os.chmod(pass_file,0o600)
           print("PGSERVICEFILE=" + str(service_file))
