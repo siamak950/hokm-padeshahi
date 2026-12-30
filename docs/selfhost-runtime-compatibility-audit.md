@@ -245,3 +245,16 @@ Added `database/selfhost-export/10-local-room-action-notify.sql` as the local-on
 The current Node WebSocket game engine already delivers gameplay messages through its in-process room engine and WebSocket peer delivery. It does not currently open a PostgreSQL LISTEN connection for this channel. Thus this SQL replacement removes the hosted Realtime dependency, but a separate LISTEN worker is not yet implemented or claimed as active. Do not rely on NOTIFY for gameplay correctness; the durable action table and existing recovery path remain authoritative.
 
 Apply this function replacement only after role bootstrap and ownership transfer, so the SECURITY DEFINER function is owned by `hokm_owner`. It has not been executed against a local PostgreSQL instance.
+
+
+## Migration history reconciliation report
+
+The read-only migration-history comparison is recorded in `docs/selfhost-migration-history-reconciliation.md`. It compares 37 repository migration files with 62 hosted history rows by normalized descriptive slug:
+
+- 25 repository filenames have an exact normalized slug match.
+- 12 repository filenames have no exact slug match.
+- 37 hosted history rows have no exact repository slug match.
+
+This is strictly a name comparison. Several unmatched entries are plausible renamed or consolidated counterparts, and the baseline `hokm_padeshahi_core_schema` is not present as a repository migration file. No unmatched entry is declared missing or unapplied solely from its name. The clean VPS baseline must be reconstructed from the read-only catalog export and verified SQL bodies; blindly replaying all incremental migrations over the export is unsafe.
+
+Three repository-only migrations dated 2026-12-30 create coin requests and versioned/targeted theme releases; they are not in the returned hosted migration history and are required by the current Node API unless subsequent source/runtime analysis proves otherwise.
