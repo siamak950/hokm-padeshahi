@@ -99,3 +99,17 @@ The project is reachable and healthy for read-only inspection. The live PostgreS
 - The connected database is PostgreSQL 17.12. The local VPS PostgreSQL target must be selected and tested for compatible extensions and SQL behavior; Supabase-only schemas and services (`auth`, `storage`, `realtime`, `vault`, `net`, PostgREST) must not be copied wholesale as if they were application tables.
 
 This inventory was read-only. No table, row, migration, bucket, secret, or production setting was modified. The next prerequisite is to reconstruct and verify the complete application DDL and all 38 public function definitions from the live catalog, reconcile it against the repository's 37 migration files, and create a clean, self-contained PostgreSQL baseline for the VPS.
+
+
+## Source export captured for the VPS migration
+
+Read-only catalog exports have now been committed under `database/selfhost-export/` on the self-host migration branch:
+
+- `01-public-tables-and-indexes.sql`: 37 current application tables, constraints, and non-constraint indexes.
+- `02-public-functions-a.sql`: all 38 current application functions.
+- `04-public-triggers.sql`: both current application triggers.
+- `README.md`: scope and safety requirements for these exports.
+
+All 38 application functions are currently marked `SECURITY DEFINER` and have a pinned `search_path`; preserve their authorization and transactional semantics, then restrict execution to the private VPS application role. One function, `hokm_broadcast_room_action()`, calls Supabase `realtime.send`; this must be replaced with local Node.js WebSocket fan-out. The live public schema has RLS enabled but no public policies, so the VPS database should be private and inaccessible to player clients; only the Node API's restricted local database role should connect.
+
+These exports are source material only. They have not been executed or validated on a clean PostgreSQL instance and must not be applied directly to production.
