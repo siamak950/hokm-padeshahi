@@ -52,7 +52,7 @@ jobs:
               lines.extend(["["+name+"]","host="+host,"port="+str(port),"dbname="+(db_override or db),"user="+user,"sslmode="+("disable" if name=="target" else "require"),"connect_timeout=8",""])
               esc=lambda x:x.replace("\\","\\\\").replace(":","\\:")
               passes.append(":".join(map(esc,[host,str(port),db_override or db,user,pwd])))
-          add("source",os.environ["HOKM_SOURCE_DATABASE_URL"],{"db.cfycepzmzvhytplqrnkn.supabase.co"})
+          add("source",os.environ["HOKM_SOURCE_DATABASE_URL"],{"db.cfycepzmzvhytplqrnkn.supabase.co","aws-1-eu-west-2.pooler.supabase.com"})
           add("target",os.environ["HOKM_STAGING_ADMIN_DATABASE_URL"],{"127.0.0.1","localhost","::1"},"hokm_staging_v2")
           (root/"service.conf").write_text("\n".join(lines))
           (root/"pgpass").write_text("\n".join(passes)+"\n")
