@@ -93,7 +93,7 @@ The runtime scan is not necessarily a complete dependency inventory: indirect da
 
 The project is reachable and healthy for read-only inspection. The live PostgreSQL project reports:
 
-- 37 application tables in `public`, 38 application functions, 3 application triggers, and no rows in `pg_policies`. The tables have RLS enabled, but the absence of public policies means the migration must explicitly recreate the intended server-only access model rather than blindly copy platform defaults.
+- 37 application tables in `public`, 38 application functions, 2 application trigger objects (covering 3 event definitions), and no rows in `pg_policies`. The tables have RLS enabled, but the absence of public policies means the migration must explicitly recreate the intended server-only access model rather than blindly copy platform defaults.
 - Two public Storage buckets: `hokm-media` (0 objects) and `hokm-web` (1 object). The single stored object and its metadata must be copied to VPS storage before the hosted buckets are retired.
 - 62 entries in the live Supabase migration history, compared with 37 SQL migration files in the QA branch. Only 20 live entries can be matched to repository files by migration name; some repository filenames also encode a timestamp different from the live migration version. This is migration-history drift, not proof that all unmatched SQL is absent from the database.
 - The connected database is PostgreSQL 17.12. The local VPS PostgreSQL target must be selected and tested for compatible extensions and SQL behavior; Supabase-only schemas and services (`auth`, `storage`, `realtime`, `vault`, `net`, PostgREST) must not be copied wholesale as if they were application tables.
