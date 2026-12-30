@@ -40,6 +40,29 @@ jobs:
           npm ci
           npm test
 
+      - name: Publish tested source into isolated staging directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          TARGET=/opt/hokm-staging/app
+          test -d "$TARGET"
+          test "$(stat -c %U "$TARGET")" = "actions-runner"
+          rsync -a --delete --exclude='.git' source/ "$TARGET/"
+          cd "$TARGET/node-api"
+          npm ci
+          test -f package.json
+          sudo -n /usr/bin/systemctl restart hokm-padeshahi-staging.service
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3101/health >/dev/null; then
+              echo "STAGING_HEALTH_OK"
+              curl --fail --silent http://127.0.0.1:3101/health
+              exit 0
+            fi
+            sleep 2
+          done
+          sudo -n /usr/bin/systemctl status hokm-padeshahi-staging.service --no-pager || true
+          exit 1
+
       - name: Read-only PostgreSQL and staging inspection
         shell: bash
         run: |
