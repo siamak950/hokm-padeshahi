@@ -15,3 +15,5 @@ Retry after correcting role membership preflight formatting.
 Retry: build isolated candidate from reviewed SQL bundle; no source-database dump or production service restart.
 
 Retry from reviewed checked-in self-host schema bundle; no source DB dump required.
+
+Retry after correcting SQL preamble line break in owned schema bundle.
