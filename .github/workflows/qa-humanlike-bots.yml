@@ -1,0 +1,20 @@
+name: QA human-like bot journeys
+on:
+  push:
+    branches:
+      - qa/room-message-concurrency-20261230
+    paths:
+      - "node-api/humanlike-bots.test.js"
+      - "backend/game-room.js"
+      - ".github/workflows/qa-humanlike-bots.yml"
+  workflow_dispatch:
+jobs:
+  humanlike-bot-journeys:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test node-api/humanlike-bots.test.js

@@ -1,0 +1,15 @@
+name: QA room message concurrency
+on:
+  push:
+    branches:
+      - qa/room-message-concurrency-20261230
+  workflow_dispatch:
+jobs:
+  scheduler-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test node-api/message-scheduler.test.js

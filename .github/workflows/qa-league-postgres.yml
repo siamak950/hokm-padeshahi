@@ -1,0 +1,256 @@
+name: QA league PostgreSQL integration
+on:
+  push:
+    branches:
+      - qa/room-message-concurrency-20261230
+    paths:
+      - "supabase/migrations/**"
+      - "node-api/**"
+      - "node-api/league.contract.test.js"
+      - ".github/workflows/qa-league-postgres.yml"
+  workflow_dispatch:
+jobs:
+  league-postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hokm_qa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hokm_qa"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: hokm_qa
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bootstrap isolated disposable schema
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          CREATE ROLE service_role NOLOGIN;
+          CREATE TABLE public.hokm_users(id text PRIMARY KEY, role text NOT NULL DEFAULT 'player', banned boolean NOT NULL DEFAULT false);
+          CREATE TABLE public.hokm_user_follows(follower_id text NOT NULL REFERENCES public.hokm_users(id), following_id text NOT NULL REFERENCES public.hokm_users(id), PRIMARY KEY(follower_id,following_id));
+          CREATE TABLE public.hokm_match_history(id text PRIMARY KEY, result jsonb NOT NULL DEFAULT '{}'::jsonb);
+          CREATE TABLE public.hokm_rooms(code text PRIMARY KEY, is_open boolean NOT NULL DEFAULT true);
+          CREATE TABLE public.hokm_room_members(
+            room_code text NOT NULL REFERENCES public.hokm_rooms(code),
+            user_id text NOT NULL REFERENCES public.hokm_users(id),
+            seat integer NOT NULL,
+            member_type text NOT NULL DEFAULT 'player',
+            PRIMARY KEY(room_code,user_id),
+            UNIQUE(room_code,seat)
+          );
+          CREATE TABLE public.qa_coin_calls(user_id text,amount bigint,reason text);
+          CREATE OR REPLACE FUNCTION public.hokm_apply_coin_delta(p_user_id text,p_amount bigint,p_kind text,p_reason text,p_actor_id text)
+          RETURNS bigint LANGUAGE plpgsql AS 'BEGIN INSERT INTO public.qa_coin_calls VALUES(p_user_id,p_amount,p_kind); RETURN 1000+p_amount; END';
+          INSERT INTO public.hokm_users(id,role) VALUES
+            ('admin-qa','admin'),
+            ('p1','player'),('p2','player'),('p3','player'),('p4','player'),
+            ('p5','player'),('p6','player'),('p7','player'),('p8','player');
+          INSERT INTO public.hokm_users(id,role) SELECT 'p'||n,'player' FROM generate_series(9,40) n ON CONFLICT DO NOTHING;
+          INSERT INTO public.hokm_user_follows(follower_id,following_id)
+          SELECT 'p'||(n*2),'p'||(n*2-1) FROM generate_series(1,20) n ON CONFLICT DO NOTHING;
+          SQL
+      - name: Apply league migrations to disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          for file in supabase/migrations/20261227170000_create_two_player_home_away_league.sql supabase/migrations/20261227180000_league_rules_auto_schedule_prize_and_chat.sql supabase/migrations/20261227182000_league_duration_deadline.sql supabase/migrations/20261227193000_charge_league_fee_per_team.sql supabase/migrations/20261227202458_league_winner_three_points_loser_zero.sql supabase/migrations/20261227210756_serialize_hokm_league_match_result_retries.sql supabase/migrations/20261228130000_prevent_premature_league_champion_payout.sql supabase/migrations/20261228143000_admin_resolve_postponed_league_fixtures.sql supabase/migrations/20261228160000_require_valid_forfeit_team.sql supabase/migrations/20261230120000_restore_league_loser_one_point.sql supabase/migrations/20261230150000_add_idempotent_coin_requests.sql supabase/migrations/20261230180000_add_versioned_theme_releases.sql supabase/migrations/20261230190000_add_theme_release_targets.sql; do
+            echo "Applying $file"
+            psql -v ON_ERROR_STOP=1 -f "$file"
+          done
+      - name: Verify theme release publishing and player installation tracking
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $themeqa$
+          DECLARE rid uuid; r jsonb; n integer; old_id uuid;
+          BEGIN
+            INSERT INTO public.hokm_theme_releases(version,title,notes,css,created_by)
+            VALUES(1,'QA theme','QA release notes','.qa-theme{color:#fff}','admin-qa')
+            RETURNING id INTO old_id;
+            r:=public.hokm_publish_theme_release(old_id,'admin-qa');
+            IF r->>'ok'<>'true' OR (r->>'version')::bigint<>1 THEN RAISE EXCEPTION 'THEME_PUBLISH_FAILED'; END IF;
+            INSERT INTO public.hokm_theme_installs(user_id,version) VALUES('p1',1);
+            SELECT count(*) INTO n FROM public.hokm_theme_installs WHERE user_id='p1' AND version=1;
+            IF n<>1 THEN RAISE EXCEPTION 'THEME_INSTALL_TRACKING_FAILED'; END IF;
+            INSERT INTO public.hokm_theme_releases(version,title,css,created_by)
+            VALUES(2,'QA theme v2','.qa-theme{color:#000}','admin-qa') RETURNING id INTO rid;
+            PERFORM public.hokm_publish_theme_release(rid,'admin-qa');
+            IF (SELECT status FROM public.hokm_theme_releases WHERE id=old_id)<>'archived' THEN RAISE EXCEPTION 'OLD_THEME_NOT_ARCHIVED'; END IF;
+            IF (SELECT count(*) FROM public.hokm_theme_releases WHERE status='published')<>1 THEN RAISE EXCEPTION 'MULTIPLE_ACTIVE_THEMES'; END IF;
+            BEGIN
+              PERFORM public.hokm_publish_theme_release(rid,'p1');
+              RAISE EXCEPTION 'NON_ADMIN_PUBLISHED_THEME';
+            EXCEPTION WHEN raise_exception THEN
+              IF SQLERRM='NON_ADMIN_PUBLISHED_THEME' THEN RAISE; END IF;
+              IF SQLERRM<>'admin_required' THEN RAISE; END IF;
+            END;
+          END $themeqa$;
+          DO $targetqa$
+          DECLARE p uuid; v uuid;
+          BEGIN
+            INSERT INTO public.hokm_theme_releases(version,title,css,created_by,target)
+            VALUES(3,'Player theme','.player{color:#fff}','admin-qa','players') RETURNING id INTO p;
+            PERFORM public.hokm_publish_theme_release(p,'admin-qa');
+            INSERT INTO public.hokm_theme_releases(version,title,css,created_by,target)
+            VALUES(4,'VPS theme','.vps{color:#fff}','admin-qa','vps') RETURNING id INTO v;
+            PERFORM public.hokm_publish_theme_release(v,'admin-qa');
+            IF (SELECT count(*) FROM public.hokm_theme_releases WHERE status='published' AND target='players')<>1 THEN RAISE EXCEPTION 'PLAYER_THEME_CHANNEL_NOT_INDEPENDENT'; END IF;
+            IF (SELECT count(*) FROM public.hokm_theme_releases WHERE status='published' AND target='vps')<>1 THEN RAISE EXCEPTION 'VPS_THEME_CHANNEL_NOT_INDEPENDENT'; END IF;
+            IF (SELECT target FROM public.hokm_theme_releases WHERE id=p)<>'players' OR (SELECT target FROM public.hokm_theme_releases WHERE id=v)<>'vps' THEN RAISE EXCEPTION 'THEME_TARGET_NOT_PERSISTED'; END IF;
+          END $targetqa$;
+          SQL
+      - name: Verify coin request approval, rejection and idempotency
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $coinqa$
+          DECLARE rid uuid; r jsonb; n integer;
+          BEGIN
+            INSERT INTO public.hokm_coin_requests(user_id,request_type,amount)
+            VALUES('p1','free',250) RETURNING id INTO rid;
+            r:=public.hokm_resolve_coin_request(rid,'admin-qa',true,'QA approve');
+            IF r->>'status'<>'approved' OR (r->>'balance')::bigint<>1250 THEN RAISE EXCEPTION 'COIN_APPROVAL_FAILED'; END IF;
+            r:=public.hokm_resolve_coin_request(rid,'admin-qa',true,'QA duplicate');
+            IF r->>'duplicate'<>'true' THEN RAISE EXCEPTION 'COIN_APPROVAL_NOT_IDEMPOTENT'; END IF;
+            SELECT count(*) INTO n FROM public.qa_coin_calls WHERE user_id='p1';
+            IF n<>1 THEN RAISE EXCEPTION 'DUPLICATE_COIN_CREDIT'; END IF;
+            INSERT INTO public.hokm_coin_requests(user_id,request_type,amount,receipt_data)
+            VALUES('p2','purchase',100,'data:image/png;base64,AAAA') RETURNING id INTO rid;
+            r:=public.hokm_resolve_coin_request(rid,'admin-qa',false,'QA reject');
+            IF r->>'status'<>'rejected' THEN RAISE EXCEPTION 'COIN_REJECTION_FAILED'; END IF;
+          END $coinqa$;
+          SQL
+      - name: Verify concurrent duplicate coin approvals credit only once
+        shell: bash
+        run: |
+          set -euo pipefail
+          REQUEST_ID="$(psql -v ON_ERROR_STOP=1 -Atqc "INSERT INTO public.hokm_coin_requests(user_id,request_type,amount) VALUES('p3','free',175) RETURNING id")"
+          psql -v ON_ERROR_STOP=1 -c "SELECT public.hokm_resolve_coin_request('$REQUEST_ID','admin-qa',true,'concurrent QA approval')" >/tmp/coin-approve-a.log &
+          PID_A=$!
+          psql -v ON_ERROR_STOP=1 -c "SELECT public.hokm_resolve_coin_request('$REQUEST_ID','admin-qa',true,'concurrent QA approval')" >/tmp/coin-approve-b.log &
+          PID_B=$!
+          wait "$PID_A"
+          wait "$PID_B"
+          CALLS="$(psql -v ON_ERROR_STOP=1 -Atqc "SELECT count(*) FROM public.qa_coin_calls WHERE user_id='p3'")"
+          STATUS="$(psql -v ON_ERROR_STOP=1 -Atqc "SELECT status FROM public.hokm_coin_requests WHERE user_id='p3' ORDER BY created_at DESC LIMIT 1")"
+          test "$CALLS" = "1"
+          test "$STATUS" = "approved"
+      - name: Exercise league configuration, registration and schedule
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE s uuid; r jsonb; n integer; i integer; fixture_row record; players jsonb; hand_no integer; code text;
+          BEGIN
+            SELECT id INTO s FROM public.hokm_league_seasons WHERE status='registration' ORDER BY created_at DESC LIMIT 1;
+            r:=public.hokm_league_admin_config(s,'QA season',2,20,3::smallint,now()+interval '1 hour',24,15,25::bigint,'double_round_robin',false);
+            IF (r->>'handsPerMatch')::int<>3 THEN RAISE EXCEPTION 'CONFIG_HANDS_FAILED'; END IF;
+            FOR i IN 1..20 LOOP
+              PERFORM public.hokm_league_register_team('p'||(i*2-1),'p'||(i*2),'Team '||i,NULL);
+            END LOOP;
+            IF (SELECT count(*) FROM public.qa_coin_calls WHERE amount=-25 AND reason='league_entry')<>20 THEN RAISE EXCEPTION 'ENTRY_FEE_NOT_CHARGED_ONCE_PER_TEAM'; END IF;
+            IF (SELECT count(*) FROM public.qa_coin_calls WHERE amount=-25 AND reason='league_entry' AND user_id LIKE 'p%')<>20 THEN RAISE EXCEPTION 'ENTRY_FEE_CAPTAIN_LEDGER_MISMATCH'; END IF;
+            IF (SELECT prize_pool FROM public.hokm_league_seasons WHERE id=s)<>500 THEN RAISE EXCEPTION 'PRIZE_POOL_NOT_ACCUMULATED'; END IF;
+            r:=public.hokm_league_start(s);
+            SELECT count(*) INTO n FROM public.hokm_league_fixtures WHERE season_id=s;
+            IF n<>380 THEN RAISE EXCEPTION 'EXPECTED_380_FIXTURES_GOT_%',n; END IF;
+            IF (r->>'fixtures')::int<>380 THEN RAISE EXCEPTION 'SCHEDULE_RESULT_MISMATCH'; END IF;
+            UPDATE public.hokm_league_fixtures SET status='playing',room_code='QA000001'
+              WHERE id=(SELECT id FROM public.hokm_league_fixtures WHERE season_id=s ORDER BY round_no,id LIMIT 1);
+            SELECT jsonb_build_array(
+              jsonb_build_object('user_id',t0.captain_id,'is_bot',false),
+              jsonb_build_object('user_id',t0.partner_id,'is_bot',false),
+              jsonb_build_object('user_id',t1.captain_id,'is_bot',false),
+              jsonb_build_object('user_id',t1.partner_id,'is_bot',false)
+            ) INTO r
+            FROM public.hokm_league_fixtures f
+            JOIN public.hokm_league_teams t0 ON t0.id=f.team0_id
+            JOIN public.hokm_league_teams t1 ON t1.id=f.team1_id
+            WHERE f.room_code='QA000001';
+            PERFORM public.hokm_league_record_result('qa-match-0001','QA000001',0,7,3,r);
+            PERFORM public.hokm_league_record_result('qa-match-0002','QA000001',0,7,4,r);
+            PERFORM public.hokm_league_record_result('qa-match-0003','QA000001',1,5,7,r);
+            SELECT public.hokm_league_record_result('qa-match-0003','QA000001',1,5,7,r) INTO r;
+            IF coalesce((r->>'duplicate')::boolean,false) IS NOT TRUE THEN RAISE EXCEPTION 'DUPLICATE_RESULT_NOT_IDEMPOTENT'; END IF;
+            IF (SELECT points FROM public.hokm_league_teams t JOIN public.hokm_league_fixtures f ON t.id=f.team0_id WHERE f.room_code='QA000001')<>3 THEN
+              RAISE EXCEPTION 'WINNER_POINTS_NOT_THREE';
+            END IF;
+            IF (SELECT points FROM public.hokm_league_teams t JOIN public.hokm_league_fixtures f ON t.id=f.team1_id WHERE f.room_code='QA000001')<>1 THEN
+              RAISE EXCEPTION 'LOSER_POINTS_NOT_ONE';
+            END IF;
+            UPDATE public.hokm_league_fixtures SET status='postponed'
+              WHERE id=(SELECT id FROM public.hokm_league_fixtures WHERE season_id=s AND room_code IS NULL ORDER BY round_no,id OFFSET 0 LIMIT 1);
+            PERFORM public.hokm_league_admin_resolve_fixture(
+              (SELECT id FROM public.hokm_league_fixtures WHERE season_id=s AND status='postponed' ORDER BY id LIMIT 1),
+              'forfeit',NULL,
+              (SELECT team0_id FROM public.hokm_league_fixtures WHERE season_id=s AND status='postponed' ORDER BY id LIMIT 1),
+              'admin-qa','automated QA forfeit'
+            );
+            IF (SELECT count(*) FROM public.hokm_league_fixture_admin_actions WHERE action='forfeit' AND admin_user_id='admin-qa')<>1 THEN RAISE EXCEPTION 'FORFEIT_AUDIT_MISSING'; END IF;
+            IF (SELECT points FROM public.hokm_league_teams WHERE id=(SELECT forfeiting_team_id FROM public.hokm_league_fixture_admin_actions WHERE action='forfeit' ORDER BY id DESC LIMIT 1))<>1 THEN RAISE EXCEPTION 'FORFEIT_LOSER_POINT_NOT_ONE'; END IF;
+            IF (SELECT points FROM public.hokm_league_teams WHERE id=(SELECT CASE WHEN a.forfeiting_team_id=fx.team0_id THEN fx.team1_id ELSE fx.team0_id END FROM public.hokm_league_fixture_admin_actions a JOIN public.hokm_league_fixtures fx ON fx.id=a.fixture_id WHERE a.action='forfeit' ORDER BY a.id DESC LIMIT 1))<>3 THEN RAISE EXCEPTION 'FORFEIT_WINNER_POINT_NOT_THREE'; END IF;
+            UPDATE public.hokm_league_fixtures SET status='postponed'
+              WHERE id=(SELECT id FROM public.hokm_league_fixtures WHERE season_id=s AND status='scheduled' ORDER BY round_no,id LIMIT 1);
+            PERFORM public.hokm_league_admin_resolve_fixture(
+              (SELECT id FROM public.hokm_league_fixtures WHERE season_id=s AND status='postponed' ORDER BY id DESC LIMIT 1),
+              'reschedule',now()+interval '2 hours',NULL,'admin-qa','automated QA reschedule'
+            );
+            IF (SELECT count(*) FROM public.hokm_league_fixture_admin_actions WHERE action='reschedule' AND admin_user_id='admin-qa')<>1 THEN RAISE EXCEPTION 'RESCHEDULE_AUDIT_MISSING'; END IF;
+            FOR fixture_row IN SELECT * FROM public.hokm_league_fixtures WHERE season_id=s AND status='scheduled' ORDER BY round_no,id LOOP
+              code:='QA'||replace(fixture_row.id::text,'-','');
+              UPDATE public.hokm_league_fixtures SET status='playing',room_code=code WHERE id=fixture_row.id;
+              SELECT jsonb_build_array(
+                jsonb_build_object('user_id',t0.captain_id,'is_bot',false),
+                jsonb_build_object('user_id',t0.partner_id,'is_bot',false),
+                jsonb_build_object('user_id',t1.captain_id,'is_bot',false),
+                jsonb_build_object('user_id',t1.partner_id,'is_bot',false)
+              ) INTO players
+              FROM public.hokm_league_teams t0,public.hokm_league_teams t1
+              WHERE t0.id=fixture_row.team0_id AND t1.id=fixture_row.team1_id;
+              FOR hand_no IN 1..3 LOOP
+                PERFORM public.hokm_league_record_result(
+                  'qa-'||replace(fixture_row.id::text,'-','')||'-'||hand_no,
+                  code,
+                  CASE WHEN hand_no=2 THEN 1 ELSE 0 END,
+                  7,5,players
+                );
+              END LOOP;
+            END LOOP;
+            IF (SELECT status FROM public.hokm_league_seasons WHERE id=s)<>'completed' THEN RAISE EXCEPTION 'SEASON_NOT_COMPLETED_AFTER_ALL_FIXTURES'; END IF;
+            IF (SELECT payout_completed_at FROM public.hokm_league_seasons WHERE id=s) IS NULL THEN RAISE EXCEPTION 'CHAMPION_PAYOUT_NOT_COMPLETED'; END IF;
+            IF (SELECT count(*) FROM public.hokm_league_prize_payouts WHERE season_id=s)<>2 THEN RAISE EXCEPTION 'CHAMPION_SPLIT_PAYOUT_MISSING'; END IF;
+            IF (SELECT sum(amount) FROM public.hokm_league_prize_payouts WHERE season_id=s)<>500 THEN RAISE EXCEPTION 'CHAMPION_PAYOUT_TOTAL_MISMATCH'; END IF;
+            IF (SELECT min(amount) FROM public.hokm_league_prize_payouts WHERE season_id=s)<>250 OR (SELECT max(amount) FROM public.hokm_league_prize_payouts WHERE season_id=s)<>250 THEN RAISE EXCEPTION 'CHAMPION_PRIZE_NOT_SPLIT_EQUALLY'; END IF;
+            IF (SELECT count(*) FROM public.qa_coin_calls WHERE reason='league_prize' AND amount>0)<>2 THEN RAISE EXCEPTION 'PRIZE_LEDGER_CALLS_MISSING'; END IF;
+            r:=public.hokm_league_payout_champion(s);
+            IF coalesce((r->>'duplicate')::boolean,false) IS NOT TRUE THEN RAISE EXCEPTION 'DUPLICATE_CHAMPION_PAYOUT_NOT_IDEMPOTENT'; END IF;
+            IF (SELECT count(*) FROM public.qa_coin_calls WHERE reason='league_prize' AND amount>0)<>2 THEN RAISE EXCEPTION 'DUPLICATE_PAYOUT_CHANGED_WALLET'; END IF;
+          END $$;
+          SQL
+      - name: Verify final scoring expressions and odd-hand constraints
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE d text;
+          BEGIN
+            SELECT pg_get_functiondef('public.hokm_league_record_result(text,text,integer,integer,integer,jsonb)'::regprocedure) INTO d;
+            IF position('then 3 else 1 end' in d)=0 THEN RAISE EXCEPTION 'NORMAL_RESULT_SCORING_NOT_3_1'; END IF;
+            SELECT pg_get_functiondef('public.hokm_league_admin_resolve_fixture(uuid,text,timestamp with time zone,uuid,text,text)'::regprocedure) INTO d;
+            IF position('then 3 else 1 end' in d)=0 THEN RAISE EXCEPTION 'FORFEIT_SCORING_NOT_3_1'; END IF;
+            BEGIN
+              UPDATE public.hokm_league_seasons SET hands_per_match=2;
+              RAISE EXCEPTION 'EVEN_HANDS_WERE_ACCEPTED';
+            EXCEPTION WHEN check_violation THEN NULL;
+            END;
+          END $$;
+          SQL

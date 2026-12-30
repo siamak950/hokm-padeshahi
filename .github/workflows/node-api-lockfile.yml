@@ -1,0 +1,56 @@
+name: Generate and verify Node API lockfile
+
+on:
+  push:
+    branches:
+      - qa/room-message-concurrency-20261230
+    paths:
+      - .github/workflows/node-api-lockfile.yml
+      - node-api/package.json
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hokm-node-api-lockfile-qa
+  cancel-in-progress: false
+
+jobs:
+  lockfile:
+    if: github.ref == 'refs/heads/qa/room-message-concurrency-20261230'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: qa/room-message-concurrency-20261230
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: node-api/package.json
+      - name: Generate lockfile from reviewed manifest
+        working-directory: node-api
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Verify reproducible clean install
+        working-directory: node-api
+        run: |
+          test -s package-lock.json
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --check server.js
+          npm test
+      - name: Commit lockfile to QA branch only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add node-api/package-lock.json
+          if git diff --cached --quiet; then
+            echo "Lockfile already current"
+            exit 0
+          fi
+          git commit -m "Add reproducible Node API dependency lockfile"
+          git push origin HEAD:qa/room-message-concurrency-20261230

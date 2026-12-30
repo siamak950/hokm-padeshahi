@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { createHmac } from "node:crypto";
+import { createHmac, createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import WebSocket from "ws";
 
@@ -30,6 +30,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
   const payoutCalls=[];
   const runtimeData={};
   const roomActionRows=new Map();
+  const qaAuthUsers=new Map(),qaAuthSessions=new Map();
   let runtimeOwner="",runtimeLeaseUntil=Date.now()+500,runtimeRevision=0;
   let holdNextPayout=false,releasePayout;
   const payoutHeld=new Promise(resolve=>{releasePayout=resolve});
@@ -39,10 +40,29 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     req.on("end",()=>{
       const call={url:req.url,body:body?JSON.parse(body):{}};
       if(req.url?.includes("/rpc/"))rpcCalls.push(call);
+      if(req.url?.endsWith("/rpc/hokm_check_auth_rate_limit")){res.writeHead(200,{"content-type":"application/json"});return res.end(JSON.stringify({allowed:true}));}
+      if(req.url?.endsWith("/rpc/hokm_register_user")){const p=call.body;if(qaAuthUsers.has(p.p_username)){res.writeHead(409,{"content-type":"application/json"});return res.end(JSON.stringify({code:"23505"}));}qaAuthUsers.set(p.p_username,{id:p.p_id,username:p.p_username,display_name:p.p_display_name,password_hash:p.p_password_hash,role:"player",level:1,banned:false});res.writeHead(200,{"content-type":"application/json"});return res.end("null");}
+      if(req.url?.startsWith("/rest/v1/hokm_sessions?")&&req.method==="GET"){
+        const tokenHash=new URL(req.url,"http://127.0.0.1").searchParams.get("token_hash")?.replace(/^eq\./,"")||"";
+        const session=qaAuthSessions.get(tokenHash);
+        res.writeHead(200,{"content-type":"application/json"});
+        return res.end(JSON.stringify(session?{user_id:session.userId,expires_at:session.expiresAt}:{user_id:"qa-ws-"+tokenHash.slice(-12),expires_at:Date.now()+3600000}));
+      }
+      if(req.url?.startsWith("/rest/v1/hokm_sessions")&&req.method==="POST"){const p=call.body;qaAuthSessions.set(p.token_hash,{userId:p.user_id,expiresAt:p.expires_at});res.writeHead(201,{"content-type":"application/json"});return res.end(JSON.stringify(p));}
+      if(req.url?.startsWith("/rest/v1/hokm_users?")){
+        const params=new URL(req.url,"http://127.0.0.1").searchParams,username=params.get("username")?.replace(/^eq\./,""),id=params.get("id")?.replace(/^eq\./,"")||"";
+        const user=username?qaAuthUsers.get(username):[...qaAuthUsers.values()].find(x=>x.id===id);
+        res.writeHead(200,{"content-type":"application/json"});
+        return res.end(JSON.stringify(user||{id,username:id,display_name:id,role:"player",level:1,banned:false}));
+      }
+      if(req.url?.startsWith("/rest/v1/hokm_wallets?")){
+        res.writeHead(200,{"content-type":"application/json"});
+        return res.end(JSON.stringify({balance:5000}));
+      }
       if(req.url?.startsWith("/rest/v1/hokm_league_fixtures")&&req.method==="GET"){
         fixtureReads.push(req.url);
         res.writeHead(200,{"content-type":"application/json"});
-        return res.end(JSON.stringify({hands_played:3,hands_required:3,status:"finished",team0_hands_won:1,team1_hands_won:2}));
+        return res.end(JSON.stringify(req.url.includes("status=eq.postponed")?[]:{hands_played:3,hands_required:3,status:"finished",team0_hands_won:1,team1_hands_won:2}));
       }
       if(req.url?.startsWith("/rest/v1/hokm_room_actions")&&req.method==="GET"){
         res.writeHead(200,{"content-type":"application/json"});
@@ -129,7 +149,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
   const port = 20000 + Math.floor(Math.random() * 20000);
   const startApi=()=>spawn(process.execPath,["server.js"],{
     cwd:new URL(".",import.meta.url),
-    env:{...process.env,PORT:String(port),SUPABASE_URL:`http://127.0.0.1:${db.address().port}`,SUPABASE_SECRET_KEY:"test-only-not-a-real-secret",HOKM_INTERNAL_KEY:"a".repeat(64),HOKM_NODE_API_URL:"http://127.0.0.1:"+port,ALLOWED_ORIGINS:"https://game.example"},
+    env:{...process.env,PORT:String(port),SUPABASE_URL:`http://127.0.0.1:${db.address().port}`,SUPABASE_SECRET_KEY:"test-only-not-a-real-secret",HOKM_INTERNAL_KEY:"a".repeat(64),HOKM_NODE_API_URL:"http://127.0.0.1:"+port,ALLOWED_ORIGINS:"https://game.example",TRUSTED_PROXY_IPS:"127.0.0.1"},
     stdio:["ignore","pipe","pipe"]
   });
   let child=startApi();
@@ -151,6 +171,26 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(body.runtime,/^v\d+\./);
     assert.equal(body.realtime,true);
     assert.ok(rpcCalls.filter(x=>x.url?.endsWith("/rpc/hokm_runtime_claim")).length>=2,"startup must wait and retry while the previous runtime lease is still active");
+    const authCount=1000,authUsers=Array.from({length:authCount},(_,i)=>({username:"qa_player_"+String(i).padStart(4,"0"),password:"QA-Only-Password-"+String(i).padStart(4,"0")+"-Safe"}));
+    const authResults=[];
+    for(let base=0;base<authCount;base+=25){
+      const batch=await Promise.all(authUsers.slice(base,base+25).map(async(user,offset)=>{
+        const i=base+offset,headers={"content-type":"application/json","x-real-ip":"198.51.100."+String(1+(i%50))};
+        const registered=await fetch(`http://127.0.0.1:${port}/api/register`,{method:"POST",headers,body:JSON.stringify({username:user.username,password:user.password,displayName:"QA Player "+i})});
+        const registeredBody=await registered.text();
+        assert.equal(registered.status,201,"synthetic registration must succeed for player "+i+"; HTTP "+registered.status+"; response "+registeredBody+"; server stderr: "+childError.slice(-5000));
+        const login=await fetch(`http://127.0.0.1:${port}/api/login`,{method:"POST",headers,body:JSON.stringify({username:user.username,password:user.password})});
+        assert.equal(login.status,200,"synthetic login must succeed for player "+i);
+        const session=await login.json();assert.ok(session.token&&session.expiresAt>Date.now());
+        const me=await fetch(`http://127.0.0.1:${port}/api/me`,{headers:{authorization:"Bearer "+session.token}});
+        assert.equal(me.status,200,"authenticated profile must resolve for player "+i);
+        const profile=await me.json();assert.equal(profile.username,user.username);assert.equal(profile.balance,5000);
+        return {username:user.username,token:session.token};
+      }));
+      authResults.push(...batch);
+    }
+    assert.equal(authResults.length,authCount);assert.equal(qaAuthUsers.size,authCount);assert.equal(qaAuthSessions.size,authCount);
+    assert.equal(new Set(authResults.map(x=>x.token)).size,authCount,"all synthetic sessions must have unique tokens");
     const page=await fetch(`http://127.0.0.1:${port}/`);
     const html=await page.text();
     const serverSource=await (await import("node:fs/promises")).readFile(new URL("./server.js",import.meta.url),"utf8");
@@ -163,6 +203,13 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(html,/hkLeaderboardPanel/);
     assert.match(html,/id="hkLeagueButton"/,"the league entry point must be present in the Node-hosted page");
     assert.match(html,/id="hkLeaguePanel"/,"the dedicated league panel must be injected");
+    assert.match(html,/new URLSearchParams\(location\.search\)\.get\('code'\)/,"league room redirect code must be read by the game page");
+    assert.match(html,/m=\{\.\.\.m,code,create,name/,"the WebSocket join message must carry the league room code");
+    assert.match(html,/api\/ws-ticket/,"league room page must use the authenticated one-time WebSocket ticket flow");
+    assert.doesNotMatch(html,/hokm-padeshahi-api\.afshino950\.workers\.dev\/ws\?token=/,"the league room page must not connect to the retired worker WebSocket endpoint");
+    const leagueUi=await (await import("node:fs/promises")).readFile(new URL("../backend/league-ui.html",import.meta.url),"utf8");
+    assert.match(leagueUi,/\/api\/league\/fixture\/start/,"fixture start action must request a server-allocated league room");
+    assert.ok(leagueUi.includes("location.href='/?code='+encodeURIComponent(d.roomCode)"),"the returned room code must be passed into the game page");
     assert.match(serverSource,/if\(!f\.team0_id\|\|!f\.team1_id\|\|f\.team0_id===f\.team1_id\)/,"league room access must reject malformed fixture team IDs");
     assert.match(serverSource,/Array\.isArray\(teams\)\|\|teams\.length!==2/,"league room access must require both fixture teams to exist");
     assert.match(serverSource,/new Set\(playerIds\)\.size!==4/,"league room access must reject duplicate or incomplete four-player rosters");
@@ -387,7 +434,45 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       ws.once("unexpected-response",(_req,response)=>{clearTimeout(timer);resolve(response.statusCode);ws.terminate()});
       ws.once("error",error=>{clearTimeout(timer);reject(error)});
     });
+
     assert.equal(deniedWs,403);
+    const liveSockets=[];
+    try {
+      const liveCount=1000,perIpLimit=20;
+      const qaTokens=Array.from({length:liveCount},(_,i)=>
+        createHash("sha256").update("qa-live-ws-player-"+i).digest("hex"));
+      const liveTickets=await Promise.all(qaTokens.map(async token=>{
+        const ticketResponse=await fetch(`http://127.0.0.1:${port}/api/ws-ticket`,{
+          method:"POST",headers:{Authorization:"Bearer "+token,Origin:"https://game.example"}
+        });
+        assert.equal(ticketResponse.status,201,"each synthetic player must receive an authenticated one-time ticket");
+        return (await ticketResponse.json()).ticket;
+      }));
+      for(let offset=0;offset<liveCount;offset+=100){
+        await Promise.all(liveTickets.slice(offset,offset+100).map((ticket,batchIndex)=>new Promise((resolve,reject)=>{
+          const index=offset+batchIndex,sourceIp="127.0.0."+String(1+Math.floor(index/perIpLimit));
+          const ws=new WebSocket(`ws://127.0.0.1:${port}/ws?ticket=${encodeURIComponent(ticket)}`,{
+            localAddress:sourceIp,headers:{Origin:"https://game.example"}
+          });
+          const timer=setTimeout(()=>{ws.terminate();reject(new Error("authenticated WebSocket connect timed out for player "+index))},15000);
+          ws.once("open",()=>{
+            clearTimeout(timer);liveSockets.push(ws);
+            ws.send(JSON.stringify({t:"hello",name:"QA live "+index}));
+            resolve();
+          });
+          ws.once("unexpected-response",(_req,response)=>{
+            clearTimeout(timer);ws.terminate();reject(new Error("player "+index+" WebSocket rejected: "+response.statusCode));
+          });
+          ws.once("error",error=>{clearTimeout(timer);reject(error)});
+        })));
+      }
+      assert.equal(liveSockets.length,liveCount,"one thousand authenticated WebSocket clients must connect in parallel batches");
+      await new Promise(resolve=>setTimeout(resolve,500));
+      assert.ok(liveSockets.every(ws=>ws.readyState===WebSocket.OPEN),"all one thousand authenticated sockets must remain open after hello");
+    } finally {
+      for(const ws of liveSockets)if(ws.readyState===WebSocket.OPEN)ws.close();
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
     const secret="a".repeat(64);
     for(const [route,payload] of [
       ["/internal/reserve-fees",{events:[{eventId:"fee-test",userId:"user-test",amount:-50}],ts:Date.now()}],

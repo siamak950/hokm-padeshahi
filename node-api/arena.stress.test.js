@@ -102,9 +102,17 @@ test("20 synthetic players exercise five concurrent Hokm rooms with varied behav
   };
 
   const styles = ["cautious", "aggressive", "random", "trump-focused", "delayed"];
+  const roomRules = [
+    { fee: 50, win: 7, turn: 10, chat: true, hot: true, canEnd: true, canFold: true, sars: false, hakemKot: true, title: "اتاق ربات یک" },
+    { fee: 100, win: 7, turn: 15, chat: false, hot: false, canEnd: true, canFold: false, sars: true, hakemKot: false, title: "اتاق ربات دو" },
+    { fee: 200, win: 7, turn: 25, chat: true, hot: false, canEnd: false, canFold: true, sars: false, hakemKot: true, title: "اتاق ربات سه" },
+    { fee: 500, win: 7, turn: 40, chat: true, hot: true, canEnd: false, canFold: false, sars: true, hakemKot: false, title: "اتاق ربات چهار" },
+    { fee: 1000, win: 7, turn: 10, chat: false, hot: true, canEnd: true, canFold: true, sars: true, hakemKot: true, title: "اتاق ربات پنج" }
+  ];
   const players = Array.from({ length: 20 }, (_, index) =>
     qaClient("qa-load-" + String(index + 1).padStart(2, "0"),
-      "QA " + String(index + 1).padStart(2, "0"), styles[index % styles.length]));
+      index < 5 ? "ربات سازنده " + (index + 1) : "QA " + String(index + 1).padStart(2, "0"),
+      styles[index % styles.length]));
   const rooms = [];
   const acted = new Set();
   const counters = { legalPlays: 0, invalidRejected: 0, reconnects: 0, chats: 0 };
@@ -113,17 +121,22 @@ test("20 synthetic players exercise five concurrent Hokm rooms with varied behav
 
   try {
     for (let roomIndex = 0; roomIndex < 5; roomIndex++) {
-      const group = players.slice(roomIndex * 4, roomIndex * 4 + 4);
-      const owner = group[0];
+      const owner = players[roomIndex];
+      const group = [owner, ...players.slice(5 + roomIndex * 3, 5 + roomIndex * 3 + 3)];
       await engine.handle(owner, { t: "hello" });
       await engine.handle(owner, {
         t: "join", create: true,
-        options: { fee: 50, win: 7, turn: 15, chat: true, private: false }
+        options: { ...roomRules[roomIndex], private: false }
       });
       await wait(5);
       const lobby = owner.messages.findLast(message => message.t === "lobby");
       assert.ok(lobby?.code, "each room owner must receive a room code");
-      rooms.push({ code: lobby.code, players: group, completed: false });
+      assert.deepEqual(
+        Object.fromEntries(["fee","win","turn","chat","hot","canEnd","canFold","sars","hakemKot"].map(key => [key, lobby.rules[key]])),
+        Object.fromEntries(["fee","win","turn","chat","hot","canEnd","canFold","sars","hakemKot"].map(key => [key, roomRules[roomIndex][key]])),
+        "each room creator bot must apply its own room rules"
+      );
+      rooms.push({ code: lobby.code, players: group, rules: roomRules[roomIndex], completed: false });
       for (const client of group.slice(1)) {
         await engine.handle(client, { t: "hello" });
         await engine.handle(client, { t: "join", code: lobby.code });
@@ -139,7 +152,12 @@ test("20 synthetic players exercise five concurrent Hokm rooms with varied behav
     // Exercise room chat without using any production account or message service.
     await engine.handle(players[0], { t: "chat", text: "QA room chat check" });
     await wait(5);
-    assert.ok(players[1].messages.some(message => message.t === "chat" && message.text === "QA room chat check"));
+    assert.ok(players[5].messages.some(message => message.t === "chat" && message.text === "QA room chat check"),
+      "chat-enabled room must deliver chat to its joined players");
+    await engine.handle(players[1], { t: "chat", text: "QA disabled chat check" });
+    await wait(5);
+    assert.ok(!players[8].messages.some(message => message.t === "chat" && message.text === "QA disabled chat check"),
+      "chat-disabled room must not broadcast chat");
     counters.chats++;
 
     // All four players in each room become ready; the real game engine deals the cards.
@@ -222,12 +240,12 @@ test("20 synthetic players exercise five concurrent Hokm rooms with varied behav
     }
 
     assert.equal(rooms.filter(room => room.completed).length, 5,
-      "all five rooms must complete one hand before deadline; diagnostics: " + JSON.stringify(rooms.map(room => ({ code: room.code, completed: room.completed, players: room.players.map(p => ({ id: p.user.id, types: p.messages.slice(-12).map(m => m.t), state: latestState(clientById.get(p.user.id)) && (({ phase, turn, hakem, trick, tricks, hand_no }) => ({ phase, turn, hakem, trick, tricks, hand_no }))(latestState(clientById.get(p.user.id))) })) }))));
+      "all five bot-created rooms must complete one hand before deadline; diagnostics: " + JSON.stringify(rooms.map(room => ({ code: room.code, completed: room.completed, players: room.players.map(p => ({ id: p.user.id, types: p.messages.slice(-12).map(m => m.t), state: latestState(clientById.get(p.user.id)) && (({ phase, turn, hakem, trick, tricks, hand_no }) => ({ phase, turn, hakem, trick, tricks, hand_no }))(latestState(clientById.get(p.user.id))) })) }))));
     assert.equal(counters.invalidRejected, 1, "invalid card must be rejected");
     assert.equal(counters.reconnects, 1, "reconnect scenario must execute");
     assert.ok(counters.legalPlays >= 120, "the 20 players must perform at least 120 legal plays across five hands");
     assert.ok(counters.chats >= 1, "room chat must be exercised");
-    assert.equal(apiCalls.fees, 5, "each room must reserve entry fees exactly once");
+    assert.equal(apiCalls.fees, 5, "each bot-created room must reserve its own configured entry fee exactly once");
     assert.equal(apiCalls.payouts, 5, "each completed hand must invoke payout exactly once");
     assert.equal(apiCalls.roomChest >= 5, true, "room chest sync must be exercised in each room");
   } finally {
@@ -238,5 +256,75 @@ test("20 synthetic players exercise five concurrent Hokm rooms with varied behav
     await engine.flush();
     await wait(1200);
     globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("four synthetic league players enter one private fixture room and start without game-entry fees", { timeout: 15000 }, async () => {
+  const originalFetch=globalThis.fetch;
+  const joined=new Map(),calls={fixtureStarted:[],reserveFees:0,payouts:0,snapshots:[]};
+  const storage={
+    async ensureRoom(){return {ok:true}},
+    async roomJoin(code,userId,role,preferredSeat){
+      if(role!=="player")return {ok:true};
+      if(!joined.has(code))joined.set(code,new Map());
+      const seats=joined.get(code);
+      if(seats.has(userId))return {seat:seats.get(userId)};
+      const seat=Number.isInteger(preferredSeat)?preferredSeat:[0,1,2,3].find(x=>![...seats.values()].includes(x));
+      if(!Number.isInteger(seat)||seats.has(userId)||[...seats.values()].includes(seat))throw Error("seat_conflict");
+      seats.set(userId,seat);return {seat};
+    },
+    async markLeagueFixtureStarted(code){calls.fixtureStarted.push(code);return {ok:true}},
+    async put(key,value){if(key==="hub_snapshot")calls.snapshots.push(structuredClone(value))},async roomLeave(){}
+  };
+  const engine=makeEngine({HOKM_INTERNAL_KEY:"synthetic-league-key".padEnd(64,"x"),HOKM_NODE_API_URL:"http://qa.invalid"},storage,{accounts:{},saved:{},tables:[]});
+  globalThis.fetch=async(url,init={})=>{
+    const path=String(url),payload=init.body?JSON.parse(init.body):{};
+    if(path.includes("/internal/reserve-fees")){calls.reserveFees++;return new Response(JSON.stringify({ok:true,balances:{}}),{status:200})}
+    if(path.includes("/internal/payout")){calls.payouts++;return new Response(JSON.stringify({ok:true,balances:{}}),{status:200})}
+    if(path.includes("/internal/match-record"))return new Response(JSON.stringify({ok:true,leagueResult:{ok:true,handsPlayed:1}}),{status:200});
+    throw Error("Unexpected request in isolated league-room test: "+path+" "+JSON.stringify(payload));
+  };
+  const players=Array.from({length:4},(_,i)=>qaClient("qa-league-"+(i+1),"لیگ آزمایشی "+(i+1),"cautious"));
+  const code="LQ"+Date.now().toString(36).toUpperCase().slice(-6);
+  try{
+    await engine.createLeagueRoom(code,players[0].user.id,"تست اتاق لیگ",players.map(p=>p.user.id),"fixture-qa-001");
+    for(const player of players)await engine.handle(player,{t:"hello"});
+    for(const player of players)await engine.handle(player,{t:"join",code});
+    await wait(10);
+    for(const player of players){
+      const lobby=player.messages.findLast(m=>m.t==="lobby");
+      assert.ok(lobby,"each fixture participant must receive the private league lobby");
+      assert.equal(lobby.code,code);
+      assert.equal(lobby.users.filter(x=>!x.spectator).length,4);
+    }
+    await engine.handle(players[0],{t:"chat",text:"پیام آزمایشی لیگ"});
+    await wait(5);
+    assert.ok(players.every(p=>p.messages.some(m=>m.t==="chat"&&m.text==="پیام آزمایشی لیگ")),"fixture chat must reach all four assigned players");
+    for(const player of players)await engine.handle(player,{t:"ready"});
+    await wait(50);
+    const states=players.map(p=>p.messages.findLast(m=>m.t==="state"));
+    assert.ok(states.every(s=>s&&["trump","play","vasat"].includes(s.phase)),"all four players must receive the started game state");
+    assert.equal(new Set(states.map(s=>s.code)).size,1,"all players must be in the same fixture room");
+    assert.equal(calls.fixtureStarted.length,1,"the fixture must transition to playing exactly once after four ready seats");
+    assert.equal(new Set(states.map(s=>s.seat)).size,4,"all four authenticated fixture players must occupy distinct seats");
+    assert.ok(players.every(player=>player.messages.findLast(m=>m.t==="lobby")?.users?.filter(x=>!x.spectator).length===4),"each lobby must retain exactly four human participants");
+    const persisted=calls.snapshots.flatMap(snapshot=>snapshot.tables||[]).find(table=>table.code===code);
+    assert.ok(persisted?.league&&persisted?.rules?.league,"the fixture room must be persisted as a league room");
+    assert.equal(persisted.fee,0,"the persisted league room must have a zero entry fee");
+    assert.equal(persisted.rules.fee,0,"the persisted league rules must not carry an ordinary room fee");
+    assert.equal(calls.reserveFees,0,"league matches must not reserve ordinary room entry fees");
+    assert.equal(calls.payouts,0,"the room-start smoke test must not execute a real or simulated prize payout");
+    engine.close(players[2]);
+    const replacement=qaClient(players[2].user.id,players[2].name,"cautious");
+    await engine.handle(replacement,{t:"hello"});
+    await wait(10);
+    const resumed=replacement.messages.findLast(m=>m.t==="state");
+    assert.equal(resumed?.code,code,"a disconnected league player must reconnect to the same fixture");
+    assert.equal(resumed?.seat,states[2].seat,"reconnect must preserve the exact fixture seat");
+    await engine.closeLeagueRoom(code);
+  }finally{
+    globalThis.fetch=originalFetch;
+    await engine.closeLeagueRoom(code).catch(()=>{});
   }
 });
