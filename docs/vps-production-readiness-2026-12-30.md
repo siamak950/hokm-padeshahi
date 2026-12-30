@@ -57,3 +57,19 @@ No existing game process, port 3000 service, hosted database, or Storage bucket 
 7. Only after staging is accepted, prepare a maintenance-window cutover with an explicit rollback to the untouched old service/database.
 
 The host currently has 1.9 GiB RAM and 20 GiB disk. The CI simulations do not establish that this machine can safely serve thousands of concurrent players; capacity must be measured and the host may need upgrading before a public high-concurrency launch.
+
+## Later staging verification (2026-12-30, 09:52 UTC)
+
+A subsequent self-hosted staging readiness run supersedes the earlier host inventory above where it conflicts:
+
+- PostgreSQL **17.12 is installed and online** on the VPS at localhost port 5432.
+- The isolated staging Node API service is active on port 3101 and its /health endpoint returned HTTP 200.
+- The existing production service on port 3000 remained active and its /health endpoint returned HTTP 200. No production restart or cutover was performed.
+- The staging API acceptance test passed registration, login, profile, wallet/profile balance equality, rooms, leaderboard, WebSocket ticket and connection, logout, and revoked-session rejection.
+- The staging wallet acceptance test passed credit/debit, overdraft rejection, game-event debit, duplicate-event idempotency, payload mismatch rejection, and single-ledger-row verification.
+- A staging-only pg_dump backup was restored into the disposable hokm_restore_test database. Table row counts and public table/function/RLS-policy counts matched; the check reported HOKM_BACKUP_RESTORE_OK.
+- A staging-only load test passed with 1,000 synthetic accounts, sessions, tickets, and simultaneously open authenticated WebSocket connections for 5 seconds. Reported RSS was 153,387,008 bytes for the test process. This is a short smoke/load test, not sustained-capacity proof.
+- The runner still cannot read PostgreSQL catalogs as the postgres OS user and does not have the staging app database password; direct catalog verification through the runner remains restricted. The app acceptance and privileged staging checks above are the evidence available.
+- The live hosted data has **not** been imported into the VPS. Production cutover remains blocked pending full source-to-staging reconciliation, league and durable reconnect/recovery acceptance, longer ramped load/telemetry, production secret/network review, and a rollback-backed maintenance-window plan.
+
+Evidence: self-hosted readiness workflow run https://github.com/siamak950/hokm-padeshahi/actions/runs/52724902961 (job completed successfully). The earlier host inventory should be read as the pre-staging baseline, not the current staging state.
