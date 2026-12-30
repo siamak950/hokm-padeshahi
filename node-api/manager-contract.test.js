@@ -149,3 +149,21 @@ test("theme release migration restricts direct access and serializes publishing"
   "grant execute on function public.hokm_publish_theme_release"
  ])assert.ok(migration.toLowerCase().includes(token.toLowerCase()),"theme release migration missing safeguard: "+token);
 });
+
+
+test("published player themes are authenticated, admin-published, and restored after reload",async()=>{
+ const source=await readFile(new URL("./server.js",import.meta.url),"utf8");
+ const admin=source.slice(source.indexOf('if(path.startsWith("/api/admin/"))'),source.indexOf('if(path==="/api/league"'));
+ const player=source.slice(source.indexOf('if(path==="/api/updates/latest"'),source.indexOf('if(path==="/api/ws-ticket"'));
+ assert.ok(admin.includes('if(!u||u.role!=="admin")return out(403'),"theme management must be admin-only");
+ assert.ok(admin.includes('db.from("hokm_theme_releases").insert'),"manager must create a draft release");
+ assert.ok(admin.includes('db.rpc("hokm_publish_theme_release"'),"publishing must use the admin-checked database RPC");
+ assert.ok(player.includes('if(!u)return out(401'),"players must be authenticated to fetch or install updates");
+ assert.ok(player.includes('db.from("hokm_theme_releases").select("id,version,title,notes,css,ui,published_at")'),"players receive the published theme payload");
+ assert.ok(player.includes('db.from("hokm_theme_installs").upsert'),"successful installs must be recorded");
+ const ui=source.slice(source.indexOf("const updateUi="),source.indexOf('html=html.replace("</body>"'));
+ assert.ok(ui.includes("applySavedTheme()"),"saved theme CSS must be restored on app startup");
+ assert.ok(ui.includes("localStorage.getItem('hkPublishedTheme')"),"downloaded theme must be persisted locally");
+ assert.ok(ui.includes("id='hk-published-theme'"),"downloaded CSS must be applied through a dedicated style element");
+ assert.ok(ui.includes("r.css||''"),"download prompt must download the published CSS payload");
+});
