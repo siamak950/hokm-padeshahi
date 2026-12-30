@@ -30,6 +30,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
   const payoutCalls=[];
   const runtimeData={};
   const roomActionRows=new Map();
+  const qaAuthUsers=new Map(),qaAuthSessions=new Map();
   let runtimeOwner="",runtimeLeaseUntil=Date.now()+500,runtimeRevision=0;
   let holdNextPayout=false,releasePayout;
   const payoutHeld=new Promise(resolve=>{releasePayout=resolve});
@@ -39,15 +40,20 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     req.on("end",()=>{
       const call={url:req.url,body:body?JSON.parse(body):{}};
       if(req.url?.includes("/rpc/"))rpcCalls.push(call);
-      if(req.url?.startsWith("/rest/v1/hokm_sessions?")){
+      if(req.url?.endsWith("/rpc/hokm_check_auth_rate_limit")){res.writeHead(200,{"content-type":"application/json"});return res.end(JSON.stringify({allowed:true}));}
+      if(req.url?.endsWith("/rpc/hokm_register_user")){const p=call.body;if(qaAuthUsers.has(p.p_username)){res.writeHead(409,{"content-type":"application/json"});return res.end(JSON.stringify({code:"23505"}));}qaAuthUsers.set(p.p_username,{id:p.p_id,username:p.p_username,display_name:p.p_display_name,password_hash:p.p_password_hash,role:"player",level:1,banned:false});res.writeHead(200,{"content-type":"application/json"});return res.end("null");}
+      if(req.url?.startsWith("/rest/v1/hokm_sessions?")&&req.method==="GET"){
         const tokenHash=new URL(req.url,"http://127.0.0.1").searchParams.get("token_hash")?.replace(/^eq\./,"")||"";
+        const session=qaAuthSessions.get(tokenHash);
         res.writeHead(200,{"content-type":"application/json"});
-        return res.end(JSON.stringify({user_id:"qa-ws-"+tokenHash.slice(-12),expires_at:Date.now()+3600000}));
+        return res.end(JSON.stringify(session?{user_id:session.userId,expires_at:session.expiresAt}:{user_id:"qa-ws-"+tokenHash.slice(-12),expires_at:Date.now()+3600000}));
       }
+      if(req.url?.startsWith("/rest/v1/hokm_sessions")&&req.method==="POST"){const p=call.body;qaAuthSessions.set(p.token_hash,{userId:p.user_id,expiresAt:p.expires_at});res.writeHead(201,{"content-type":"application/json"});return res.end(JSON.stringify(p));}
       if(req.url?.startsWith("/rest/v1/hokm_users?")){
-        const id=new URL(req.url,"http://127.0.0.1").searchParams.get("id")?.replace(/^eq\./,"")||"";
+        const params=new URL(req.url,"http://127.0.0.1").searchParams,username=params.get("username")?.replace(/^eq\./,""),id=params.get("id")?.replace(/^eq\./,"")||"";
+        const user=username?qaAuthUsers.get(username):null;
         res.writeHead(200,{"content-type":"application/json"});
-        return res.end(JSON.stringify({id,username:id,display_name:id,role:"player",level:1,banned:false}));
+        return res.end(JSON.stringify(user||{id,username:id,display_name:id,role:"player",level:1,banned:false}));
       }
       if(req.url?.startsWith("/rest/v1/hokm_wallets?")){
         res.writeHead(200,{"content-type":"application/json"});
@@ -143,7 +149,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
   const port = 20000 + Math.floor(Math.random() * 20000);
   const startApi=()=>spawn(process.execPath,["server.js"],{
     cwd:new URL(".",import.meta.url),
-    env:{...process.env,PORT:String(port),SUPABASE_URL:`http://127.0.0.1:${db.address().port}`,SUPABASE_SECRET_KEY:"test-only-not-a-real-secret",HOKM_INTERNAL_KEY:"a".repeat(64),HOKM_NODE_API_URL:"http://127.0.0.1:"+port,ALLOWED_ORIGINS:"https://game.example"},
+    env:{...process.env,PORT:String(port),SUPABASE_URL:`http://127.0.0.1:${db.address().port}`,SUPABASE_SECRET_KEY:"test-only-not-a-real-secret",HOKM_INTERNAL_KEY:"a".repeat(64),HOKM_NODE_API_URL:"http://127.0.0.1:"+port,ALLOWED_ORIGINS:"https://game.example",TRUSTED_PROXY_IPS:"127.0.0.1"},
     stdio:["ignore","pipe","pipe"]
   });
   let child=startApi();
@@ -165,6 +171,21 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
     assert.match(body.runtime,/^v\d+\./);
     assert.equal(body.realtime,true);
     assert.ok(rpcCalls.filter(x=>x.url?.endsWith("/rpc/hokm_runtime_claim")).length>=2,"startup must wait and retry while the previous runtime lease is still active");
+    const authCount=1000,authUsers=Array.from({length:authCount},(_,i)=>({username:"qa_player_"+String(i).padStart(4,"0"),password:"QA-Only-Password-"+String(i).padStart(4,"0")+"-Safe"}));
+    const authResults=await Promise.all(authUsers.map(async(user,i)=>{
+      const headers={"content-type":"application/json","x-real-ip":"198.51.100."+String(1+(i%50))};
+      const registered=await fetch(`http://127.0.0.1:${port}/api/register`,{method:"POST",headers,body:JSON.stringify({username:user.username,password:user.password,displayName:"QA Player "+i})});
+      assert.equal(registered.status,201,"synthetic registration must succeed for player "+i);
+      const login=await fetch(`http://127.0.0.1:${port}/api/login`,{method:"POST",headers,body:JSON.stringify({username:user.username,password:user.password})});
+      assert.equal(login.status,200,"synthetic login must succeed for player "+i);
+      const session=await login.json();assert.ok(session.token&&session.expiresAt>Date.now());
+      const me=await fetch(`http://127.0.0.1:${port}/api/me`,{headers:{authorization:"Bearer "+session.token}});
+      assert.equal(me.status,200,"authenticated profile must resolve for player "+i);
+      const profile=await me.json();assert.equal(profile.username,user.username);assert.equal(profile.balance,5000);
+      return {username:user.username,token:session.token};
+    }));
+    assert.equal(authResults.length,authCount);assert.equal(qaAuthUsers.size,authCount);assert.equal(qaAuthSessions.size,authCount);
+    assert.equal(new Set(authResults.map(x=>x.token)).size,authCount,"all synthetic sessions must have unique tokens");
     const page=await fetch(`http://127.0.0.1:${port}/`);
     const html=await page.text();
     const serverSource=await (await import("node:fs/promises")).readFile(new URL("./server.js",import.meta.url),"utf8");
