@@ -257,7 +257,7 @@ test("theme publishing supports independent player and VPS targets",async()=>{
  assert.ok(source.includes('target=["players","vps","both"].includes(input.target)?input.target:"both"'),"server must validate the release target");
  assert.ok(source.includes('insert({version,title,notes,css,ui,target,created_by:u.id,status:"draft"})'),"release target must be persisted");
  assert.ok(admin.includes('select("id,version,title,notes,target,status,created_at,published_at")'),"manager release list must include target");
- assert.ok(admin.includes('in("target",["players","both"])'),"player update endpoints must only expose player-targeted releases");
+ assert.ok(source.includes('in("target",["players","both"])'),"player update endpoints must only expose player-targeted releases");
  assert.ok(admin.includes('in("target",["vps","both"])'),"VPS release metadata must only expose VPS-targeted releases");
  assert.ok(ui.includes("hkThemeTarget"),"manager must be able to select player, VPS or combined release");
  assert.ok(ui.includes("target:target.value"),"manager selection must be sent to the server");
