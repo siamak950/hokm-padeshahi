@@ -156,8 +156,10 @@ if(path==="/api/admin/coin-requests"&&req.method==="GET"){
  return out(200,{requests:(data||[]).map(x=>({...x,hasReceipt:x.request_type==="purchase",user:names.get(x.user_id)||null}))});
 }
 if(path.startsWith("/api/admin/coin-requests/")&&req.method==="GET"){
- const id=path.slice("/api/admin/coin-requests/".length).replace(/\\/receipt$/,"");
- if(!/^[0-9a-f-]{36}$/i.test(id)||!path.endsWith("/receipt"))return out(404,{error:"رسید پیدا نشد"});
+ const suffix="/receipt";
+ if(!path.endsWith(suffix))return out(404,{error:"رسید پیدا نشد"});
+ const id=path.slice("/api/admin/coin-requests/".length,-suffix.length);
+ if(!/^[0-9a-f-]{36}$/i.test(id))return out(404,{error:"رسید پیدا نشد"});
  const {data,error}=await db.from("hokm_coin_requests").select("id,request_type,receipt_data").eq("id",id).maybeSingle();
  if(error)return out(500,{error:"دریافت رسید ناموفق بود"});
  if(!data||data.request_type!=="purchase"||typeof data.receipt_data!=="string"||!data.receipt_data.startsWith("data:image/"))return out(404,{error:"رسید تصویر پیدا نشد"});
