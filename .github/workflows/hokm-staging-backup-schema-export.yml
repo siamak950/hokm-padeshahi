@@ -58,7 +58,7 @@ jobs:
               if not user or not password:
                   raise SystemExit("BLOCKED: database credentials are incomplete")
               port = str(u.port or 5432)
-              services.append("\\n".join((
+              services.append("\n".join((
                   "[" + name + "]",
                   "host=" + host,
                   "port=" + port,
@@ -72,7 +72,7 @@ jobs:
               print(name + " URL validated; credentials hidden")
           add("hokm_source", os.environ["HOKM_SOURCE_DATABASE_URL"])
           add("hokm_staging", os.environ["HOKM_STAGING_DATABASE_URL"])
-          (work / "pg_service.conf").write_text("\\n".join(services))
+          (work / "pg_service.conf").write_text("\n".join(services))
           (work / "pgpass").write_text("\n".join(pgpass) + "\n")
           os.chmod(work / "pg_service.conf", 0o600)
           os.chmod(work / "pgpass", 0o600)
