@@ -114,3 +114,38 @@ test("coin request migration locks decisions, checks admin role, and delegates w
  assert.match(migration,/p_kind:=case when r\.request_type='free' then 'admin_credit' else 'purchase_credit' end/);
  assert.match(migration,/if r\.status<>'pending' then[\s\S]*?duplicate',true/);
 });
+
+
+test("versioned theme releases are admin-only, authenticated, and recorded per player",async()=>{
+ const source=await readFile(new URL("./server.js",import.meta.url),"utf8");
+ const player=source.slice(source.indexOf('if(path==="/api/updates/latest"'),source.indexOf('if(path==="/api/ws-ticket"'));
+ const admin=source.slice(source.indexOf('if(path.startsWith("/api/admin/"))'),source.indexOf('if(path==="/api/league"'));
+ assert.ok(player.includes('if(!u)return out(401'),"theme update checks require an authenticated player");
+ assert.ok(player.includes('hokm_theme_releases'),"players must receive the published release");
+ assert.ok(player.includes('hokm_theme_installs'),"player installations must be recorded");
+ assert.ok(player.includes('eq("status","published")'),"players must never receive drafts or paused releases");
+ assert.ok(admin.includes('if(path.startsWith("/api/admin/")){if(!u||u.role!=="admin")'),"theme publishing routes must be manager-only");
+ assert.ok(admin.includes('hokm_publish_theme_release'),"publishing must use the admin-checked atomic RPC");
+ assert.ok(admin.includes('css.length>40000'),"theme package size must be bounded");
+ assert.ok(admin.includes('url\\\\s*\\\\('),"external CSS URLs must be rejected");
+ assert.ok(source.includes('hkThemeReleasePanel'),"manager page must expose the theme release controls");
+ assert.ok(source.includes('دانلود و اعمال تغییرات'),"players must be prompted to download the update");
+ assert.ok(source.includes("hkPublishedTheme"),"downloaded theme CSS must persist across reloads");
+});
+
+test("theme release migration restricts direct access and serializes publishing",async()=>{
+ const migration=await readFile(new URL("../supabase/migrations/20261230180000_add_versioned_theme_releases.sql",import.meta.url),"utf8");
+ for(const token of [
+  "create table if not exists public.hokm_theme_releases",
+  "version bigint not null unique",
+  "status in ('draft','published','paused','archived')",
+  "create table if not exists public.hokm_theme_installs",
+  "enable row level security",
+  "revoke all on public.hokm_theme_releases from public,anon,authenticated",
+  "revoke all on public.hokm_theme_installs from public,anon,authenticated",
+  "security definer set search_path=''",
+  "if v_role is distinct from 'admin' then raise exception 'admin_required'",
+  "for update",
+  "grant execute on function public.hokm_publish_theme_release"
+ ])assert.ok(migration.toLowerCase().includes(token.toLowerCase()),"theme release migration missing safeguard: "+token);
+});
