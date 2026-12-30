@@ -137,7 +137,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo -n /usr/local/sbin/hokm-staging-wallet-check | tee /tmp/hokm-wallet-acceptance.txt
+          sudo -n /usr/local/sbin/hokm-staging-wallet-check 2>&1 | tee /tmp/hokm-wallet-acceptance.txt
           grep -F 'WALLET_ACCEPTANCE_OK' /tmp/hokm-wallet-acceptance.txt
 
       # Explicitly exercise 1,000 synthetic sessions against VPS staging only.
