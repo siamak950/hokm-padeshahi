@@ -7,3 +7,5 @@ Retry after correcting source-schema dump ownership.
 Retry bootstrap with isolated temporary hokm_owner login; credentials are random, local-only and disabled before promotion.
 
 Retry after moving production schema objects under a dedicated NOLOGIN owner role.
+
+Retry after validating the PostgreSQL 17 SET ROLE membership semantics.
