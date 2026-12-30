@@ -269,3 +269,17 @@ Added:
 A disposable PostgreSQL 17 CI job now attempts the full sequence: role bootstrap, table baseline, functions, recovered RPCs, local NOTIFY replacement, triggers, ownership transfer, function grants, table grants/RLS policies, and invariant checks. The first attempt exposed the missing function terminators in the source export and failed before completion; the normalized copy is now used by the retry. SQL parser checks have passed for the normalized baseline and privilege/ownership fragments. The full PostgreSQL 17 install result is pending at this report revision.
 
 The clean-install artifacts are still drafts until the full PostgreSQL 17 integration job passes. No VPS or hosted database was modified.
+
+
+### PostgreSQL 17 clean-install verification result
+
+The GitHub Actions run `52701777274` completed successfully on 2026-12-30:
+
+- PostgreSQL 17.12 disposable service started from an empty database.
+- Role bootstrap, 40-table baseline, 40 function definitions (38 normalized catalog functions plus 2 recovered RPCs), local NOTIFY replacement, and both triggers were installed.
+- Ownership transfer completed for all 40 tables and all 40 functions.
+- The 29-function app EXECUTE allowlist and 22 table RLS policies were applied.
+- Final assertions passed: 40 public tables, 40 Hokm functions, 22 app policies, all 40 tables/functions owned by `hokm_owner`, exactly 29 Hokm functions executable by `hokm_app`, no identity sequence ownership mismatch, and `hokm_app` is not BYPASSRLS.
+- The SQL parser/static invariant job also passed.
+
+This verifies the SQL install fragments against a fresh PostgreSQL 17 instance. It does **not** yet verify Node API compatibility, game logic, real player sessions, load, or VPS deployment. The runtime still uses `@supabase/supabase-js`; replacing its query/RPC transport with the local PostgreSQL adapter is the next major implementation phase.
