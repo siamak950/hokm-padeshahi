@@ -7,14 +7,14 @@ const TABLES=new Set([
  "hokm_sessions","hokm_theme_installs","hokm_theme_releases","hokm_user_follows","hokm_users","hokm_wallets"
 ]);
 const RPCS=new Set([
- "hokm_apply_bot_ledger_batch","hokm_apply_coin_delta","hokm_apply_game_event",
+ "hokm_apply_bot_ledger_batch","hokm_apply_coin_delta","hokm_apply_game_event","hokm_apply_payout_batch","hokm_apply_refund_batch",
  "hokm_check_auth_rate_limit","hokm_claim_room_engine","hokm_deposit_room_chest",
  "hokm_get_leaderboard","hokm_league_admin_config","hokm_league_admin_resolve_fixture",
  "hokm_league_fixture_mark_started","hokm_league_record_result","hokm_league_register_team",
  "hokm_league_room_join","hokm_league_start","hokm_league_start_due","hokm_league_update_team",
  "hokm_publish_theme_release","hokm_record_match","hokm_register_user",
  "hokm_reject_orphan_room_action","hokm_resolve_coin_request","hokm_room_join",
- "hokm_room_leave","hokm_runtime_claim","hokm_runtime_commit_room_action",
+ "hokm_room_leave","hokm_reserve_game_fees","hokm_transfer_coins","hokm_runtime_claim","hokm_runtime_commit_room_action",
  "hokm_runtime_release","hokm_runtime_renew","hokm_runtime_store_put","hokm_submit_room_action"
 ]);
 const ident=v=>{if(!/^[a-z_][a-z0-9_]*$/i.test(String(v)))throw Error("invalid_identifier");return '"'+v+'"';};
@@ -77,7 +77,7 @@ export function createPostgresStore(config={}){
   async rpc(name,args={}){try{
    if(!RPCS.has(name))throw Error("rpc_not_allowed");
    const entries=Object.entries(args||{});const params=entries.map(([,v])=>v);
-   const call="SELECT * FROM public."+ident(name)+"("+entries.map((_,i)=>"$"+(i+1)).join(",")+")";
+   const call="SELECT * FROM public."+ident(name)+"("+entries.map(([key],i)=>ident(key)+" => $"+(i+1)).join(",")+")";
    const r=await pool.query(call,params);
    const data=r.rows.length===0?null:r.rows.length===1&&Object.keys(r.rows[0]).length===1?r.rows[0][Object.keys(r.rows[0])[0]]:r.rows;
    return {data,error:null};
