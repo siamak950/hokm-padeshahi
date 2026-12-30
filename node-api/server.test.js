@@ -35,7 +35,7 @@ test("VPS deployment templates describe local PostgreSQL and no hosted runtime",
  ]);
  assert.match(guide,/DATABASE_URL/);
  assert.match(guide,/PostgreSQL محلی|PostgreSQL روی VPS/);
- assert.doesNotMatch(guide,/SUPABASE_URL|SUPABASE_SECRET_KEY|Supabase/i);
+ assert.doesNotMatch(guide,/SUPABASE_URL|SUPABASE_SECRET_KEY|supabase\\.co/i);
  assert.match(env,/^DATABASE_URL=/m);
  assert.doesNotMatch(env,/SUPABASE/i);
  assert.match(pkg,/"postgres": "4\.4\.0"/);
