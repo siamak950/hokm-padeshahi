@@ -104,6 +104,10 @@ jobs:
           const walletBody=await wallet.json();
           assert.equal(typeof walletBody.balance,"number");
           assert.equal(walletBody.balance,profile.balance,"wallet and profile balances must match");
+          const adminUsers=await request("/api/admin/users",{headers:auth});
+          assert.equal(adminUsers.status,403,"regular user must not read admin users");
+          const adminCoins=await request("/api/admin/coins",{method:"POST",headers:auth,body:JSON.stringify({userId:profile.id,amount:10,reason:"acceptance guard test"})});
+          assert.equal(adminCoins.status,403,"regular user must not mutate wallet through admin API");
           const rooms=await request("/api/rooms",{headers:auth});
           assert.equal(rooms.status,200,"rooms");
           assert.ok(Array.isArray((await rooms.json()).rooms));
