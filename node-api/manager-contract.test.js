@@ -69,3 +69,24 @@ test("player coin purchase submits the receipt to the authenticated server API",
   assert.ok(source.includes("if(!html.includes(coinSubmitOld)"),"server must fail closed if the legacy UI anchor changes");
   assert.ok(source.includes('if(path==="/api/coins/requests"&&req.method==="POST")'),"authenticated purchase API route must exist");
 });
+
+
+test("manager UI refresh, receipt view and resolution handlers are fully injected",async()=>{
+ const source=await readFile(new URL("./server.js",import.meta.url),"utf8");
+ assert.ok(source.includes("window.hkRequest('/api/admin/coin-requests')"),"admin refresh must fetch coin requests");
+ assert.ok(source.includes("requests:r.requests||[]"),"admin request list must be cached");
+ assert.ok(source.includes("r.hasReceipt?btn('adminreceipt:'+r.id"),"purchase requests must expose a receipt action");
+ assert.ok(source.includes("r.status==='pending'?btn('adminreqapprove:'+r.id"),"pending requests must expose approve and reject actions");
+ assert.ok(source.includes("window.hkRequest('/api/admin/coin-requests/'+i,{method:'POST',body:JSON.stringify({approve,reason})})"),"manager decisions must use the authenticated server route");
+ assert.ok(source.includes("html=html.replace(coinSubmitOld,coinSubmitNew).replace(adminRefreshOld,adminRefreshNew).replace(cacheOld,cacheNew).replace(renderOld,renderNew).replace(handlerOld,handlerNew)"),"all manager UI changes must be applied to the served page");
+ assert.ok(source.includes("if(!html.includes(coinSubmitOld)||!html.includes(adminRefreshOld)||!html.includes(cacheOld)||!html.includes(renderOld)||!html.includes(handlerOld))"),"server must fail closed if any UI injection anchor changes");
+});
+
+test("coin request API rejects unauthenticated players and limits receipt retrieval to admins",async()=>{
+ const source=await readFile(new URL("./server.js",import.meta.url),"utf8");
+ const purchase=source.slice(source.indexOf('if(path==="/api/coins/requests"'),source.indexOf('if(path.startsWith("/api/admin/"))'));
+ const admin=source.slice(source.indexOf('if(path.startsWith("/api/admin/"))'),source.indexOf('if(path==="/api/league"'));
+ assert.ok(purchase.includes('if(!u)return out(401'),"coin purchase must require a signed-in user");
+ assert.ok(admin.startsWith('if(path.startsWith("/api/admin/")){if(!u||u.role!=="admin")return out(403'),"all receipt and resolution endpoints must require admin role");
+ assert.ok(admin.includes('db.rpc("hokm_resolve_coin_request"'),"approval must resolve through the audited database RPC");
+});
