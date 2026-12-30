@@ -189,7 +189,7 @@ CREATE OR REPLACE FUNCTION public.hokm_broadcast_room_action()
  RETURNS trigger
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public', 'realtime', 'pg_temp'
+ SET search_path TO 'public', 'pg_temp'
 AS $function$
 declare v_key text;
 begin
@@ -198,20 +198,19 @@ begin
   where room_code=new.room_code;
   if v_key is not null then
     begin
-      perform realtime.send(
+      perform pg_notify(
+        'hokm_room_action',
         jsonb_build_object(
           'sequence',new.id,
           'actionId',new.action_id,
           'actionType',new.action_type,
           'userId',new.user_id,
-          'createdAt',new.created_at
-        ),
-        'room_action',
-        'hokm-room:' || new.room_code || ':' || v_key,
-        false
+          'createdAt',new.created_at,
+          'roomCode',new.room_code
+        )::text
       );
     exception when others then
-      raise warning 'room broadcast failed for room %', new.room_code;
+      raise warning 'local room notification failed for room %', new.room_code;
     end;
   end if;
   return new;
