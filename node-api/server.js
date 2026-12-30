@@ -149,11 +149,19 @@ if(path==="/api/coins/requests"&&req.method==="POST"){
 }
 if(path.startsWith("/api/admin/")){if(!u||u.role!=="admin")return out(403,{error:"دسترسی مدیر لازم است"});
 if(path==="/api/admin/coin-requests"&&req.method==="GET"){
- const {data,error}=await db.from("hokm_coin_requests").select("id,user_id,request_type,amount,receipt_data,status,admin_user_id,admin_reason,created_at,resolved_at").order("created_at",{ascending:false}).limit(200);
+ const {data,error}=await db.from("hokm_coin_requests").select("id,user_id,request_type,amount,status,admin_user_id,admin_reason,created_at,resolved_at").order("created_at",{ascending:false}).limit(200);
  if(error)return out(500,{error:"دریافت درخواست‌های سکه ناموفق بود"});
  const ids=[...new Set((data||[]).map(x=>x.user_id))],{data:users}=await db.from("hokm_users").select("id,username,display_name").in("id",ids.length?ids:[""]);
  const names=new Map((users||[]).map(x=>[x.id,x]));
- return out(200,{requests:(data||[]).map(x=>({...x,user:names.get(x.user_id)||null}))});
+ return out(200,{requests:(data||[]).map(x=>({...x,hasReceipt:x.request_type==="purchase",user:names.get(x.user_id)||null}))});
+}
+if(path.startsWith("/api/admin/coin-requests/")&&req.method==="GET"){
+ const id=path.slice("/api/admin/coin-requests/".length).replace(/\\/receipt$/,"");
+ if(!/^[0-9a-f-]{36}$/i.test(id)||!path.endsWith("/receipt"))return out(404,{error:"رسید پیدا نشد"});
+ const {data,error}=await db.from("hokm_coin_requests").select("id,request_type,receipt_data").eq("id",id).maybeSingle();
+ if(error)return out(500,{error:"دریافت رسید ناموفق بود"});
+ if(!data||data.request_type!=="purchase"||typeof data.receipt_data!=="string"||!data.receipt_data.startsWith("data:image/"))return out(404,{error:"رسید تصویر پیدا نشد"});
+ return out(200,{id:data.id,receiptData:data.receipt_data});
 }
 if(path.startsWith("/api/admin/coin-requests/")&&req.method==="POST"){
  const id=path.split("/").pop();
