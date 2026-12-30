@@ -52,7 +52,7 @@ jobs:
           owner = files[2].read_text()
           notify = files[3].read_text()
 
-          assert len(re.findall(r"^GRANT EXECUTE ON FUNCTION", acl, re.M)) == 29
+          assert len(re.findall(r"^GRANT EXECUTE ON FUNCTION", acl, re.M)) == 33
           assert len(re.findall(r"^REVOKE EXECUTE ON FUNCTION", acl, re.M)) == 40
           assert len(re.findall(r"^CREATE POLICY hokm_app_api_access", tables, re.M)) == 22
           assert len(re.findall(r"^ALTER TABLE public\.", owner, re.M)) == 40
