@@ -18,3 +18,12 @@ Important:
 - Never apply these files directly to the current production database. First build a clean staging database, review the SQL, add role/grant setup and local replacements, then test all API and game transactions.
 
 No live data, schema, secret, bucket, or production setting was modified while generating this export.
+
+
+## Additional application features required by the current Node API
+
+- `14-selfhost-coin-requests-and-theme-releases.sql`: creates the coin-request workflow and versioned theme-release tables/functions used by the current API. It includes the `players`, `vps`, and `both` release targets.
+- Apply file 14 after files 11 and 12, and before file 07 (which adds the restricted `hokm_app` table grants and RLS policies).
+- The RPC execution grants in file 14 are deliberately assigned to `hokm_app`, not the non-login compatibility role `service_role`, because the private Node API connects as `hokm_app`.
+- This file is an idempotent additive schema step. It does not import historical coin requests, theme releases, or player data.
+- Do not claim theme publishing or coin-request approval is available on VPS staging until file 14 has been applied there and live API acceptance tests pass.
