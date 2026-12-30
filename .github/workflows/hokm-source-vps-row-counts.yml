@@ -60,6 +60,11 @@ jobs:
           psql "service=source" -X -v ON_ERROR_STOP=1 <<'SQL'
           SELECT current_database(),current_user,session_user,current_setting('row_security'),version();
           SELECT rolname,rolsuper,rolbypassrls,rolinherit FROM pg_roles WHERE rolname=current_user;
+          SELECT member.rolname AS member_role,granted.rolname AS granted_role,granted.rolsuper,granted.rolbypassrls
+          FROM pg_auth_members m JOIN pg_roles member ON member.oid=m.member
+          JOIN pg_roles granted ON granted.oid=m.roleid
+          WHERE member.rolname=current_user OR granted.rolsuper OR granted.rolbypassrls
+          ORDER BY member.rolname,granted.rolname;
           SELECT c.relname,c.reltuples::bigint AS estimated_rows,c.relrowsecurity,c.relforcerowsecurity,
                  has_table_privilege(current_user,c.oid,'SELECT') AS can_select
           FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
