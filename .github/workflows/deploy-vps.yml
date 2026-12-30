@@ -1,8 +1,13 @@
 name: Deploy Hokm Padeshahi VPS
 
 on:
-  # Production deployment is manual-only; never deploy this migration branch on push.
+  # Production service deployment stays manual-only. DB bootstrap is a separate, guarded one-time marker push.
   workflow_dispatch:
+  push:
+    branches:
+      - selfhost/vps-postgres-migration-20261230
+    paths:
+      - ".ops/production-bootstrap.request"
 
 permissions:
   contents: read
@@ -30,6 +35,92 @@ jobs:
         timeout-minutes: 2
         working-directory: node-api
         run: npm test
+
+
+  bootstrap:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/selfhost/vps-postgres-migration-20261230'
+    runs-on: [self-hosted, linux, x64, hokm-vps]
+    timeout-minutes: 12
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: selfhost/vps-postgres-migration-20261230
+      - name: Validate source, roles and target before creating anything
+        env:
+          HOKM_STAGING_ADMIN_DATABASE_URL: ${{ secrets.HOKM_STAGING_ADMIN_DATABASE_URL }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test -n "${HOKM_STAGING_ADMIN_DATABASE_URL:-}" || { echo "BLOCKED: migration admin connection missing"; exit 20; }
+          python3 - <<'PY'
+          import os, urllib.parse, pathlib
+          u=urllib.parse.urlparse(os.environ["HOKM_STAGING_ADMIN_DATABASE_URL"])
+          if u.scheme not in ("postgres","postgresql") or u.hostname not in ("127.0.0.1","localhost","::1") or (u.port or 5432)!=5432 or u.path.lstrip("/")!="postgres" or urllib.parse.unquote(u.username or "")!="hokm_migration_admin":
+              raise SystemExit("BLOCKED: unexpected local migration-admin connection target")
+          esc=lambda x:x.replace("\\","\\\\").replace(":","\\:")
+          d=pathlib.Path(os.environ["RUNNER_TEMP"])
+          (d/"hokm-prod-bootstrap.conf").write_text(chr(10).join(["[migration_admin]","host=127.0.0.1","port=5432","dbname=postgres","user=hokm_migration_admin","sslmode=disable","connect_timeout=5",""]))
+          (d/"hokm-prod-bootstrap.pass").write_text("127.0.0.1:5432:*:hokm_migration_admin:"+esc(urllib.parse.unquote(u.password or ""))+"\n")
+          (d/"hokm-prod-bootstrap.conf").chmod(0o600); (d/"hokm-prod-bootstrap.pass").chmod(0o600)
+          PY
+          export PGSERVICEFILE="$RUNNER_TEMP/hokm-prod-bootstrap.conf" PGPASSFILE="$RUNNER_TEMP/hokm-prod-bootstrap.pass"
+          command -v psql >/dev/null
+          command -v pg_dump >/dev/null
+          psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -Atc "SELECT CASE WHEN rolcreatedb AND rolcreaterole AND NOT rolsuper THEN 'MIGRATION_ADMIN_OK' ELSE 'BLOCKED: migration admin flags unexpected' END FROM pg_roles WHERE rolname=current_user;" | grep -Fx MIGRATION_ADMIN_OK
+          exists="$(psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -Atc "SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname='hokm_padeshahi')")"
+          test "$exists" = "f" || { echo "BLOCKED: production database already exists; refusing to overwrite"; exit 21; }
+          roles="$(psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM pg_roles WHERE rolname IN ('hokm_owner','hokm_app','anon','authenticated','service_role')")"
+          test "$roles" = "5" || { echo "BLOCKED: required runtime roles missing ($roles/5)"; exit 22; }
+          source_counts="$(psql "service=migration_admin dbname=hokm_staging_v2" -X -v ON_ERROR_STOP=1 -Atc "SELECT (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p'))||':'||(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public')||':'||(SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal)||':'||(SELECT count(*) FROM pg_policies WHERE schemaname='public')")"
+          test "$source_counts" = "40:40:2:22" || { echo "BLOCKED: staging schema shape unexpected: $source_counts"; exit 23; }
+          echo "PRODUCTION_SCHEMA_SOURCE_VALIDATED tables=40 functions=40 triggers=2 policies=22; source data will NOT be copied"
+      - name: Build and verify an isolated schema-only production candidate
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          export PGSERVICEFILE="$RUNNER_TEMP/hokm-prod-bootstrap.conf" PGPASSFILE="$RUNNER_TEMP/hokm-prod-bootstrap.pass"
+          CANDIDATE="hokm_p_candidate_${GITHUB_RUN_ID}"
+          DUMP="$RUNNER_TEMP/hokm-production-schema.sql"
+          psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -c "CREATE DATABASE $CANDIDATE WITH OWNER hokm_migration_admin TEMPLATE template0 ENCODING 'UTF8'"
+          pg_dump --schema-only --no-owner --no-acl --dbname="service=migration_admin dbname=hokm_staging_v2" --file="$DUMP"
+          test -s "$DUMP"
+          psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -f "$DUMP"
+          psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -c "GRANT CREATE ON SCHEMA public TO hokm_owner"
+          psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -c "GRANT hokm_owner TO hokm_migration_admin"
+          psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -f database/selfhost-export/09-selfhost-owner-transfer.sql
+          psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -f database/selfhost-export/10-local-room-action-notify.sql
+          psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -f database/selfhost-export/06-runtime-rpc-execute-grants.sql
+          sed '/^[[:space:]]*CREATE POLICY /d' database/selfhost-export/07-runtime-table-grants-and-policies.sql > "$RUNNER_TEMP/hokm-runtime-table-grants.sql"
+          psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/hokm-runtime-table-grants.sql"
+          { echo "SET ROLE hokm_owner;"; cat database/selfhost-export/13-wallet-transaction-acceptance.sql; } > "$RUNNER_TEMP/hokm-wallet-acceptance-as-owner.sql"
+          psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/hokm-wallet-acceptance-as-owner.sql"
+          counts="$(psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -Atc "SELECT (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p'))||':'||(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public')||':'||(SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal)||':'||(SELECT count(*) FROM pg_policies WHERE schemaname='public')")"
+          test "$counts" = "40:40:2:22" || { echo "CANDIDATE_SCHEMA_VALIDATION_FAILED $counts"; exit 24; }
+          owner_count="$(psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_roles r ON r.oid=c.relowner WHERE n.nspname='public' AND c.relkind IN ('r','p') AND r.rolname='hokm_owner'")"
+          test "$owner_count" = "40" || { echo "CANDIDATE_OWNERSHIP_FAILED $owner_count/40"; exit 25; }
+          user_rows="$(psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.hokm_users")"
+          test "$user_rows" = "0" || { echo "CANDIDATE_CONTAINS_UNEXPECTED_USER_DATA"; exit 26; }
+          psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -c "REVOKE ALL ON DATABASE $CANDIDATE FROM PUBLIC; GRANT CONNECT ON DATABASE $CANDIDATE TO hokm_app, hokm_migration_admin"
+          echo "PRODUCTION_CANDIDATE_OK tables=40 functions=40 triggers=2 policies=22 table_owner=hokm_owner users=0 wallet_acceptance=passed"
+      - name: Promote verified candidate to production database name
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          export PGSERVICEFILE="$RUNNER_TEMP/hokm-prod-bootstrap.conf" PGPASSFILE="$RUNNER_TEMP/hokm-prod-bootstrap.pass"
+          CANDIDATE="hokm_p_candidate_${GITHUB_RUN_ID}"
+          exists="$(psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -Atc "SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname='hokm_padeshahi')")"
+          test "$exists" = "f" || { echo "PROMOTION_BLOCKED: production database appeared; candidate retained"; exit 30; }
+          psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE $CANDIDATE TO hokm_app"
+          psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -c "ALTER DATABASE $CANDIDATE OWNER TO hokm_owner"
+          psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -c "ALTER DATABASE $CANDIDATE RENAME TO hokm_padeshahi"
+          psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -c "REVOKE hokm_owner FROM hokm_migration_admin"
+          psql "service=migration_admin dbname=hokm_padeshahi" -X -v ON_ERROR_STOP=1 -Atc "SELECT 'PRODUCTION_DATABASE_READY owner='||r.rolname||';tables='||(SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p'))||';functions='||(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public')||';policies='||(SELECT count(*) FROM pg_policies WHERE schemaname='public') FROM pg_database d JOIN pg_roles r ON r.oid=d.datdba WHERE d.datname='hokm_padeshahi'"
+          echo "NOTE: API service and /etc/hokm-padeshahi.env were not changed or restarted."
 
   deploy:
     needs: test
