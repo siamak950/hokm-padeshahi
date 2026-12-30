@@ -167,3 +167,18 @@ test("published player themes are authenticated, admin-published, and restored a
  assert.ok(ui.includes("id='hk-published-theme'"),"downloaded CSS must be applied through a dedicated style element");
  assert.ok(ui.includes("r.css||''"),"download prompt must download the published CSS payload");
 });
+
+test("theme metadata is separated from explicit package download and checksum is verified",async()=>{
+ const source=await readFile(new URL("./server.js",import.meta.url),"utf8");
+ const latest=source.slice(source.indexOf('if(path==="/api/updates/latest"'),source.indexOf('if(path.startsWith("/api/updates/")'));
+ assert.ok(latest.includes('select("id,version,title,notes,published_at")'));
+ assert.doesNotMatch(latest,/select\([^)]*css/);
+ const pack=source.slice(source.indexOf('if(path.startsWith("/api/updates/")'),source.indexOf('if(path==="/api/updates/install"'));
+ assert.ok(pack.includes('if(!u)return out(401'));
+ assert.ok(pack.includes('eq("status","published")'));
+ assert.ok(pack.includes('hash(payload.css'));
+ assert.ok(source.includes("crypto.subtle.digest('SHA-256'"));
+ assert.ok(source.includes("checksum!==downloaded.checksum"));
+ assert.ok(source.includes("نسخه قبلی دوباره منتشر شد"));
+ assert.ok(source.includes("بازگردانی این نسخه"));
+});
