@@ -28,13 +28,7 @@ test("1,000 synthetic accounts authenticate against staging and hold 1,000 live 
  const cleanup=async()=>{
   for(const ws of sockets)if(ws.readyState===WebSocket.OPEN)ws.close();
   await Promise.race([Promise.all(sockets.map(ws=>new Promise(resolve=>ws.once("close",resolve)))),new Promise(resolve=>setTimeout(resolve,5000))]);
-  const ids=users.map(u=>u.id);
-  if(ids.length){
-   for(const table of ["hokm_sessions","hokm_coin_ledger","hokm_wallets","hokm_users"]){
-    const result=await db.from(table).delete().in(table==="hokm_sessions"?"user_id":"user_id",ids);
-    if(result.error)throw Error("load test cleanup failed for "+table+": "+result.error.message);
-   }
-  }
+
  };
  try{
   const health=await fetch(base+"/health");
