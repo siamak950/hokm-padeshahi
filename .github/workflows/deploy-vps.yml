@@ -109,6 +109,8 @@ jobs:
           test "$counts" = "40:40:2:22" || { echo "CANDIDATE_SCHEMA_VALIDATION_FAILED $counts"; exit 24; }
           owner_count="$(psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_roles r ON r.oid=c.relowner WHERE n.nspname='public' AND c.relkind IN ('r','p') AND r.rolname='hokm_runtime_owner'")"
           test "$owner_count" = "40" || { echo "CANDIDATE_OWNERSHIP_FAILED $owner_count/40"; exit 25; }
+          function_owner_count="$(psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_roles r ON r.oid=p.proowner WHERE n.nspname='public' AND r.rolname='hokm_runtime_owner'")"
+          test "$function_owner_count" = "40" || { echo "CANDIDATE_FUNCTION_OWNERSHIP_FAILED $function_owner_count/40"; exit 28; }
           user_rows="$(psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.hokm_users")"
           test "$user_rows" = "0" || { echo "CANDIDATE_CONTAINS_UNEXPECTED_USER_DATA"; exit 26; }
           psql "service=migration_admin dbname=$CANDIDATE" -X -v ON_ERROR_STOP=1 -c "REVOKE ALL ON DATABASE $CANDIDATE FROM PUBLIC; GRANT CONNECT ON DATABASE $CANDIDATE TO hokm_app, hokm_migration_admin"
