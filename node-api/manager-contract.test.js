@@ -45,7 +45,6 @@ test("coin request manager list excludes receipt payloads and receipt retrieval 
   assert.match(list,/hasReceipt:x\.request_type==="purchase"/,"manager list should expose only a receipt-presence flag");
   assert.doesNotMatch(list,/receipt_data|receiptData/,"manager list must never return receipt image bytes");
   assert.match(receipt,/\.select\("id,request_type,receipt_data"\)/,"receipt bytes must be fetched only by the dedicated endpoint");
-  assert.match(receipt,/^/);
-  assert.match(receipt,/data:image\\\\\\/(?:png\\\\|jpeg\\\\|webp);base64/,"receipt endpoint must restrict image MIME types and base64 payloads");
-  assert.match(source,/data:image\\\\\\/(?:png\\\\|jpeg\\\\|webp);base64/,"upload endpoint must reject SVG and arbitrary data URLs");
+  assert.ok(receipt.includes('data:image\\\\/(?:png|jpeg|webp);base64'),"receipt endpoint must restrict image MIME types and base64 payloads");
+  assert.ok(source.includes('data:image\\\\/(?:png|jpeg|webp);base64'),"upload endpoint must reject SVG and arbitrary data URLs");
 });
