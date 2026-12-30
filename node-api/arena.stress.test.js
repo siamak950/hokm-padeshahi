@@ -308,7 +308,7 @@ test("four synthetic league players enter one private fixture room and start wit
     assert.equal(new Set(states.map(s=>s.code)).size,1,"all players must be in the same fixture room");
     assert.equal(calls.fixtureStarted.length,1,"the fixture must transition to playing exactly once after four ready seats");
     assert.equal(new Set(states.map(s=>s.seat)).size,4,"all four authenticated fixture players must occupy distinct seats");
-    assert.ok(states.every(s=>s.users?.filter(x=>!x.spectator).length===4),"the live state must retain exactly four human participants");
+    assert.ok(players.every(player=>player.messages.findLast(m=>m.t==="lobby")?.users?.filter(x=>!x.spectator).length===4),"each lobby must retain exactly four human participants");
     const persisted=calls.snapshots.flatMap(snapshot=>snapshot.tables||[]).find(table=>table.code===code);
     assert.ok(persisted?.league&&persisted?.rules?.league,"the fixture room must be persisted as a league room");
     assert.equal(persisted.fee,0,"the persisted league room must have a zero entry fee");
