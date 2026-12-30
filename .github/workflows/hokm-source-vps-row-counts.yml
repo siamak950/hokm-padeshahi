@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Inspect source data and VPS staging permissions without writes
+      - name: Inspect source RLS and staging access without writes
         shell: bash
         env:
           HOKM_SOURCE_DATABASE_URL: ${{ secrets.HOKM_SOURCE_DATABASE_URL }}
@@ -56,21 +56,20 @@ jobs:
           ROOT="$RUNNER_TEMP/hokm-diag-$RUN_ID"
           trap 'rm -rf "$ROOT"' EXIT
           export PGSERVICEFILE="$ROOT/service.conf" PGPASSFILE="$ROOT/pgpass"
-          echo "=== SOURCE IDENTITY, SCHEMAS AND HOKM TABLES ==="
+          echo "=== SOURCE ROLE, RLS, ESTIMATES AND POLICIES ==="
           psql "service=source" -X -v ON_ERROR_STOP=1 <<'SQL'
-          SELECT current_database(),current_user,inet_server_addr(),version();
-          SELECT schemaname,tablename FROM pg_tables WHERE tablename LIKE 'hokm_%' ORDER BY schemaname,tablename;
-          SELECT table_schema,table_name FROM information_schema.tables WHERE table_name IN ('users','wallets','sessions','rooms','room_actions') ORDER BY 1,2;
-          DO $$
-          DECLARE r record; n bigint;
-          BEGIN
-            FOR r IN SELECT schemaname,tablename FROM pg_tables WHERE tablename LIKE 'hokm_%' ORDER BY schemaname,tablename LOOP
-              EXECUTE format('SELECT count(*) FROM %I.%I',r.schemaname,r.tablename) INTO n;
-              RAISE NOTICE 'SOURCE_ROW_COUNT|%.%|%',r.schemaname,r.tablename,n;
-            END LOOP;
-          END $$;
+          SELECT current_database(),current_user,session_user,current_setting('row_security'),version();
+          SELECT rolname,rolsuper,rolbypassrls,rolinherit FROM pg_roles WHERE rolname=current_user;
+          SELECT c.relname,c.reltuples::bigint AS estimated_rows,c.relrowsecurity,c.relforcerowsecurity,
+                 has_table_privilege(current_user,c.oid,'SELECT') AS can_select
+          FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+          WHERE n.nspname='public' AND c.relkind IN ('r','p') AND c.relname LIKE 'hokm_%'
+          ORDER BY c.relname;
+          SELECT schemaname,tablename,policyname,roles,cmd,qual,with_check
+          FROM pg_policies WHERE tablename LIKE 'hokm_%' ORDER BY tablename,policyname;
+          SELECT count(*) AS hokm_tables FROM pg_tables WHERE schemaname='public' AND tablename LIKE 'hokm_%';
           SQL
-          echo "=== TARGET IDENTITY, ROLE MEMBERSHIP AND SELECT RIGHTS ==="
+          echo "=== TARGET ROLE MEMBERSHIP AND SELECT RIGHTS ==="
           psql "service=target" -X -v ON_ERROR_STOP=1 <<'SQL'
           SELECT current_database(),current_user,inet_server_addr(),version();
           SELECT r.rolname,r.rolsuper,r.rolinherit,pg_has_role(current_user,r.oid,'MEMBER') AS member,pg_has_role(current_user,r.oid,'USAGE') AS usage
