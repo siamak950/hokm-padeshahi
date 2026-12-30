@@ -5,6 +5,7 @@ on:
     paths:
       - "database/selfhost-export/**"
       - "node-api/**"
+      - "deploy/**"
       - "docs/selfhost-migration-history-reconciliation.md"
       - ".github/workflows/selfhost-sql-static-check.yml"
   pull_request:
@@ -89,6 +90,11 @@ jobs:
       HOKM_APP_PASSWORD: ci-only-test-password-not-for-production-2026
       DATABASE_URL: postgresql://hokm_app:ci-only-test-password-not-for-production-2026@127.0.0.1:5432/hokm_selfhost_test
       DATABASE_URL_ADMIN: postgresql://postgres:postgres@127.0.0.1:5432/hokm_selfhost_test
+      HOKM_INTERNAL_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      PORT: "3100"
+      ALLOWED_ORIGINS: https://game.example
+      HOKM_NODE_API_URL: http://127.0.0.1:3100
+      TRUSTED_PROXY_IPS: 127.0.0.1,::1
     steps:
       - uses: actions/checkout@v4
       - name: Install PostgreSQL client
@@ -142,6 +148,8 @@ jobs:
           SQL
       - name: Exercise local adapter as restricted app role
         run: node --test node-api/postgres-store.integration.test.js
+      - name: Smoke-test Node API against local PostgreSQL
+        run: node --test node-api/server.test.js
 
   node-postgres-adapter-tests:
     runs-on: ubuntu-24.04
