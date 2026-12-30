@@ -274,7 +274,7 @@ test("theme release targets keep player and VPS appearance versions independent"
  const admin=source.slice(source.indexOf('if(path.startsWith("/api/admin/"))'),source.indexOf('if(path==="/api/league"'));
  const ui=source.slice(source.indexOf("const updateUi="),source.indexOf('html=html.replace("</body>"'));
  assert.ok(admin.includes('["players","vps","both"].includes(input.target)'),"server must validate the release target");
- assert.ok(admin.includes('select("version,css")').includes("hokm_theme_releases")===false || source.includes('in("target",["vps","both"])'),"VPS theme fetch must filter VPS-targeted releases");
+ assert.ok(source.includes('in("target",["vps","both"])'),"VPS theme fetch must filter VPS-targeted releases");
  assert.ok(source.includes('in("target",["players","both"])'),"player update checks must filter player-targeted releases");
  assert.ok(ui.includes("target:target.value"),"manager must send the selected target");
  assert.ok(ui.includes("target.value=x.target||'both'"),"editing a release must preserve its target");
