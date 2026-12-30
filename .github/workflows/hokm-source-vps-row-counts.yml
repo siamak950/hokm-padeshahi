@@ -6,6 +6,7 @@ on:
       - selfhost/vps-postgres-migration-20261230
     paths:
       - .github/workflows/hokm-source-vps-row-counts.yml
+  workflow_dispatch:
 
 permissions:
   contents: read
