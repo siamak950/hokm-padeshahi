@@ -61,6 +61,8 @@ jobs:
           export PGSERVICEFILE="$ROOT/service.conf" PGPASSFILE="$ROOT/pgpass"
           for DB in source target; do
             echo "=== $DB ROW COUNTS ==="
-            psql "service=$DB" -X -v ON_ERROR_STOP=1 -AtF '|' -c "SELECT format('SELECT %L, count(*) FROM %I.%I;',table_name,table_schema,table_name) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name LIKE 'hokm_%' ORDER BY table_name" | psql "service=$DB" -X -v ON_ERROR_STOP=1 -AtF '|' 
+            while IFS= read -r stmt; do
+              psql "service=$DB" -X -v ON_ERROR_STOP=1 -AtF '|' -c "$stmt"
+            done < <(psql "service=$DB" -X -v ON_ERROR_STOP=1 -Atc "SELECT format('SELECT %L, count(*) FROM %I.%I;',table_name,table_schema,table_name) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name LIKE 'hokm_%' ORDER BY table_name")
           done
           echo "ROW_COUNT_AUDIT_COMPLETE: read-only; no data or schema changed."
