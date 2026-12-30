@@ -31,7 +31,7 @@ jobs:
           command -v python3 >/dev/null
           psql --version
           python3 - <<'PY'
-          import configparser, os, pathlib, urllib.parse
+          import configparser, os, pathlib, re, urllib.parse
           from pathlib import Path
 
           temp = Path("/tmp") / ("hokm-preflight-" + os.environ["GITHUB_RUN_ID"])
@@ -40,11 +40,24 @@ jobs:
           pass_lines = []
 
           def add(name, raw, expected_host=None, expected_db=None, local_only=False):
+              # Some dashboard copy flows wrap a DNS hostname in brackets.
+              # Brackets are valid only for IPv6 literals, so normalize this
+              # known DNS form before urllib parses the authority.
+              raw = re.sub(r"@\\[([A-Za-z0-9.-]+)\\](?=:)", r"@\\1", raw)
               u = urllib.parse.urlparse(raw)
-              if u.scheme not in ("postgres", "postgresql") or not u.hostname or not u.path:
+              try:
+                  host = u.hostname
+                  port = u.port or 5432
+              except ValueError:
+                  raise SystemExit(f"BLOCKED: invalid {name} database host or port")
+              if u.scheme not in ("postgres", "postgresql") or not host or not u.path:
                   raise SystemExit(f"BLOCKED: invalid {name} database URL format")
-              host, db = u.hostname, urllib.parse.unquote(u.path.lstrip("/"))
-              if expected_host and host != expected_host:
+              db = urllib.parse.unquote(u.path.lstrip("/"))
+              approved_source_hosts = {
+                  "db.cfycepzmzvhytplqrnkn.supabase.co",
+                  "aws-1-eu-west-2.pooler.supabase.com",
+              }
+              if expected_host and host not in approved_source_hosts:
                   raise SystemExit(f"BLOCKED: {name} host does not match approved Hokm source")
               if expected_db and db != expected_db:
                   raise SystemExit(f"BLOCKED: {name} database name must be {expected_db}")
@@ -53,7 +66,6 @@ jobs:
               user, password = urllib.parse.unquote(u.username or ""), urllib.parse.unquote(u.password or "")
               if not user or not password:
                   raise SystemExit(f"BLOCKED: {name} URL must contain a username and password")
-              port = u.port or 5432
               services[name] = {"host":host,"port":str(port),"dbname":db,"user":user,
                 "sslmode":"require" if not local_only else "disable","connect_timeout":"5"}
               esc = lambda s: s.replace("\\","\\\\").replace(":","\\:")
