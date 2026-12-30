@@ -121,7 +121,8 @@ test("free PostgreSQL league integration workflow is isolated from production", 
   const workflow = await readFile(new URL("../.github/workflows/qa-league-postgres.yml", import.meta.url), "utf8");
   assert.match(workflow, /image: postgres:17/);
   assert.match(workflow, /PGDATABASE: hokm_qa/);
-  assert.match(workflow, /qa\/room-message-concurrency-20261230/);\n  assert.match(workflow, /selfhost\/vps-postgres-migration-20261230/);
+  assert.match(workflow, /qa\/room-message-concurrency-20261230/);
+  assert.match(workflow, /selfhost\/vps-postgres-migration-20261230/);
   assert.match(workflow, /20261230120000_restore_league_loser_one_point\.sql/);
   assert.doesNotMatch(workflow, /SUPABASE_URL|SUPABASE_SECRET_KEY|194\.213\.118\.27|hokm-deploy/);
 });
