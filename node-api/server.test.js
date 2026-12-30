@@ -51,7 +51,7 @@ test("Node API boots with server-side Supabase credentials and enforces CORS", a
       if(req.url?.startsWith("/rest/v1/hokm_sessions")&&req.method==="POST"){const p=call.body;qaAuthSessions.set(p.token_hash,{userId:p.user_id,expiresAt:p.expires_at});res.writeHead(201,{"content-type":"application/json"});return res.end(JSON.stringify(p));}
       if(req.url?.startsWith("/rest/v1/hokm_users?")){
         const params=new URL(req.url,"http://127.0.0.1").searchParams,username=params.get("username")?.replace(/^eq\./,""),id=params.get("id")?.replace(/^eq\./,"")||"";
-        const user=username?qaAuthUsers.get(username):null;
+        const user=username?qaAuthUsers.get(username):[...qaAuthUsers.values()].find(x=>x.id===id);
         res.writeHead(200,{"content-type":"application/json"});
         return res.end(JSON.stringify(user||{id,username:id,display_name:id,role:"player",level:1,banned:false}));
       }
