@@ -25,11 +25,11 @@ test("local PostgreSQL role can read, execute named RPCs and hold/release runtim
   assert.equal(claim.error,null);
   assert.equal(claim.data?.claimed,true);
 
-  const admin=createPostgresStore({connectionString:process.env.DATABASE_URL_ADMIN});
-  try{
-   const stored=await admin.pool.query("SELECT owner_token FROM public.hokm_runtime_store WHERE singleton=true");
-   assert.equal(stored.rows[0]?.owner_token,owner);
-  }finally{await admin.close()}
+  // Runtime state is intentionally private to hokm_owner. Verify the app
+  // role through the SECURITY DEFINER RPC contract, never by table access.
+  const renew=await db.rpc("hokm_runtime_renew",{p_owner_token:owner,p_lease_seconds:30});
+  assert.equal(renew.error,null);
+  assert.equal(renew.data,true);
 
   let resolveNotify;
   const received=new Promise(resolve=>{resolveNotify=resolve});
