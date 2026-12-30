@@ -86,10 +86,12 @@ test("Node API boots against local PostgreSQL and serves auth, rooms, leaderboar
   const username="local_"+Date.now().toString(36)+"_"+randomBytes(3).toString("hex");
   const password="QaTest-"+randomBytes(8).toString("hex");
   const registered=await fetch(base+"/api/register",{method:"POST",headers,body:JSON.stringify({username,password,displayName:"Local QA"})});
-  assert.equal(registered.status,201,await registered.text());
+  const registeredText=await registered.text();
+  assert.equal(registered.status,201,registeredText);
   const login=await fetch(base+"/api/login",{method:"POST",headers,body:JSON.stringify({username,password})});
-  assert.equal(login.status,200,await login.text());
-  const session=await login.json();
+  const loginText=await login.text();
+  assert.equal(login.status,200,loginText);
+  const session=JSON.parse(loginText);
   assert.match(session.token,/^[a-f0-9]{64}$/);
 
   const authHeaders={authorization:"Bearer "+session.token,origin};
