@@ -1,6 +1,4 @@
-import pg from "pg";
-
-const {Pool}=pg;
+import postgres from "postgres";
 const TABLES=new Set([
  "hokm_chat_messages","hokm_coin_ledger","hokm_coin_requests","hokm_league_chat_messages",
  "hokm_league_fixture_admin_actions","hokm_league_fixtures","hokm_league_prize_payouts",
@@ -71,7 +69,8 @@ class Query {
  then(resolve,reject){return this.run().then(resolve,reject)}
 }
 export function createPostgresStore(config={}){
- const pool=config.pool||new Pool({connectionString:config.connectionString||process.env.DATABASE_URL,max:Number(process.env.PG_POOL_MAX||20),idleTimeoutMillis:30000,connectionTimeoutMillis:5000,ssl:process.env.PGSSL==="true"?{rejectUnauthorized:true}:undefined});
+ const sql=config.pool?null:postgres(config.connectionString||process.env.DATABASE_URL,{max:Number(process.env.PG_POOL_MAX||20),idle_timeout:30,connect_timeout:5,ssl:process.env.PGSSL==="true"?"require":false});
+ const pool=config.pool||{query:(text,params=[])=>sql.unsafe(text,params),end:()=>sql.end({timeout:5})};
  return {
   pool,
   from(table){return new Query(this,table)},
