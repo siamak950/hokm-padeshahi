@@ -58,3 +58,14 @@ test("runtime manager UI injection anchors still match the served HTML",async()=
  assert.ok(page.includes(handler),"admin action replacement anchor must exist");
  assert.ok(source.includes("adminRefreshNew=")&&source.includes("cacheNew=")&&source.includes("renderNew=")&&source.includes("handlerNew="),"server must define all manager UI replacements");
 });
+
+
+test("player coin purchase submits the receipt to the authenticated server API",async()=>{
+  const source=await readFile(new URL("./server.js",import.meta.url),"utf8");
+  assert.ok(source.includes("coinSubmitOld="),"server must target the legacy local receipt handler");
+  assert.ok(source.includes("coinSubmitNew="),"server must inject the secure purchase request handler");
+  assert.ok(source.includes("requestType:'purchase',amount:requestedAmount,receiptData"),"purchase payload must include type, amount and image receipt");
+  assert.ok(source.includes("html=html.replace(coinSubmitOld,coinSubmitNew)"),"served HTML must apply the purchase handler replacement");
+  assert.ok(source.includes("if(!html.includes(coinSubmitOld)"),"server must fail closed if the legacy UI anchor changes");
+  assert.ok(source.includes('if(path==="/api/coins/requests"&&req.method==="POST")'),"authenticated purchase API route must exist");
+});
