@@ -1,9 +1,7 @@
 name: Deploy Hokm Padeshahi VPS
 
 on:
-  push:
-    branches:
-      - fix/hokm-runtime-smoke-20261227
+  # Production deployment is manual-only; never deploy this migration branch on push.
   workflow_dispatch:
 
 permissions:
@@ -24,7 +22,7 @@ jobs:
           node-version: 22
       - name: Install dependencies
         working-directory: node-api
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Syntax check
         working-directory: node-api
         run: node --check server.js
@@ -35,7 +33,7 @@ jobs:
 
   deploy:
     needs: test
-    if: github.ref == 'refs/heads/fix/hokm-runtime-smoke-20261227'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/selfhost/vps-postgres-migration-20261230'
     runs-on: [self-hosted, linux, x64, hokm-vps]
     environment: production
     steps:
