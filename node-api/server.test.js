@@ -26,7 +26,7 @@ async function stop(child){
 }
 
 test("VPS deployment templates describe local PostgreSQL and no hosted runtime",async()=>{
- const [guide,service,nginx,env,pkg]=await Promise.all([
+ const [guide,service,nginx,env,pkg,client]=await Promise.all([
   readFile(new URL("../deploy/README.md",import.meta.url),"utf8"),
   readFile(new URL("../deploy/systemd/hokm-padeshahi.service",import.meta.url),"utf8"),
   readFile(new URL("../deploy/nginx/hokm-padeshahi.conf.example",import.meta.url),"utf8"),
