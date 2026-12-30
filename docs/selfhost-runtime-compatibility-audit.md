@@ -310,3 +310,13 @@ GitHub Actions on the self-host branch passed:
 5. The regular Node API test suite also passed.
 
 These are clean CI/staging validations, not a claim that the production VPS has been migrated or that thousands of real human users have tested the game. No VPS deployment, hosted database write, PR merge, or production cutover has occurred.
+
+
+## Hosted Storage inventory — read-only (2026-12-30)
+
+The hosted Storage catalog was inspected without changing buckets or objects:
+- Public bucket `hokm-media`: zero objects; configured image MIME types and 5 MiB per-file limit.
+- Public bucket `hokm-web`: one object, `index.html`, MIME type `text/html`, metadata size 2,992 bytes, last updated 2026-12-25; configured 50 MiB per-file limit.
+- The current repository root `index.html` served by the Node API is approximately 10.4 MB, so it must **not** be assumed to be byte-identical to the hosted Storage object.
+
+The available Supabase connector exposes Storage metadata through the database catalog but does not expose a binary object-download action; the public object URL was also not retrievable through the available web reader. Therefore the hosted `hokm-web/index.html` bytes have not been exported, compared, or copied. Before production cutover, export that object through the Storage dashboard/CLI, hash and compare it with the current app shell, and copy any still-required asset into VPS-managed static storage. Do not delete or disable the hosted bucket until the VPS version is verified and the cutover is approved.
