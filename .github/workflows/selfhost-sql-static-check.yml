@@ -154,6 +154,9 @@ jobs:
         run: node --test node-api/postgres-store.integration.test.js
       - name: Smoke-test Node API against local PostgreSQL
         run: node --test node-api/server.test.js
+      - name: Load-test 1,000 authenticated WebSocket users against local PostgreSQL
+        timeout-minutes: 4
+        run: node --test node-api/postgres-load.test.js
 
   node-postgres-adapter-tests:
     runs-on: ubuntu-24.04
