@@ -6,7 +6,7 @@ Current status report for branch `selfhost/vps-postgres-migration-20261230`. Hos
 
 - 22 distinct tables referenced with `.from()`.
 - 29 RPCs referenced by literal `.rpc()` calls, plus four finance RPCs selected dynamically by the HMAC-protected internal route; 33 RPCs total.
-- Query-builder methods used: `delete`, `eq`, `filter`, `gt`, `in`, `insert`, `is`, `limit`, `maybeSingle`, `not`, `or`, `order`, `select`, `single`, `update`, `upsert`.
+- SQL query-builder methods used: `delete`, `eq`, `gt`, `in`, `insert`, `is`, `limit`, `maybeSingle`, `not`, `or`, `order`, `select`, `single`, `update`, `upsert`. The `.filter()` calls in the source are JavaScript array filtering, not database query-builder predicates.
 - The room engine `backend/game-room.js` does not connect to a hosted database; it delegates durable wallet, room-chest, and match operations to signed internal HTTP endpoints in the local Node API.
 
 ### Tables
@@ -37,6 +37,8 @@ Current status report for branch `selfhost/vps-postgres-migration-20261230`. Hos
 - `hokm_apply_bot_ledger_batch`
 - `hokm_apply_coin_delta`
 - `hokm_apply_game_event`
+- `hokm_apply_payout_batch`
+- `hokm_apply_refund_batch`
 - `hokm_check_auth_rate_limit`
 - `hokm_claim_room_engine`
 - `hokm_deposit_room_chest`
@@ -57,11 +59,13 @@ Current status report for branch `selfhost/vps-postgres-migration-20261230`. Hos
 - `hokm_resolve_coin_request`
 - `hokm_room_join`
 - `hokm_room_leave`
+- `hokm_reserve_game_fees`
 - `hokm_runtime_claim`
 - `hokm_runtime_commit_room_action`
 - `hokm_runtime_release`
 - `hokm_runtime_renew`
 - `hokm_runtime_store_put`
+- `hokm_transfer_coins`
 - `hokm_submit_room_action`
 
 ## Implemented PostgreSQL adapter contract
@@ -69,7 +73,7 @@ Current status report for branch `selfhost/vps-postgres-migration-20261230`. Hos
 `node-api/postgres-store.js` now preserves the observable query/RPC contract required by the Node API:
 - `{ data, error }` return shape, including nullable results and error handling.
 - `select`, `insert`, `update`, `upsert`, and `delete` semantics.
-- Chained `eq`, `gt`, `in`, `is`, `or`, `not`, `filter`, `order`, and `limit` predicates.
+- Chained `eq`, `gt`, `in`, `is`, `or`, `not`, `order`, and `limit` predicates. JavaScript `.filter()` remains ordinary in-memory array filtering.
 - `single()` versus `maybeSingle()` cardinality and error behavior.
 - `upsert(..., { onConflict, ignoreDuplicates })` conflict behavior.
 - Atomic RPC semantics remain in the reviewed SQL functions; all 33 API RPCs are allowlisted and granted to `hokm_app`, including the four dynamically selected finance functions.
@@ -201,7 +205,7 @@ A fresh read-only catalog query against the hosted PostgreSQL 17.12 project conf
 
 Self-host ownership target remains:
 - `hokm_owner`: NOLOGIN, NOBYPASSRLS; owns the application tables and SECURITY DEFINER functions. Because tables are not FORCE ROW LEVEL SECURITY, these owner-executed functions can perform their intended internal table operations without granting broad table rights to the app login.
-- `hokm_app`: LOGIN, NOBYPASSRLS; only direct table verbs in `07-runtime-table-grants-and-policies.sql` and the 29 direct RPC EXECUTE grants in `06-runtime-rpc-execute-grants.sql`.
+- `hokm_app`: LOGIN, NOBYPASSRLS; only direct table verbs in `07-runtime-table-grants-and-policies.sql` and the 33 API RPC EXECUTE grants in `06-runtime-rpc-execute-grants.sql`.
 - Keep RLS enabled and not forced on the app tables. Role-scoped policies allow `hokm_app` only; no PUBLIC/anon/authenticated policies. The PostgreSQL port and credentials must remain private to the VPS backend.
 
 The target roles/ownership/grants/RLS policies are applied and verified only in disposable CI PostgreSQL. No role, owner, grant, policy, or table was modified in the hosted project.
@@ -214,9 +218,9 @@ Two additional install fragments are now in the branch:
 - `database/selfhost-export/08-selfhost-roles-bootstrap.psql` creates/enforces `hokm_owner` (NOLOGIN, NOBYPASSRLS) and `hokm_app` (LOGIN, NOBYPASSRLS), requires a psql-supplied password of at least 32 characters, and never stores a password in Git. It also creates local `anon`, `authenticated`, and `service_role` compatibility roles as NOLOGIN/NOBYPASSRLS so Supabase-era GRANT/REVOKE statements can be parsed without any hosted auth service; `hokm_app` is not a member of these roles. It grants the temporary schema CREATE permission only to `hokm_owner` for the next step.
 - `database/selfhost-export/09-selfhost-owner-transfer.sql` transfers all 40 application tables (37 catalog tables plus the three migration-created runtime tables) and all 40 reviewed SECURITY DEFINER functions to `hokm_owner`, then removes its temporary schema CREATE permission.
 
-The owner-transfer file's 40 table names and 40 function signatures were mechanically compared with the export plus recovered migration definitions; no missing table or signature mismatch was found. The six identity sequences in the live catalog belong to identity columns on `hokm_chat_messages`, `hokm_league_chat_messages`, `hokm_league_fixture_admin_actions`, `hokm_room_actions`, `hokm_room_audit`, and `hokm_room_matches`. No direct sequence grants are planned for `hokm_app`; verify their ownership follows table ownership in the clean PostgreSQL install.
+The owner-transfer file's 40 table names and 40 function signatures were mechanically compared with the export plus recovered migration definitions; no missing table or signature mismatch was found. The six identity sequences in the live catalog belong to identity columns on `hokm_chat_messages`, `hokm_league_chat_messages`, `hokm_league_fixture_admin_actions`, `hokm_room_actions`, `hokm_room_audit`, and `hokm_room_matches`. No direct sequence grants are given to `hokm_app`; CI verified that identity-sequence ownership follows the `hokm_owner` table ownership.
 
-Execution order for these fragments is not interchangeable: create roles with `08`; install the reconciled schema and all required local-compatible migrations (including replacing the Supabase Realtime trigger function); transfer ownership with `09`; then apply the function and table grants/policies in `06` and `07`. The local no-login compatibility roles cover role-name references in GRANT/REVOKE statements; any actual `auth.*`, `storage.*`, or `realtime.*` runtime dependencies still require explicit replacement or removal. In particular, `hokm_broadcast_room_action()` must use local `pg_notify`/Node WebSocket fan-out rather than `realtime.send`.
+Execution order for these fragments is not interchangeable: create roles with `08`; install the reconciled schema and all required local-compatible migrations (including replacing the Supabase Realtime trigger function); transfer ownership with `09`; then apply the function and table grants/policies in `06` and `07`. The local no-login compatibility roles cover role-name references in legacy GRANT/REVOKE statements; the current Node runtime no longer depends on hosted `auth.*`, `storage.*`, or `realtime.*` services. The room-action trigger uses local `pg_notify` and the Node listener.
 
 The complete sequence has been executed successfully against an empty PostgreSQL 17.12 CI database. It remains a clean-install artifact, not a production deployment; do not apply it to the hosted Supabase project.
 
@@ -244,7 +248,7 @@ The read-only migration-history comparison is recorded in `docs/selfhost-migrati
 - 12 repository filenames have no exact slug match.
 - 37 hosted history rows have no exact repository slug match.
 
-This is strictly a name comparison. Several unmatched entries are plausible renamed or consolidated counterparts, and the baseline `hokm_padeshahi_core_schema` is not present as a repository migration file. No unmatched entry is declared missing or unapplied solely from its name. The clean VPS baseline must be reconstructed from the read-only catalog export and verified SQL bodies; blindly replaying all incremental migrations over the export is unsafe.
+This is strictly a name comparison. Several unmatched entries are plausible renamed or consolidated counterparts, and the baseline `hokm_padeshahi_core_schema` is not present as a repository migration file. No unmatched entry is declared missing or unapplied solely from its name. The clean VPS baseline has been reconstructed from the read-only catalog export and verified SQL bodies, then tested from an empty PostgreSQL 17 database; blindly replaying all incremental migrations over the export remains unsafe.
 
 Three repository-only migrations dated 2026-12-30 create coin requests and versioned/targeted theme releases; they are not in the returned hosted migration history and are required by the current Node API unless subsequent source/runtime analysis proves otherwise.
 
