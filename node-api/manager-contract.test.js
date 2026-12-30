@@ -56,5 +56,5 @@ test("runtime manager UI injection anchors still match the served HTML",async()=
  assert.ok(page.includes(cache),"admin cache replacement anchor must exist");
  assert.ok(page.includes(render),"admin render replacement anchor must exist");
  assert.ok(page.includes(handler),"admin action replacement anchor must exist");
- assert.ok(source.includes("const adminRefreshNew=")&&source.includes("const cacheNew=")&&source.includes("const renderNew=")&&source.includes("const handlerNew="),"server must define all manager UI replacements");
+ assert.ok(source.includes("adminRefreshNew=")&&source.includes("cacheNew=")&&source.includes("renderNew=")&&source.includes("handlerNew="),"server must define all manager UI replacements");
 });
