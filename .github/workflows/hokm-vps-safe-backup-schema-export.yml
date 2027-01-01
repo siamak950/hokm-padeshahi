@@ -84,15 +84,15 @@ jobs:
               if not user or not password:
                   raise SystemExit("BLOCKED: incomplete " + name + " credentials")
               port = str(port)
-              cfg.append("[" + name + "]\\n" + "\\n".join([
+              cfg.append("[" + name + "]\n" + "\n".join([
                   "host=" + host, "port=" + port, "dbname=" + db, "user=" + user,
                   "sslmode=require" if name == "hokm_source" else "sslmode=disable",
                   "connect_timeout=8"
-              ]) + "\\n")
+              ]) + "\n")
               passes.append(":".join(map(esc,[host,port,db,user,password])))
               print(name + " validated; credentials hidden")
           add("hokm_source", os.environ["HOKM_SOURCE_DATABASE_URL"])
-          (root/"pg_service.conf").write_text("\\n".join(cfg))
+          (root/"pg_service.conf").write_text("\n".join(cfg))
           (root/"pgpass").write_text("\n".join(passes)+"\n")
           os.chmod(root/"pg_service.conf",0o600)
           os.chmod(root/"pgpass",0o600)
