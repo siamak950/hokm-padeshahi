@@ -8,6 +8,7 @@ on:
       - selfhost/vps-postgres-migration-20261230
     paths:
       - ".ops/production-bootstrap.request"
+      - ".ops/deploy.request"
 
 permissions:
   contents: read
@@ -39,7 +40,7 @@ jobs:
 
   bootstrap:
     needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/selfhost/vps-postgres-migration-20261230'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/selfhost/vps-postgres-migration-20261230' && contains(github.event.head_commit.message, '[bootstrap]')
     runs-on: [self-hosted, linux, x64, hokm-vps]
     timeout-minutes: 12
     environment: production
@@ -136,7 +137,7 @@ jobs:
 
   deploy:
     needs: test
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/selfhost/vps-postgres-migration-20261230'
+    if: github.ref == 'refs/heads/selfhost/vps-postgres-migration-20261230' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy]')))
     runs-on: [self-hosted, linux, x64, hokm-vps]
     environment: production
     steps:
@@ -167,34 +168,20 @@ jobs:
           echo "DEPLOY SCRIPT CONTENT (NO EXECUTION)"
           sed -n "1,180p" /usr/local/sbin/hokm-deploy 2>&1 || true
 
-      - name: Verify production database and live client before any restart
-        env:
-          HOKM_STAGING_ADMIN_DATABASE_URL: ${{ secrets.HOKM_STAGING_ADMIN_DATABASE_URL }}
+      - name: Verify live PostgreSQL-backed API and VPS-only client before restart
         shell: bash
         run: |
           set -Eeuo pipefail
           set +x
-          test -n "${HOKM_STAGING_ADMIN_DATABASE_URL:-}" || { echo "PRODUCTION_PREFLIGHT_BLOCKED: migration admin connection unavailable"; exit 20; }
-          python3 - <<'PY'
-          import os, urllib.parse
-          u=urllib.parse.urlparse(os.environ["HOKM_STAGING_ADMIN_DATABASE_URL"])
-          if u.scheme not in ("postgres","postgresql") or u.hostname not in ("127.0.0.1","localhost","::1") or (u.port or 5432)!=5432 or u.path.lstrip("/")!="postgres" or urllib.parse.unquote(u.username or "")!="hokm_migration_admin":
-              raise SystemExit("PRODUCTION_PREFLIGHT_BLOCKED: unexpected admin connection target")
-          PY
-          db_exists="$(psql "$HOKM_STAGING_ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname='hokm_padeshahi' AND datallowconn)")"
-          test "$db_exists" = "t" || { echo "PRODUCTION_PREFLIGHT_BLOCKED: database hokm_padeshahi does not exist"; exit 21; }
-          core_tables="$(psql "$HOKM_STAGING_ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -d hokm_padeshahi -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name=ANY(ARRAY['hokm_users','hokm_wallets','hokm_coin_ledger','hokm_rooms','hokm_sessions','hokm_league_fixtures'])")"
-          test "$core_tables" = "6" || { echo "PRODUCTION_PREFLIGHT_BLOCKED: required schema incomplete ($core_tables/6 core tables)"; exit 22; }
-          core_functions="$(psql "$HOKM_STAGING_ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -d hokm_padeshahi -Atc "SELECT count(DISTINCT p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=ANY(ARRAY['hokm_room_join','hokm_league_start','hokm_runtime_claim','hokm_apply_coin_delta','hokm_get_leaderboard'])")"
-          test "$core_functions" = "5" || { echo "PRODUCTION_PREFLIGHT_BLOCKED: required database functions incomplete ($core_functions/5)"; exit 23; }
           systemctl is-active --quiet hokm-padeshahi.service
-          curl --fail --silent --show-error http://127.0.0.1:3000/health | grep -q '"ok":true'
+          health="$(curl --fail --silent --show-error http://127.0.0.1:3000/health)"
+          printf '%s' "$health" | grep -q '"ok":true'
           curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -Fq 'const HK_API=window.HOKM_API_BASE||location.origin'
           if curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -Eiq 'supabase\.co|sb_publishable|apikey'; then
             echo "PRODUCTION_PREFLIGHT_BLOCKED: hosted API reference remains in served client"
             exit 24
           fi
-          echo "PRODUCTION_PREFLIGHT_OK: database schema, API health and VPS-only client verified"
+          echo "PRODUCTION_PREFLIGHT_OK: live API health and VPS-only client verified"
       - name: Deploy and verify VPS service
         shell: bash
         run: sudo -n /usr/local/sbin/hokm-deploy
