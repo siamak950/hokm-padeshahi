@@ -286,3 +286,17 @@ test("theme release targets keep player and VPS appearance versions independent"
  assert.ok(ui.includes("target.value=x.target||'both'"),"editing a release must preserve its target");
  assert.ok(ui.includes("نسخه ظاهر VPS:"),"manager must display the active VPS and player versions separately");
 });
+
+
+test("production preflight avoids early-closing curl pipes and syncs the guarded VPS deploy ref",async()=>{
+ const workflow=await readFile(new URL("../.github/workflows/deploy-vps.yml",import.meta.url),"utf8");
+ const start=workflow.indexOf("Verify live PostgreSQL-backed API and VPS-only client before restart");
+ const end=workflow.indexOf("Fast-forward deploy script branch to tested commit",start);
+ const preflight=workflow.slice(start,end);
+ assert.ok(start>=0&&end>start,"production preflight must remain an explicit gate");
+ assert.ok(preflight.includes('page_lc="${page,,}"'),"hosted API checks must use a shell variable, not a grep pipeline");
+ assert.doesNotMatch(preflight,/\\|\\s*grep/,"preflight must not pipe curl output into grep");
+ assert.ok(workflow.includes("contents: write"),"workflow needs narrowly scoped repository write access to advance the deploy alias");
+ assert.ok(workflow.includes('branch="fix/hokm-runtime-smoke-20261227"'),"workflow must synchronize the branch expected by the installed VPS deploy script");
+ assert.ok(workflow.includes('call("PATCH",base+"refs/"+path,{"sha":target,"force":False})'),"deploy alias must be fast-forward-only to the tested commit");
+});
