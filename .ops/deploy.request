@@ -6,3 +6,5 @@ Retry after correcting hosted API preflight assertion in commit fff8f9663a770731
 Retry after fixing curl pipe handling in preflight (d780d31c65eacb3dbd96a106953f7f66b55c5d4a).
 
 Retry after removing grep pipe failures and synchronizing the VPS deploy branch to the tested self-host commit (732e1762c56a3f5eaac1f090cb99e7e9c4c8ad71; tests 7a3a33212ac102b2fa66617e7116ba6722336721).
+
+Retry with safe token-by-token diagnostics for the production served page (workflow commit ba4fe75a9fbb5d5d9c9050dc72e3e998ba1000a4). [deploy]
