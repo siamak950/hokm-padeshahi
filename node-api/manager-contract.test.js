@@ -236,8 +236,10 @@ test("manager theme editor covers all major player areas and keeps VPS code depl
  assert.ok(workflow.includes("cancel-in-progress: false"),"an active production deployment must not be cancelled by a newer run");
  assert.ok(workflow.includes("PRODUCTION_PREFLIGHT_BLOCKED"),"production deploy must stop when the local database or VPS client is not ready");
  assert.ok(workflow.includes("hokm-padeshahi.service"),"preflight must inspect the exact production systemd unit");
- assert.ok(workflow.includes("hokm_padeshahi")&&workflow.includes("hokm_league_fixtures"),"production preflight must verify the live Hokm schema");
- assert.ok(workflow.indexOf("Verify production database and live client before any restart")<workflow.indexOf("Deploy and verify VPS service"),"production readiness must be checked before deployment or restart");
+ assert.ok(workflow.includes("Verify live PostgreSQL-backed API and VPS-only client before restart"),"production preflight must verify the live PostgreSQL-backed API before deployment");
+ assert.ok(workflow.includes('systemctl is-active --quiet hokm-padeshahi.service')&&workflow.includes('http://127.0.0.1:3000/health'),"preflight must verify the production service and local health endpoint");
+ assert.ok(workflow.includes("const HK_API=window.HOKM_API_BASE||location.origin"),"preflight must verify the served client uses the VPS API");
+ assert.ok(workflow.includes("supabase\\\\.co|sb_publishable|apikey"),"preflight must reject hosted Supabase API references");
 });
 
 
