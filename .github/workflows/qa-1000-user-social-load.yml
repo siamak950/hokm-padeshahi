@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - qa/room-message-concurrency-20261230
+      - selfhost/vps-postgres-migration-20261230
   workflow_dispatch:
 jobs:
   synthetic-social-load:

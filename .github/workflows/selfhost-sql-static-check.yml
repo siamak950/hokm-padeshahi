@@ -1,0 +1,176 @@
+name: Self-host SQL static checks
+
+on:
+  push:
+    paths:
+      - "database/selfhost-export/**"
+      - "node-api/**"
+      - "deploy/**"
+      - "docs/selfhost-migration-history-reconciliation.md"
+      - ".github/workflows/selfhost-sql-static-check.yml"
+  pull_request:
+    paths:
+      - "database/selfhost-export/**"
+      - "docs/selfhost-migration-history-reconciliation.md"
+      - ".github/workflows/selfhost-sql-static-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  parse-selfhost-sql:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL SQL parser
+        run: python -m pip install --disable-pip-version-check pglast
+      - name: Parse SQL fragments and verify privilege counts
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          from pglast import parse_sql
+
+          root = Path("database/selfhost-export")
+          files = [
+              root / "06-runtime-rpc-execute-grants.sql",
+              root / "07-runtime-table-grants-and-policies.sql",
+              root / "09-selfhost-owner-transfer.sql",
+              root / "10-local-room-action-notify.sql",
+              root / "11-selfhost-table-baseline.sql",
+              root / "12-selfhost-functions-normalized.sql",
+          ]
+          for path in files:
+              sql = path.read_text()
+              parse_sql(sql)
+              print(f"SQL syntax OK: {path}")
+
+          acl = files[0].read_text()
+          tables = files[1].read_text()
+          owner = files[2].read_text()
+          notify = files[3].read_text()
+
+          assert len(re.findall(r"^GRANT EXECUTE ON FUNCTION", acl, re.M)) == 33
+          assert len(re.findall(r"^REVOKE EXECUTE ON FUNCTION", acl, re.M)) == 40
+          assert len(re.findall(r"^CREATE POLICY hokm_app_api_access", tables, re.M)) == 22
+          assert len(re.findall(r"^ALTER TABLE public\.", owner, re.M)) == 40
+          assert len(re.findall(r"^ALTER FUNCTION public\.", owner, re.M)) == 40
+          assert "PERFORM realtime.send(" not in notify
+          assert "pg_notify('hokm_room_action'" in notify
+          print("Privilege and local NOTIFY invariants OK")
+          PY
+
+  clean-postgres-17-install:
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hokm_selfhost_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hokm_selfhost_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: hokm_selfhost_test
+      HOKM_APP_PASSWORD: ci-only-test-password-not-for-production-2026
+      DATABASE_URL: postgresql://hokm_app:ci-only-test-password-not-for-production-2026@127.0.0.1:5432/hokm_selfhost_test
+      DATABASE_URL_ADMIN: postgresql://postgres:postgres@127.0.0.1:5432/hokm_selfhost_test
+      HOKM_INTERNAL_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      PORT: "3100"
+      ALLOWED_ORIGINS: https://game.example
+      HOKM_NODE_API_URL: http://127.0.0.1:3100
+      TRUSTED_PROXY_IPS: 127.0.0.1,::1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: node-api/package-lock.json
+      - name: Install Node API dependencies
+        run: npm ci --prefix node-api
+      - name: Bootstrap local roles
+        run: psql -v ON_ERROR_STOP=1 -v hokm_app_password="$HOKM_APP_PASSWORD" -f database/selfhost-export/08-selfhost-roles-bootstrap.psql
+      - name: Create clean 40-table baseline
+        run: psql -v ON_ERROR_STOP=1 -f database/selfhost-export/11-selfhost-table-baseline.sql
+      - name: Install reviewed SQL functions
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f database/selfhost-export/12-selfhost-functions-normalized.sql
+          psql -v ON_ERROR_STOP=1 -f database/selfhost-export/05-recovered-runtime-rpcs.sql
+          psql -v ON_ERROR_STOP=1 -f database/selfhost-export/10-local-room-action-notify.sql
+          psql -v ON_ERROR_STOP=1 -f database/selfhost-export/04-public-triggers.sql
+      - name: Transfer ownership and apply least-privilege grants
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f database/selfhost-export/09-selfhost-owner-transfer.sql
+          psql -v ON_ERROR_STOP=1 -f database/selfhost-export/06-runtime-rpc-execute-grants.sql
+          psql -v ON_ERROR_STOP=1 -f database/selfhost-export/07-runtime-table-grants-and-policies.sql
+      - name: Verify clean install invariants
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $verify$
+          DECLARE n integer;
+          BEGIN
+            SELECT count(*) INTO n FROM pg_tables WHERE schemaname='public';
+            IF n<>40 THEN RAISE EXCEPTION 'expected_40_tables_got_%',n; END IF;
+            SELECT count(*) INTO n FROM pg_proc p JOIN pg_namespace s ON s.oid=p.pronamespace WHERE s.nspname='public' AND p.proname LIKE 'hokm_%';
+            IF n<>40 THEN RAISE EXCEPTION 'expected_40_hokm_functions_got_%',n; END IF;
+            SELECT count(*) INTO n FROM pg_policies WHERE schemaname='public' AND policyname='hokm_app_api_access';
+            IF n<>22 THEN RAISE EXCEPTION 'expected_22_app_policies_got_%',n; END IF;
+            SELECT count(*) INTO n FROM pg_class c JOIN pg_namespace s ON s.oid=c.relnamespace WHERE s.nspname='public' AND c.relkind='r' AND c.relowner='hokm_owner'::regrole;
+            IF n<>40 THEN RAISE EXCEPTION 'expected_40_owned_tables_got_%',n; END IF;
+            SELECT count(*) INTO n FROM pg_proc p JOIN pg_namespace s ON s.oid=p.pronamespace WHERE s.nspname='public' AND p.proname LIKE 'hokm_%' AND p.proowner='hokm_owner'::regrole;
+            IF n<>40 THEN RAISE EXCEPTION 'expected_40_owned_functions_got_%',n; END IF;
+            SELECT count(*) INTO n FROM pg_proc p JOIN pg_namespace s ON s.oid=p.pronamespace WHERE s.nspname='public' AND p.proname LIKE 'hokm_%' AND has_function_privilege('hokm_app',p.oid,'EXECUTE');
+            IF n<>33 THEN RAISE EXCEPTION 'expected_33_app_rpc_grants_got_%',n; END IF;
+            SELECT count(*) INTO n FROM pg_class c JOIN pg_namespace s ON s.oid=c.relnamespace WHERE s.nspname='public' AND c.relkind='S' AND c.relowner<>'hokm_owner'::regrole;
+            IF n<>0 THEN RAISE EXCEPTION 'identity_sequence_owner_mismatch_%',n; END IF;
+            IF (SELECT rolbypassrls FROM pg_roles WHERE rolname='hokm_app') THEN RAISE EXCEPTION 'hokm_app_must_not_bypass_rls'; END IF;
+          END $verify$;
+          SQL
+      - name: Exercise local adapter as restricted app role
+        run: node --test node-api/postgres-store.integration.test.js
+      - name: Smoke-test Node API against local PostgreSQL
+        run: node --test node-api/server.test.js
+      - name: Load-test 1,000 authenticated WebSocket users against local PostgreSQL
+        timeout-minutes: 4
+        run: node --test node-api/postgres-load.test.js
+
+  node-postgres-adapter-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: node-api/package-lock.json
+      - name: Install locked Node dependencies
+        working-directory: node-api
+        run: npm ci
+      - name: Test PostgreSQL adapter compatibility
+        working-directory: node-api
+        run: node --test postgres-store.test.js

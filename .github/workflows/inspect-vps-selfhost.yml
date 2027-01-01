@@ -1,0 +1,343 @@
+name: Self-host VPS staging readiness inspection
+
+on:
+  push:
+    branches:
+      - selfhost/vps-postgres-migration-20261230
+    paths:
+      - .github/workflows/inspect-vps-selfhost.yml
+      - ops/hokm-staging-backup-restore-check.sh
+      - node-api/**
+      - backend/**
+      - database/selfhost-export/**
+      - deploy/**
+      - tests/**
+      - index.html
+  pull_request:
+    branches:
+      - qa/room-message-concurrency-20261230
+    paths:
+      - .github/workflows/inspect-vps-selfhost.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hokm-padeshahi-vps-readonly-inspection
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: [self-hosted, linux, x64, hokm-vps]
+    timeout-minutes: 12
+    steps:
+      - name: Checkout the exact self-host branch
+        uses: actions/checkout@v4
+        with:
+          ref: selfhost/vps-postgres-migration-20261230
+          path: source
+
+      - name: Test locked Node API dependencies on this VPS
+        shell: bash
+        working-directory: source/node-api
+        run: |
+          set -euo pipefail
+          node --version
+          npm --version
+          npm ci
+          npm test
+
+      - name: Publish tested source into isolated staging directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          TARGET=/opt/hokm-staging/app
+          test -d "$TARGET"
+          test "$(stat -c %U "$TARGET")" = "actions-runner"
+          rsync -a --delete --exclude='.git' source/ "$TARGET/"
+          cd "$TARGET/node-api"
+          npm ci
+          test -f package.json
+          sudo -n /usr/bin/systemctl restart hokm-padeshahi-staging.service
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3101/health >/dev/null; then
+              echo "STAGING_HEALTH_OK"
+              curl --fail --silent http://127.0.0.1:3101/health
+              echo "STAGING_HEALTH_OK; database validation follows through authenticated API acceptance"
+              exit 0
+            fi
+            sleep 2
+          done
+          sudo -n /usr/bin/systemctl status hokm-padeshahi-staging.service --no-pager || true
+          exit 1
+
+      - name: Exercise live staging registration, session, wallet, rooms, leaderboard and WebSocket
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd /opt/hokm-staging/app/node-api
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import {randomBytes} from "node:crypto";
+          import WebSocket from "ws";
+          const base="http://127.0.0.1:3101";
+          const username="stageqa_"+Date.now().toString(36)+"_"+randomBytes(3).toString("hex");
+          const password="Stage-QA-"+randomBytes(12).toString("hex");
+          const json={ "content-type":"application/json" };
+          const request=async(path,options={})=>fetch(base+path,options);
+          const playerHtml=await (await request("/")).text();
+          assert.doesNotMatch(playerHtml,/supabase\.co|sb_publishable/i,"served player HTML must not depend on hosted Supabase");
+          assert.match(playerHtml,/const HK_API=window\.HOKM_API_BASE\|\|location\.origin/,"player API must use the VPS origin");
+          const health=await request("/health");
+          assert.equal(health.status,200,"health");
+          assert.equal((await health.json()).ok,true,"health body");
+          const reg=await request("/api/register",{method:"POST",headers:json,body:JSON.stringify({username,password,displayName:"Staging QA"})});
+          if(reg.status!==201) throw new Error("register failed: "+await reg.text());
+          const login=await request("/api/login",{method:"POST",headers:json,body:JSON.stringify({username,password})});
+          if(login.status!==200) throw new Error("login failed: "+await login.text());
+          const {token}=await login.json();
+          assert.match(token,/^[a-f0-9]{64}$/);
+          const auth={authorization:"Bearer "+token};
+          const me=await request("/api/me",{headers:auth});
+          assert.equal(me.status,200,"profile");
+          const profile=await me.json();
+          assert.equal(profile.username,username);
+          assert.equal(typeof profile.balance,"number");
+          const wallet=await request("/api/wallet",{headers:auth});
+          assert.equal(wallet.status,200,"wallet route");
+          const walletBody=await wallet.json();
+          assert.equal(typeof walletBody.balance,"number");
+          assert.equal(walletBody.balance,profile.balance,"wallet and profile balances must match");
+          const adminUsers=await request("/api/admin/users",{headers:auth});
+          assert.equal(adminUsers.status,403,"regular user must not read admin users");
+          const adminCoins=await request("/api/admin/coins",{method:"POST",headers:auth,body:JSON.stringify({userId:profile.id,amount:10,reason:"acceptance guard test"})});
+          assert.equal(adminCoins.status,403,"regular user must not mutate wallet through admin API");
+          const rooms=await request("/api/rooms",{headers:auth});
+          assert.equal(rooms.status,200,"rooms");
+          assert.ok(Array.isArray((await rooms.json()).rooms));
+          const board=await request("/api/leaderboard",{headers:auth});
+          assert.equal(board.status,200,"leaderboard");
+          assert.ok(Array.isArray((await board.json()).entries));
+          const ticketRes=await request("/api/ws-ticket",{method:"POST",headers:auth});
+          assert.equal(ticketRes.status,201,"ticket");
+          const {ticket}=await ticketRes.json();
+          const ws=new WebSocket("ws://127.0.0.1:3101/ws?ticket="+encodeURIComponent(ticket));
+          await new Promise((resolve,reject)=>{
+            const timer=setTimeout(()=>reject(Error("WebSocket open timeout")),7000);
+            ws.once("open",()=>{clearTimeout(timer);resolve()});
+            ws.once("error",e=>{clearTimeout(timer);reject(e)});
+          });
+          const closed=new Promise(resolve=>ws.once("close",resolve));
+          ws.close();
+          await Promise.race([closed,new Promise((_,reject)=>setTimeout(()=>reject(Error("WebSocket close timeout")),3000))]);
+          const logout=await request("/api/logout",{method:"POST",headers:{...auth,...json},body:"{}"});
+          assert.equal(logout.status,200,"logout");
+          const after=await request("/api/me",{headers:auth});
+          assert.equal(after.status,401,"revoked session");
+          console.log("STAGING_API_ACCEPTANCE_OK",JSON.stringify({username,health:200,register:201,login:200,profile:200,rooms:200,leaderboard:200,websocket:"connected",logout:200,sessionRevoked:401}));
+          NODE
+
+      - name: Run isolated PostgreSQL wallet transaction acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo -n /usr/local/sbin/hokm-staging-wallet-check 2>&1 | tee /tmp/hokm-wallet-acceptance.txt
+          grep -F 'WALLET_ACCEPTANCE_OK' /tmp/hokm-wallet-acceptance.txt
+
+      - name: Backup staging and restore into a disposable database
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo -n /usr/local/sbin/hokm-staging-backup-restore-check | tee /tmp/hokm-backup-restore.txt
+          grep -F 'HOKM_BACKUP_RESTORE_OK' /tmp/hokm-backup-restore.txt
+
+      # Explicitly exercise 1,000 synthetic sessions against VPS staging only.
+      - name: Run 1,000-session and WebSocket load test on isolated staging database
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo -n /usr/local/sbin/hokm-staging-load-1000 | tee /tmp/hokm-load-1000.txt
+          grep -F 'HOKM_LOAD_1000_OK' /tmp/hokm-load-1000.txt
+
+      - name: Verify narrowly scoped production service permission (no restart)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo -n -l | tee /tmp/hokm-sudo-permissions.txt
+          grep -F '/usr/bin/systemctl restart hokm-padeshahi.service' /tmp/hokm-sudo-permissions.txt
+          grep -F '/usr/bin/systemctl stop hokm-padeshahi.service' /tmp/hokm-sudo-permissions.txt
+          grep -F '/usr/bin/systemctl start hokm-padeshahi.service' /tmp/hokm-sudo-permissions.txt
+          echo "PRODUCTION_SERVICE_PERMISSION_OK (no service action performed)"
+
+      - name: Read-only PostgreSQL and staging inspection
+        env:
+          HOKM_STAGING_ADMIN_DATABASE_URL: ${{ secrets.HOKM_STAGING_ADMIN_DATABASE_URL }}
+        shell: bash
+        run: |
+          set +e
+          PROJECT=/opt/hokm-padeshahi
+          STAGING=/opt/hokm-staging
+          echo "=== HOST / RUNNER ==="
+          hostname
+          id
+          . /etc/os-release && echo "$PRETTY_NAME"
+          echo "=== RESOURCES ==="
+          df -h / /opt
+          free -h
+          echo "=== POSTGRESQL CLUSTER ==="
+          psql --version 2>&1
+          pg_lsclusters 2>&1
+          pg_isready -h 127.0.0.1 -p 5432 2>&1
+          systemctl show postgresql@17-main --no-pager -p LoadState -p ActiveState -p SubState
+          echo "=== DATABASE METADATA VIA RESTRICTED MIGRATION ADMIN (READ ONLY) ==="
+          if test -n "${HOKM_STAGING_ADMIN_DATABASE_URL:-}"; then
+            export ADMIN_DATABASE_URL="$HOKM_STAGING_ADMIN_DATABASE_URL"
+            export RUN_ID="$GITHUB_RUN_ID"
+            python3 - <<'PY'
+          import os, pathlib, urllib.parse
+          u=urllib.parse.urlparse(os.environ["ADMIN_DATABASE_URL"])
+          if u.hostname not in ("127.0.0.1","localhost","::1") or (u.port or 5432)!=5432 or u.path.lstrip("/")!="postgres" or urllib.parse.unquote(u.username or "")!="hokm_migration_admin":
+              raise SystemExit("BLOCKED: unexpected local migration-admin connection target")
+          d=pathlib.Path(os.environ["RUNNER_TEMP"])/("hokm-readonly-admin-"+os.environ["RUN_ID"])
+          d.mkdir(mode=0o700)
+          (d/"service.conf").write_text("[migration_admin]\nhost=127.0.0.1\nport=5432\ndbname=postgres\nuser=hokm_migration_admin\nsslmode=disable\nconnect_timeout=5\n")
+          esc=lambda x:x.replace("\\\\","\\\\\\\\").replace(":","\\\\:")
+          (d/"pgpass").write_text(":".join(["127.0.0.1","5432","*",esc(urllib.parse.unquote(u.username)),esc(urllib.parse.unquote(u.password or ""))])+"\n")
+          os.chmod(d/"service.conf",0o600); os.chmod(d/"pgpass",0o600)
+          print(d)
+          PY
+            ADMIN_DIR="$RUNNER_TEMP/hokm-readonly-admin-$GITHUB_RUN_ID"
+            trap 'rm -rf "$ADMIN_DIR"' EXIT
+            export PGSERVICEFILE="$ADMIN_DIR/service.conf" PGPASSFILE="$ADMIN_DIR/pgpass"
+            psql "service=migration_admin" -X -v ON_ERROR_STOP=1 -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'hokm%' ORDER BY datname;"
+            for db in hokm_staging hokm_staging_v2 hokm_padeshahi; do
+              echo "--- $db ---"
+              psql "service=migration_admin dbname=$db" -X -v ON_ERROR_STOP=1 -P pager=off -c "SELECT 'tables='||count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p'); SELECT 'columns='||count(*) FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') AND a.attnum>0 AND NOT a.attisdropped; SELECT 'functions='||count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public'; SELECT 'policies='||count(*) FROM pg_policies WHERE schemaname='public'; SELECT c.relname AS table_name FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') ORDER BY c.relname; SELECT c.relname||'~='||c.reltuples::bigint AS estimated_rows FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname=ANY(ARRAY['hokm_users','hokm_wallets','hokm_coin_ledger','hokm_rooms','hokm_sessions','hokm_league_fixtures']) ORDER BY c.relname;" 2>&1 || echo "database_unavailable=$db"
+            done
+          else
+            echo "BLOCKED: migration-admin secret unavailable"
+          fi
+          echo "=== STAGING WORKTREE ==="
+          for p in "$STAGING" "$STAGING/.git" "$STAGING/node-api" "$STAGING/node-api/package.json" "$STAGING/node-api/package-lock.json" "$STAGING/index.html"; do
+            stat -c '%U:%G %a %s bytes %n' "$p" 2>&1
+          done
+          if test -d "$STAGING/.git"; then
+            git -C "$STAGING" rev-parse HEAD 2>&1
+            git -C "$STAGING" status --short 2>&1
+          fi
+          echo "=== STAGING SERVICE / HEALTH ==="
+          systemctl show hokm-padeshahi-staging --no-pager -p LoadState -p ActiveState -p SubState -p User -p WorkingDirectory -p MainPID 2>&1
+          curl --max-time 3 -sS -i http://127.0.0.1:3101/health 2>&1
+          echo "=== EXISTING PRODUCTION SERVICE (READ ONLY) ==="
+          systemctl show hokm-padeshahi --no-pager -p LoadState -p ActiveState -p SubState -p MainPID
+          curl --max-time 3 -sS -i http://127.0.0.1:3000/health 2>&1
+          echo "=== PRODUCTION DATABASE TARGET (CREDENTIALS REDACTED) ==="
+          python3 - <<'PY'
+          import configparser, pathlib, urllib.parse
+          p=pathlib.Path("/etc/hokm-padeshahi.env")
+          if not p.exists():
+              print("production_env_file=missing")
+          else:
+              for line in p.read_text().splitlines():
+                  if line.startswith("DATABASE_URL="):
+                      u=urllib.parse.urlparse(line.split("=",1)[1].strip().strip('"').strip("'"))
+                      print("production_database_target", {"host":u.hostname,"port":u.port or 5432,"database":u.path.lstrip("/"),"user":urllib.parse.unquote(u.username or "")})
+                      break
+              else:
+                  print("production_database_target=not_declared_in_env_file")
+          PY
+          echo "=== PRIVILEGE BOUNDARY ==="
+          sudo -n -l 2>&1
+          echo "=== LISTENING PORTS ==="
+          ss -ltn 2>/dev/null | grep -E ':(3000|3101|5432)\\b' || true
+          echo "=== COMPLETE: NO DATABASE, FILE, OR SERVICE CHANGES ==="
+
+      - name: Discover a safe public staging test address (read only)
+        shell: bash
+        run: |
+          set +e
+          echo "=== PUBLIC ADDRESS CANDIDATES ==="
+          hostname -I 2>/dev/null
+          curl --max-time 4 -fsS https://api.ipify.org 2>/dev/null && echo
+          echo "=== PUBLIC WEB LISTENERS ==="
+          sudo -n ss -ltnp 2>/dev/null | grep -E ':(80|443|3101)\\b' || ss -ltn 2>/dev/null | grep -E ':(80|443|3101)\\b' || true
+          echo "=== NGINX VHOST ROUTES (HOSTNAMES AND UPSTREAMS ONLY) ==="
+          if command -v nginx >/dev/null 2>&1; then
+            sudo -n nginx -T 2>/dev/null | grep -E '^[[:space:]]*(listen|server_name|proxy_pass)[[:space:]]' | head -100
+          else
+            echo "NGINX_NOT_INSTALLED"
+          fi
+          echo "=== FIREWALL STATUS ==="
+          if command -v ufw >/dev/null 2>&1; then sudo -n ufw status 2>/dev/null; else echo "UFW_NOT_INSTALLED"; fi
+          echo "=== STAGING BIND CHECK ==="
+          curl --max-time 3 -fsS http://127.0.0.1:3101/health
+          echo
+          echo "PUBLIC_ADDRESS_DISCOVERY_COMPLETE (no firewall, DNS, proxy, or service changes)"
+
+      - name: Verify the public staging game endpoint (read only)
+        shell: bash
+        run: |
+          set +e
+          IP="$(curl --max-time 5 -fsS https://api.ipify.org 2>/dev/null)"
+          echo "PUBLIC_IP=$IP"
+          echo "=== STAGING LISTENER ==="
+          python3 - <<'PY'
+          import socket
+          for host in ("127.0.0.1","0.0.0.0"):
+              s=socket.socket()
+              try:
+                  s.settimeout(2); s.connect((host,3101)); print(f"TCP_3101_REACHABLE host={host}")
+              except Exception as e: print(f"TCP_3101_UNREACHABLE host={host} reason={type(e).__name__}")
+              finally: s.close()
+          PY
+          echo "=== PUBLIC IP HTTP HEALTH CHECK ==="
+          if test -n "$IP"; then
+            curl --max-time 8 -sS -i "http://$IP:3101/health" 2>&1 | head -30
+          fi
+          echo "PUBLIC_ENDPOINT_PROBE_COMPLETE"
+
+      - name: Probe the confirmed VPS IP and staging port (read only)
+        shell: bash
+        run: |
+          set +e
+          echo "=== CONFIRMED VPS IP PROBE ==="
+          curl --max-time 8 -sS -i http://194.213.118.27:3101/health 2>&1 | head -30
+          echo "=== END PUBLIC PROBE ==="
+
+      - name: Check production bootstrap prerequisites without changing data
+        env:
+          HOKM_STAGING_ADMIN_DATABASE_URL: ${{ secrets.HOKM_STAGING_ADMIN_DATABASE_URL }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test -n "${HOKM_STAGING_ADMIN_DATABASE_URL:-}" || { echo "BOOTSTRAP_BLOCKED: migration admin secret missing"; exit 0; }
+          echo "=== MIGRATION ADMIN PRIVILEGES (NO SECRETS) ==="
+          psql "$HOKM_STAGING_ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT 'migration_admin_createdb='||rolcreatedb||';createrole='||rolcreaterole||';superuser='||rolsuper FROM pg_roles WHERE rolname=current_user;"
+          echo "=== REQUIRED GLOBAL ROLES ==="
+          psql "$HOKM_STAGING_ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT rolname||':login='||rolcanlogin||':super='||rolsuper FROM pg_roles WHERE rolname IN ('hokm_owner','hokm_app','anon','authenticated','service_role') ORDER BY rolname;"
+          psql "$HOKM_STAGING_ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT 'migration_admin_member_of_owner='||pg_has_role(current_user,'hokm_owner','MEMBER')||';owner_admin_option='||coalesce((SELECT m.admin_option FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.roleid JOIN pg_roles g ON g.oid=m.member WHERE r.rolname='hokm_owner' AND g.rolname=current_user),false);"
+
+          python3 - <<'PY'
+          import os, urllib.parse, pathlib
+          u=urllib.parse.urlparse(os.environ["HOKM_STAGING_ADMIN_DATABASE_URL"])
+          esc=lambda x:x.replace("\\","\\\\").replace(":","\\:").replace("/","\\/")
+          d=pathlib.Path(os.environ["RUNNER_TEMP"])
+          (d/"hokm-prod-inspect.conf").write_text(chr(10).join(["[migration_admin]","host=127.0.0.1","port=5432","dbname=postgres","user="+urllib.parse.unquote(u.username or ""),"sslmode=disable","connect_timeout=5",""]))
+          (d/"hokm-prod-inspect.pass").write_text("127.0.0.1:5432:*:"+esc(urllib.parse.unquote(u.username or ""))+":"+esc(urllib.parse.unquote(u.password or ""))+"\n")
+          (d/"hokm-prod-inspect.conf").chmod(0o600); (d/"hokm-prod-inspect.pass").chmod(0o600)
+          print("PGSERVICEFILE="+str(d/"hokm-prod-inspect.conf"))
+          print("PGPASSFILE="+str(d/"hokm-prod-inspect.pass"))
+          PY
+          export PGSERVICEFILE="$RUNNER_TEMP/hokm-prod-inspect.conf" PGPASSFILE="$RUNNER_TEMP/hokm-prod-inspect.pass"
+          echo "=== STAGING SCHEMA COUNTS ==="
+          for db in hokm_staging hokm_staging_v2; do
+            psql "service=migration_admin dbname=$db" -X -v ON_ERROR_STOP=1 -Atc "SELECT current_database()||':tables='||(SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p'))||':functions='||(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public')||':triggers='||(SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal);"
+          done
+          echo "=== PRODUCTION SERVICE STATE ==="
+          systemctl show hokm-padeshahi.service --no-pager -p LoadState -p ActiveState -p SubState -p User -p MainPID -p EnvironmentFiles -p ExecStart -p FragmentPath 2>&1 || true
+          echo "=== PRODUCTION ENV FILE METADATA ONLY ==="
+          if sudo -n test -f /etc/hokm-padeshahi.env; then sudo -n stat -c '%U:%G %a %n' /etc/hokm-padeshahi.env; else echo "ENV_FILE_NOT_READABLE_OR_MISSING"; fi
+          echo "=== DEPLOY WRAPPER METADATA ONLY ==="
+          stat -c '%U:%G %a %n' /usr/local/sbin/hokm-deploy 2>&1 || true
+          echo "BOOTSTRAP_PREREQUISITE_INSPECTION_COMPLETE"

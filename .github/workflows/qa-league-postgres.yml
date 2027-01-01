@@ -1,8 +1,10 @@
 name: QA league PostgreSQL integration
+# Re-run isolated PostgreSQL acceptance when this workflow is intentionally refreshed.
 on:
   push:
     branches:
       - qa/room-message-concurrency-20261230
+      - selfhost/vps-postgres-migration-20261230
     paths:
       - "supabase/migrations/**"
       - "node-api/**"
@@ -12,9 +14,10 @@ on:
 jobs:
   league-postgres:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -253,4 +256,3 @@ jobs:
             EXCEPTION WHEN check_violation THEN NULL;
             END;
           END $$;
-          SQL

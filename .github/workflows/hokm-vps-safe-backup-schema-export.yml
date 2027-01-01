@@ -1,0 +1,135 @@
+name: Hokm VPS safe staging backup and source schema export
+
+on:
+  push:
+    branches:
+      - selfhost/vps-postgres-migration-20261230
+    paths:
+      - .github/workflows/hokm-vps-safe-backup-schema-export.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hokm-vps-safe-backup-schema-export
+  cancel-in-progress: false
+
+jobs:
+  backup-and-export:
+    runs-on: [self-hosted, linux, x64, hokm-vps]
+    timeout-minutes: 20
+    steps:
+      - name: Validate tools and secrets
+        shell: bash
+        env:
+          HOKM_SOURCE_DATABASE_URL: ${{ secrets.HOKM_SOURCE_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test -n "${HOKM_SOURCE_DATABASE_URL:-}" || { echo "Missing HOKM_SOURCE_DATABASE_URL"; exit 2; }
+          missing=0
+          for tool in python3 psql pg_dump pg_restore; do
+            if command -v "$tool" >/dev/null 2>&1; then
+              echo "PREREQUISITE_OK: $tool=$(command -v "$tool")"
+            else
+              echo "PREREQUISITE_MISSING: $tool"
+              missing=1
+            fi
+          done
+          # The helper is intentionally root-owned and invoked only via the
+          # narrow sudoers allowlist in the next step; runner-user -x is not authoritative.
+          test "$missing" -eq 0 || exit 1
+          echo "SAFE_BACKUP_PREREQUISITES_OK; sudo permission will be verified by the actual backup helper invocation"
+
+      - name: Create isolated PostgreSQL connection files
+        shell: bash
+        env:
+          HOKM_SOURCE_DATABASE_URL: ${{ secrets.HOKM_SOURCE_DATABASE_URL }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          umask 077
+          WORK="$RUNNER_TEMP/hokm-safe-export-$GITHUB_RUN_ID"
+          mkdir -m 700 "$WORK"
+          python3 - <<'PY'
+          import os, pathlib, re, urllib.parse
+          root = pathlib.Path(os.environ["RUNNER_TEMP"]) / ("hokm-safe-export-" + os.environ["GITHUB_RUN_ID"])
+          cfg = []
+          passes = []
+          def esc(s):
+              return s.replace("\\", "\\\\").replace(":", "\\:")
+          def add(name, raw):
+              # Keep this allowlist aligned with the read-only migration preflight.
+              raw = re.sub(r"@\[([A-Za-z0-9.-]+)\](?=:)", r"@\1", raw)
+              u = urllib.parse.urlparse(raw)
+              try:
+                  host, port = u.hostname, u.port or 5432
+              except ValueError:
+                  raise SystemExit("BLOCKED: invalid " + name + " host or port")
+              if u.scheme not in ("postgres", "postgresql") or not host or not u.path:
+                  raise SystemExit("BLOCKED: invalid " + name + " URL")
+              db = urllib.parse.unquote(u.path.lstrip("/"))
+              if name == "hokm_source":
+                  approved_hosts = {
+                      "db.cfycepzmzvhytplqrnkn.supabase.co",
+                      "aws-1-eu-west-2.pooler.supabase.com",
+                  }
+                  if host not in approved_hosts or db != "postgres":
+                      raise SystemExit("BLOCKED: source is not an approved Hokm database endpoint")
+              elif host not in ("127.0.0.1", "localhost", "::1") or db != "hokm_staging":
+                  raise SystemExit("BLOCKED: target must be local hokm_staging")
+              user, password = urllib.parse.unquote(u.username or ""), urllib.parse.unquote(u.password or "")
+              if not user or not password:
+                  raise SystemExit("BLOCKED: incomplete " + name + " credentials")
+              port = str(port)
+              cfg.append("[" + name + "]\n" + "\n".join([
+                  "host=" + host, "port=" + port, "dbname=" + db, "user=" + user,
+                  "sslmode=require" if name == "hokm_source" else "sslmode=disable",
+                  "connect_timeout=8"
+              ]) + "\n")
+              passes.append(":".join(map(esc,[host,port,db,user,password])))
+              print(name + " validated; credentials hidden")
+          add("hokm_source", os.environ["HOKM_SOURCE_DATABASE_URL"])
+          (root/"pg_service.conf").write_text("\n".join(cfg))
+          (root/"pgpass").write_text("\n".join(passes)+"\n")
+          os.chmod(root/"pg_service.conf",0o600)
+          os.chmod(root/"pgpass",0o600)
+          PY
+          echo "PGSERVICEFILE=$WORK/pg_service.conf" >> "$GITHUB_ENV"
+          echo "PGPASSFILE=$WORK/pgpass" >> "$GITHUB_ENV"
+          echo "HOKM_SOURCE_SCHEMA=$RUNNER_TEMP/hokm-source-public-schema.dump" >> "$GITHUB_ENV"
+
+      - name: Back up staging through the VPS-approved root helper and verify restore
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          sudo -n /usr/local/sbin/hokm-staging-backup-restore-check | tee "$RUNNER_TEMP/hokm-backup-restore.log"
+          grep -F 'HOKM_BACKUP_RESTORE_OK' "$RUNNER_TEMP/hokm-backup-restore.log"
+          echo "VPS_STAGING_BACKUP_AND_RESTORE_VERIFIED"
+
+      - name: Export source schema only; no user or wallet rows
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          pg_dump "service=hokm_source" --schema-only --schema=public --no-owner --no-acl --format=custom --file="$HOKM_SOURCE_SCHEMA"
+          pg_restore --list "$HOKM_SOURCE_SCHEMA" >/dev/null
+          sha256sum "$HOKM_SOURCE_SCHEMA"
+          echo "SOURCE_SCHEMA_EXPORT_VERIFIED"
+
+      - name: Upload source schema artifact for migration review
+        uses: actions/upload-artifact@v4
+        with:
+          name: hokm-source-public-schema-${{ github.run_id }}
+          path: ${{ env.HOKM_SOURCE_SCHEMA }}
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Remove temporary database credentials
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          rm -rf "$RUNNER_TEMP/hokm-safe-export-$GITHUB_RUN_ID"
+          echo "TEMPORARY_DATABASE_CREDENTIALS_REMOVED"

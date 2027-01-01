@@ -1,0 +1,19 @@
+One-time request to build hokm_padeshahi from the validated staging_v2 schema only. No staging rows, player accounts, wallets, or test data are copied. The workflow refuses to overwrite an existing production database and does not change or restart the API service.
+
+Bootstrap request re-armed after guarded workflow registration.
+
+Retry after correcting source-schema dump ownership.
+
+Retry bootstrap with isolated temporary hokm_owner login; credentials are random, local-only and disabled before promotion.
+
+Retry after moving production schema objects under a dedicated NOLOGIN owner role.
+
+Retry after validating the PostgreSQL 17 SET ROLE membership semantics.
+
+Retry after correcting role membership preflight formatting.
+
+Retry: build isolated candidate from reviewed SQL bundle; no source-database dump or production service restart.
+
+Retry from reviewed checked-in self-host schema bundle; no source DB dump required.
+
+Retry after correcting SQL preamble line break in owned schema bundle.

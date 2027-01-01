@@ -1,55 +1,82 @@
-# استقرار حکم پادشاهی روی VPS
+# استقرار حکم پادشاهی روی VPS مستقل
 
-این راهنما با معماری فعلی شاخه هماهنگ است: یک پردازشگر دائمی Node.js، پایگاه داده Supabase برای داده‌ها و Snapshotهای پایدار، و Nginx برای HTTPS/WSS. برای اجرای این نسخه از Render یا Cloudflare استفاده نمی‌شود.
+این راهنما برای معماری self-hosted است: **Node.js و PostgreSQL محلی روی VPS**. دیتابیس Supabase، Render و Cloudflare در زمان اجرای بازی استفاده نمی‌شوند. GitHub فقط برای دریافت کد و انتشار نسخه‌هاست؛ بازیکنان فقط به دامنه VPS وصل می‌شوند.
 
 ## پیش‌نیازها
 
-- VPS لینوکسی با دسترسی sudo و IP عمومی
-- دامنه‌ای که رکورد DNS آن به IP سرور اشاره کند
-- Node.js نسخه 20 یا بالاتر و npm
-- Nginx و گواهی TLS معتبر
-- دسترسی مدیریتی به پروژه Supabase
+- VPS لینوکسی با دسترسی sudo
+- دامنه و TLS معتبر برای HTTPS/WSS
+- PostgreSQL 17 و Node.js 22+
+- Nginx و ابزارهای `psql` و `openssl`
 
-## ۱. دریافت پروژه و نصب وابستگی‌ها
+## ۱. ساخت دیتابیس محلی
 
-مسیر نمونه نصب /opt/hokm-padeshahi است. کاربر سیستمی سرویس را بسازید و کد را در این مسیر قرار دهید:
+PostgreSQL را طوری تنظیم کنید که فقط روی localhost یا شبکه خصوصی گوش کند. پورت 5432 را به اینترنت عمومی باز نکنید.
+
+ابتدا دیتابیس خالی را بسازید. سپس از ریشه مخزن، فایل‌های self-host را به همین ترتیب و فقط روی همین دیتابیس تازه اجرا کنید:
+
+```bash
+export HOKM_APP_PASSWORD="$(openssl rand -hex 32)"
+sudo -u postgres createdb hokm_padeshahi
+sudo -u postgres psql -d hokm_padeshahi -v ON_ERROR_STOP=1 -v hokm_app_password="$HOKM_APP_PASSWORD" -f database/selfhost-export/08-selfhost-roles-bootstrap.psql
+sudo -u postgres psql -d hokm_padeshahi -v ON_ERROR_STOP=1 -f database/selfhost-export/11-selfhost-table-baseline.sql
+sudo -u postgres psql -d hokm_padeshahi -v ON_ERROR_STOP=1 -f database/selfhost-export/12-selfhost-functions-normalized.sql
+sudo -u postgres psql -d hokm_padeshahi -v ON_ERROR_STOP=1 -f database/selfhost-export/05-recovered-runtime-rpcs.sql
+sudo -u postgres psql -d hokm_padeshahi -v ON_ERROR_STOP=1 -f database/selfhost-export/10-local-room-action-notify.sql
+sudo -u postgres psql -d hokm_padeshahi -v ON_ERROR_STOP=1 -f database/selfhost-export/04-public-triggers.sql
+sudo -u postgres psql -d hokm_padeshahi -v ON_ERROR_STOP=1 -f database/selfhost-export/09-selfhost-owner-transfer.sql
+sudo -u postgres psql -d hokm_padeshahi -v ON_ERROR_STOP=1 -f database/selfhost-export/06-runtime-rpc-execute-grants.sql
+sudo -u postgres psql -d hokm_padeshahi -v ON_ERROR_STOP=1 -f database/selfhost-export/07-runtime-table-grants-and-policies.sql
+```
+
+این فایل‌ها برای نصب تمیز PostgreSQL 17 هستند؛ آن‌ها را روی دیتابیس Supabase میزبانی‌شده اجرا نکنید. قبل از انتقال دادهٔ واقعی، نسخهٔ staging و backup را آماده کنید.
+
+## ۲. دریافت کد و نصب Node API
+
+نمونه مسیر نصب:
 
 ```bash
 sudo useradd --system --home /opt/hokm-padeshahi --shell /usr/sbin/nologin hokm-padeshahi
 sudo mkdir -p /opt/hokm-padeshahi
 sudo chown -R hokm-padeshahi:hokm-padeshahi /opt/hokm-padeshahi
+```
+
+کد تأییدشده را در `/opt/hokm-padeshahi` قرار دهید، سپس:
+
+```bash
 cd /opt/hokm-padeshahi/node-api
-sudo -u hokm-padeshahi npm install
+sudo -u hokm-padeshahi npm ci
 sudo -u hokm-padeshahi npm test
 ```
 
-## ۲. متغیرهای محیطی محرمانه
+## ۳. تنظیم محرمانهٔ VPS
 
-فایل محیطی را فقط روی سرور بسازید:
+فایل محیطی را فقط روی VPS بسازید:
 
 ```bash
 sudo install -m 600 /dev/null /etc/hokm-padeshahi.env
 sudo nano /etc/hokm-padeshahi.env
 ```
 
-محتوای نمونه:
+نمونه:
 
 ```dotenv
-SUPABASE_URL=https://cfycepzmzvhytplqrnkn.supabase.co
-SUPABASE_SECRET_KEY=PASTE_SERVER_SIDE_SECRET_HERE
+DATABASE_URL=postgresql://hokm_app:YOUR_LONG_PASSWORD@127.0.0.1:5432/hokm_padeshahi
+PG_POOL_MAX=20
+PGSSL=false
+HOKM_INTERNAL_KEY=YOUR_64_CHARACTER_HEX_KEY
 ALLOWED_ORIGINS=https://YOUR_GAME_DOMAIN
 PORT=3000
 HOKM_NODE_API_URL=http://127.0.0.1:3000
 TRUSTED_PROXY_IPS=127.0.0.1,::1
 ```
 
-کلید محرمانه را فقط از تنظیمات Supabase بردارید. آن را در GitHub، کد مرورگر، APK یا چت قرار ندهید. HOKM_INTERNAL_KEY در صورت خالی بودن از تنظیمات محرمانه Supabase خوانده می‌شود.
+- گذرواژهٔ `DATABASE_URL` باید همان گذرواژه‌ای باشد که هنگام ساخت `hokm_app` تنظیم کردید.
+- `HOKM_INTERNAL_KEY` باید ۶۴ رقم hex تصادفی باشد؛ آن را در GitHub، کد مرورگر، APK یا چت قرار ندهید.
+- از `hokm_app` برای اتصال Node استفاده کنید؛ نه `postgres` و نه نقش مالک `hokm_owner`.
+- از wildcard در `ALLOWED_ORIGINS` استفاده نکنید.
 
-ALLOWED_ORIGINS باید دقیقاً شامل دامنه بازی با پروتکل باشد؛ از wildcard در محیط واقعی استفاده نکنید. TRUSTED_PROXY_IPS را فقط به IPهای واقعی reverse proxy محدود کنید.
-
-**نکته معماری مهم:** نسخه فعلی، Snapshot موتور و صف رویدادهای پایدار را در Supabase نگه می‌دارد. HOKM_STATE_FILE لازم نیست و نباید به فایل محیطی اضافه شود. سرویس برای اجرای بازی به پوشه داده محلی نیاز ندارد.
-
-## ۳. فعال‌کردن سرویس systemd
+## ۴. فعال‌کردن سرویس systemd
 
 ```bash
 sudo cp /opt/hokm-padeshahi/deploy/systemd/hokm-padeshahi.service /etc/systemd/system/
@@ -59,41 +86,29 @@ sudo systemctl status hokm-padeshahi
 sudo journalctl -u hokm-padeshahi -n 100 --no-pager
 ```
 
-فایل سرویس فرض می‌کند Node در /usr/bin/node نصب شده باشد. اگر مسیر متفاوت است، ExecStart را اصلاح کنید.
+فایل سرویس فرض می‌کند Node در `/usr/bin/node` نصب شده باشد. اگر مسیر متفاوت است، `ExecStart` را اصلاح کنید.
 
-## ۴. دامنه، TLS و Nginx
+## ۵. دامنه، TLS و Nginx
 
-فایل deploy/nginx/hokm-padeshahi.conf.example را به تنظیمات سایت Nginx کپی کنید. مقدار YOUR_GAME_DOMAIN و مسیر گواهی TLS را با دامنه واقعی جایگزین کنید. سپس:
+فایل `deploy/nginx/hokm-padeshahi.conf.example` را کپی کنید و دامنه و مسیر گواهی TLS را تنظیم کنید:
 
 ```bash
 sudo nginx -t
 sudo systemctl reload nginx
-```
-
-Nginx باید خودش X-Real-IP را با $remote_addr بازنویسی کند و هدرهای Upgrade/Connection را برای WebSocket عبور دهد.
-
-## ۵. بررسی پس از استقرار
-
-```bash
 curl -i https://YOUR_GAME_DOMAIN/health
-HOKM_TEST_URL=https://YOUR_GAME_DOMAIN node tests/websocket-smoke.mjs
 ```
 
-برای تست رابط مرورگر در محیط توسعه، Playwright و Chromium را نصب کنید:
+Nginx باید `X-Real-IP` را با `$remote_addr` بازنویسی کند و هدرهای Upgrade/Connection را برای WebSocket عبور دهد.
 
-```bash
-cd node-api
-npm install --no-save playwright
-npx playwright install chromium
-cd ..
-HOKM_TEST_URL=https://YOUR_GAME_DOMAIN node tests/browser-smoke.mjs
-```
+## ۶. پشتیبان‌گیری و به‌روزرسانی
 
-سپس باید چهار حساب واقعی وارد اتاق شوند و سناریوهای شروع دست، بازی، قطع و وصل مجدد و پایان مسابقه عملاً آزمایش شوند.
+- از PostgreSQL با `pg_dump` نسخهٔ پشتیبان زمان‌بندی‌شده بگیرید و بازیابی backup را آزمایش کنید.
+- به‌روزرسانی کد سرور را فقط از بستهٔ نسخهٔ تأییدشده انجام دهید: backup، نصب در staging، health-check و امکان rollback الزامی است.
+- تم و CSS می‌توانند جداگانه منتشر شوند؛ تغییر تم به‌تنهایی کد سرور یا منطق بازی را عوض نمی‌کند.
+- قطع GitHub نباید روی بازی جاری اثر بگذارد؛ فقط دریافت نسخه‌های جدید متوقف می‌شود.
 
-## محدودیت‌ها و وضعیت
+## وضعیت و محدودیت‌ها
 
-- این نسخه فقط یک پردازشگر Node.js فعال را با اجاره سراسری Supabase مجاز می‌کند؛ autoscaling چندنمونه‌ای فعال نیست.
-- اجرای موفق CI یا تست شبیه‌سازی‌شده، جای تست روی VPS و اتصال واقعی بازیکنان را نمی‌گیرد.
-- این راهنما و فایل‌های پیکربندی، VPS یا دامنه ایجاد نمی‌کنند و سرویس را خودکار مستقر نمی‌کنند.
-- مهاجرت‌های SQL پروژه باید در Supabase مقصد اعمال شده باشند؛ پیش از راه‌اندازی واقعی، وضعیت اجرای تمام migrationهای شاخه را بررسی کنید.
+- این راهنما VPS یا دامنه ایجاد نمی‌کند و چیزی را خودکار Deploy نمی‌کند.
+- تست PostgreSQL 17 در GitHub Actions نصب تمیز دیتابیس را بررسی می‌کند؛ پیش از انتقال Production هنوز باید staging روی VPS و تست اتصال کاربران واقعی انجام شود.
+- معماری فعلی یک پردازشگر Node.js فعال را با lease دیتابیس تضمین می‌کند؛ برای چند پردازشگر هم‌زمان یا مقیاس‌افقی باید طراحی جداگانه انجام شود.
