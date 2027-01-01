@@ -2,3 +2,5 @@ Guarded production VPS deployment requested.
 Preflight contract aligned in commit 41e8894c9d558b5a14307626e62a4bf74ff14b49.
 
 Retry after correcting hosted API preflight assertion in commit fff8f9663a77073139ef7640b9245b687410655a.
+
+Retry after fixing curl pipe handling in preflight (d780d31c65eacb3dbd96a106953f7f66b55c5d4a).
