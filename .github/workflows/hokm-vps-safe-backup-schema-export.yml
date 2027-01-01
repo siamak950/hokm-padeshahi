@@ -24,12 +24,10 @@ jobs:
         shell: bash
         env:
           HOKM_SOURCE_DATABASE_URL: ${{ secrets.HOKM_SOURCE_DATABASE_URL }}
-          HOKM_STAGING_DATABASE_URL: ${{ secrets.HOKM_STAGING_DATABASE_URL }}
         run: |
           set -Eeuo pipefail
           set +x
           test -n "${HOKM_SOURCE_DATABASE_URL:-}" || { echo "Missing HOKM_SOURCE_DATABASE_URL"; exit 2; }
-          test -n "${HOKM_STAGING_DATABASE_URL:-}" || { echo "Missing HOKM_STAGING_DATABASE_URL"; exit 2; }
           missing=0
           for tool in python3 psql pg_dump pg_restore; do
             if command -v "$tool" >/dev/null 2>&1; then
@@ -48,7 +46,6 @@ jobs:
         shell: bash
         env:
           HOKM_SOURCE_DATABASE_URL: ${{ secrets.HOKM_SOURCE_DATABASE_URL }}
-          HOKM_STAGING_DATABASE_URL: ${{ secrets.HOKM_STAGING_DATABASE_URL }}
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: |
           set -Eeuo pipefail
@@ -93,7 +90,6 @@ jobs:
               passes.append(":".join(map(esc,[host,port,db,user,password])))
               print(name + " validated; credentials hidden")
           add("hokm_source", os.environ["HOKM_SOURCE_DATABASE_URL"])
-          add("hokm_staging", os.environ["HOKM_STAGING_DATABASE_URL"])
           with (root/"pg_service.conf").open("w") as f: cfg.write(f)
           (root/"pgpass").write_text("\n".join(passes)+"\n")
           os.chmod(root/"pg_service.conf",0o600)
