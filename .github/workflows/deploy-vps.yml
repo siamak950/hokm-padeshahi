@@ -11,7 +11,7 @@ on:
       - ".ops/deploy.request"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: hokm-padeshahi-vps-production
@@ -175,14 +175,46 @@ jobs:
           set +x
           systemctl is-active --quiet hokm-padeshahi.service
           health="$(curl --fail --silent --show-error http://127.0.0.1:3000/health)"
-          printf '%s' "$health" | grep -q '"ok":true'
+          [[ "$health" == *'"ok":true'* ]] || { echo "PRODUCTION_PREFLIGHT_BLOCKED: API health payload is unexpected"; exit 23; }
           page="$(curl --fail --silent --show-error http://127.0.0.1:3000/)"
-          printf '%s' "$page" | grep -Fq 'const HK_API=window.HOKM_API_BASE||location.origin'
-          if printf '%s' "$page" | grep -Eiq 'supabase\.co|sb_publishable|apikey'; then
+          [[ "$page" == *'const HK_API=window.HOKM_API_BASE||location.origin'* ]] || { echo "PRODUCTION_PREFLIGHT_BLOCKED: VPS API base was not found in served client"; exit 25; }
+          page_lc="${page,,}"
+          if [[ "$page_lc" == *"supabase.co"* || "$page_lc" == *"sb_publishable"* || "$page_lc" == *"apikey"* ]]; then
             echo "PRODUCTION_PREFLIGHT_BLOCKED: hosted API reference remains in served client"
             exit 24
           fi
           echo "PRODUCTION_PREFLIGHT_OK: live API health and VPS-only client verified"
+      - name: Fast-forward deploy script branch to tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 - <<'PY'
+          import json, os, urllib.parse, urllib.request
+          repo=os.environ["REPOSITORY"]
+          target=os.environ["TARGET_SHA"]
+          token=os.environ["GH_TOKEN"]
+          branch="fix/hokm-runtime-smoke-20261227"
+          path="heads/"+urllib.parse.quote(branch, safe="/")
+          base="https://api.github.com/repos/"+repo+"/git/"
+          headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}
+          def call(method,url,payload=None):
+              data=None if payload is None else json.dumps(payload).encode()
+              req=urllib.request.Request(url,data=data,method=method,headers=headers)
+              with urllib.request.urlopen(req,timeout=20) as response:
+                  return json.loads(response.read().decode())
+          ref=call("GET",base+"ref/"+path)
+          current=ref["object"]["sha"]
+          if current==target:
+              print("VPS_DEPLOY_BRANCH_ALREADY_AT_TESTED_COMMIT")
+          else:
+              call("PATCH",base+"refs/"+path,{"sha":target,"force":False})
+              print("VPS_DEPLOY_BRANCH_FAST_FORWARDED_TO_TESTED_COMMIT")
+          PY
+
       - name: Deploy and verify VPS service
         shell: bash
         run: sudo -n /usr/local/sbin/hokm-deploy
