@@ -239,7 +239,7 @@ test("manager theme editor covers all major player areas and keeps VPS code depl
  assert.ok(workflow.includes("Verify live PostgreSQL-backed API and VPS-only client before restart"),"production preflight must verify the live PostgreSQL-backed API before deployment");
  assert.ok(workflow.includes('systemctl is-active --quiet hokm-padeshahi.service')&&workflow.includes('http://127.0.0.1:3000/health'),"preflight must verify the production service and local health endpoint");
  assert.ok(workflow.includes("const HK_API=window.HOKM_API_BASE||location.origin"),"preflight must verify the served client uses the VPS API");
- assert.ok(workflow.includes("supabase\\\\.co|sb_publishable|apikey"),"preflight must reject hosted Supabase API references");
+ assert.ok(workflow.includes("supabase")&&workflow.includes("sb_publishable")&&workflow.includes("PRODUCTION_PREFLIGHT_BLOCKED"),"preflight must reject hosted Supabase API references");
 });
 
 
