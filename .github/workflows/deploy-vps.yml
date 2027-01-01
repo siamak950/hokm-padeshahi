@@ -176,8 +176,9 @@ jobs:
           systemctl is-active --quiet hokm-padeshahi.service
           health="$(curl --fail --silent --show-error http://127.0.0.1:3000/health)"
           printf '%s' "$health" | grep -q '"ok":true'
-          curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -Fq 'const HK_API=window.HOKM_API_BASE||location.origin'
-          if curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -Eiq 'supabase\.co|sb_publishable|apikey'; then
+          page="$(curl --fail --silent --show-error http://127.0.0.1:3000/)"
+          printf '%s' "$page" | grep -Fq 'const HK_API=window.HOKM_API_BASE||location.origin'
+          if printf '%s' "$page" | grep -Eiq 'supabase\.co|sb_publishable|apikey'; then
             echo "PRODUCTION_PREFLIGHT_BLOCKED: hosted API reference remains in served client"
             exit 24
           fi
