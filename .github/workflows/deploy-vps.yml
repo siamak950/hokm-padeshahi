@@ -179,6 +179,9 @@ jobs:
           page="$(curl --fail --silent --show-error http://127.0.0.1:3000/)"
           [[ "$page" == *'const HK_API=window.HOKM_API_BASE||location.origin'* ]] || { echo "PRODUCTION_PREFLIGHT_BLOCKED: VPS API base was not found in served client"; exit 25; }
           page_lc="${page,,}"
+          for token in "supabase.co" "sb_publishable" "apikey"; do
+            if [[ "$page_lc" == *"$token"* ]]; then echo "PREFLIGHT_MATCH: $token"; else echo "PREFLIGHT_CLEAR: $token"; fi
+          done
           if [[ "$page_lc" == *"supabase.co"* || "$page_lc" == *"sb_publishable"* || "$page_lc" == *"apikey"* ]]; then
             echo "PRODUCTION_PREFLIGHT_BLOCKED: hosted API reference remains in served client"
             exit 24
